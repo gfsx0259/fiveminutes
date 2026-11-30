@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace App\Context\Wallet;
 
+use App\Kafka\KafkaConsumer;
 use InvalidArgumentException;
 use JsonException;
-use longlang\phpkafka\Consumer\Consumer;
 
 final readonly class SettlementInbox
 {
-    public function __construct(private Consumer $consumer) {}
+    public function __construct(private KafkaConsumer $consumer) {}
 
     public function pull(): ?SettlementInboxItem
     {
         $message = $this->consumer->consume();
-        if ($message === null || $message->getValue() === null || $message->getValue() === '') {
+        if ($message === null || $message->value === null || $message->value === '') {
             return null;
         }
 
         try {
-            $payload = LeadSettlementMessage::decode($message->getValue());
+            $payload = LeadSettlementMessage::decode($message->value);
         } catch (JsonException | InvalidArgumentException $exception) {
             $this->consumer->ack($message);
 

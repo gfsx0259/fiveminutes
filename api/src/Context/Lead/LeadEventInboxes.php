@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use longlang\phpkafka\Consumer\Consumer;
-use longlang\phpkafka\Consumer\ConsumerConfig;
+use App\Kafka\KafkaConnection;
 
 /**
  * Opens a consumer of the events topic for a consumer group, so every subscriber reads all events on its own offsets.
@@ -14,21 +13,12 @@ final readonly class LeadEventInboxes
 {
     public function __construct(
         private LeadEventCodec $codec,
-        private string $broker,
+        private KafkaConnection $kafka,
         private string $topic,
     ) {}
 
     public function open(string $group): LeadEventInbox
     {
-        $config = new ConsumerConfig();
-        $config->setBootstrapServer($this->broker);
-        $config->setUpdateBrokers(true);
-        $config->setGroupId($group);
-        $config->setTopic($this->topic);
-        $config->setAutoCommit(false);
-        $config->setAutoCreateTopic(true);
-        $config->setInterval(0.2);
-
-        return new LeadEventInbox(new Consumer($config), $this->codec);
+        return new LeadEventInbox($this->kafka->consumer($this->topic, $group), $this->codec);
     }
 }

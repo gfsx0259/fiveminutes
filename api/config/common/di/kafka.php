@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Context\Lead\LeadEventCodec;
 use App\Context\Crm\CrmJobCodec;
 use App\Context\Crm\CrmJobInboxes;
 use App\Context\Crm\CrmJobQueue;
+use App\Context\Lead\LeadEventCodec;
 use App\Context\Lead\LeadEventInbox;
 use App\Context\Lead\LeadEventInboxes;
 use App\Context\Lead\LeadEventQueue;
@@ -17,80 +17,77 @@ use App\Context\Postback\PostbackJobInboxes;
 use App\Context\Postback\PostbackJobQueue;
 use App\Context\Wallet\SettlementInbox;
 use App\Context\Wallet\SettlementQueue;
+use App\Kafka\KafkaConnection;
 use App\Kafka\KafkaProducer;
-use longlang\phpkafka\Consumer\Consumer;
-use longlang\phpkafka\Consumer\ConsumerConfig;
 
 return [
-    LeadQueue::class => static function (MinedLeadMessage $message): LeadQueue {
-        $topic = $_ENV['RIDER_KAFKA_MATCHER_TOPIC'] ?? 'rider.leads';
+    KafkaConnection::class => static fn (): KafkaConnection => KafkaConnection::fromEnv($_ENV),
+    KafkaProducer::class => static fn (KafkaConnection $kafka): KafkaProducer => $kafka->producer(),
 
-        return new LeadQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $message, $topic);
-    },
-    LeadInbox::class => static function (MinedLeadMessage $message): LeadInbox {
-        $config = new ConsumerConfig();
-        $config->setBootstrapServer($_ENV['RIDER_KAFKA_BROKER']);
-        $config->setUpdateBrokers(true);
-        $config->setGroupId($_ENV['RIDER_KAFKA_MATCHER_GROUP'] ?? 'rider-matcher');
-        $config->setTopic($_ENV['RIDER_KAFKA_MATCHER_TOPIC'] ?? 'rider.leads');
-        $config->setAutoCommit(false);
-        $config->setAutoCreateTopic(true);
-        $config->setInterval(0.2);
+    LeadQueue::class => static fn (KafkaProducer $producer, MinedLeadMessage $message): LeadQueue => new LeadQueue(
+        $producer,
+        $message,
+        $_ENV['RIDER_KAFKA_MATCHER_TOPIC'] ?? 'rider.leads',
+    ),
+    LeadInbox::class => static fn (KafkaConnection $kafka, MinedLeadMessage $message): LeadInbox => new LeadInbox(
+        $kafka->consumer(
+            $_ENV['RIDER_KAFKA_MATCHER_TOPIC'] ?? 'rider.leads',
+            $_ENV['RIDER_KAFKA_MATCHER_GROUP'] ?? 'rider-matcher',
+            fromBeginning: true,
+        ),
+        $message,
+    ),
 
-        return new LeadInbox(new Consumer($config), $message);
-    },
-    SettlementQueue::class => static function (): SettlementQueue {
-        $topic = $_ENV['RIDER_KAFKA_SETTLEMENT_TOPIC'] ?? 'rider.lead.settlement';
+    SettlementQueue::class => static fn (KafkaProducer $producer): SettlementQueue => new SettlementQueue(
+        $producer,
+        $_ENV['RIDER_KAFKA_SETTLEMENT_TOPIC'] ?? 'rider.lead.settlement',
+    ),
+    SettlementInbox::class => static fn (KafkaConnection $kafka): SettlementInbox => new SettlementInbox(
+        $kafka->consumer(
+            $_ENV['RIDER_KAFKA_SETTLEMENT_TOPIC'] ?? 'rider.lead.settlement',
+            $_ENV['RIDER_KAFKA_SETTLEMENT_GROUP'] ?? 'rider-balance',
+            fromBeginning: true,
+        ),
+    ),
 
-        return new SettlementQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $topic);
-    },
-    SettlementInbox::class => static function (): SettlementInbox {
-        $config = new ConsumerConfig();
-        $config->setBootstrapServer($_ENV['RIDER_KAFKA_BROKER']);
-        $config->setUpdateBrokers(true);
-        $config->setGroupId($_ENV['RIDER_KAFKA_SETTLEMENT_GROUP'] ?? 'rider-balance');
-        $config->setTopic($_ENV['RIDER_KAFKA_SETTLEMENT_TOPIC'] ?? 'rider.lead.settlement');
-        $config->setAutoCommit(false);
-        $config->setAutoCreateTopic(true);
-        $config->setInterval(0.2);
-
-        return new SettlementInbox(new Consumer($config));
-    },
-    LeadEventQueue::class => static function (LeadEventCodec $codec): LeadEventQueue {
-        return new LeadEventQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $codec, $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events');
-    },
-    LeadEventInbox::class => static function (LeadEventCodec $codec): LeadEventInbox {
-        $config = new ConsumerConfig();
-        $config->setBootstrapServer($_ENV['RIDER_KAFKA_BROKER']);
-        $config->setUpdateBrokers(true);
-        $config->setGroupId($_ENV['RIDER_KAFKA_POSTBACK_DISPATCH_GROUP'] ?? 'rider-postback-dispatch');
-        $config->setTopic($_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events');
-        $config->setAutoCommit(false);
-        $config->setAutoCreateTopic(true);
-        $config->setInterval(0.2);
-
-        return new LeadEventInbox(new Consumer($config), $codec);
-    },
-    PostbackJobQueue::class => static function (PostbackJobCodec $codec): PostbackJobQueue {
-        return new PostbackJobQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $codec, $_ENV['RIDER_KAFKA_POSTBACK_TOPIC'] ?? 'rider.postback');
-    },
-    PostbackJobInboxes::class => static fn (PostbackJobCodec $codec): PostbackJobInboxes => new PostbackJobInboxes(
+    LeadEventQueue::class => static fn (KafkaProducer $producer, LeadEventCodec $codec): LeadEventQueue => new LeadEventQueue(
+        $producer,
         $codec,
-        $_ENV['RIDER_KAFKA_BROKER'],
+        $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events',
+    ),
+    LeadEventInbox::class => static fn (KafkaConnection $kafka, LeadEventCodec $codec): LeadEventInbox => new LeadEventInbox(
+        $kafka->consumer(
+            $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events',
+            $_ENV['RIDER_KAFKA_POSTBACK_DISPATCH_GROUP'] ?? 'rider-postback-dispatch',
+        ),
+        $codec,
+    ),
+    LeadEventInboxes::class => static fn (KafkaConnection $kafka, LeadEventCodec $codec): LeadEventInboxes => new LeadEventInboxes(
+        $codec,
+        $kafka,
+        $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events',
+    ),
+
+    PostbackJobQueue::class => static fn (KafkaProducer $producer, PostbackJobCodec $codec): PostbackJobQueue => new PostbackJobQueue(
+        $producer,
+        $codec,
+        $_ENV['RIDER_KAFKA_POSTBACK_TOPIC'] ?? 'rider.postback',
+    ),
+    PostbackJobInboxes::class => static fn (KafkaConnection $kafka, PostbackJobCodec $codec): PostbackJobInboxes => new PostbackJobInboxes(
+        $codec,
+        $kafka,
         $_ENV['RIDER_KAFKA_POSTBACK_TOPIC'] ?? 'rider.postback',
         $_ENV['RIDER_KAFKA_POSTBACK_GROUP'] ?? 'rider-postback',
     ),
-    LeadEventInboxes::class => static fn (LeadEventCodec $codec): LeadEventInboxes => new LeadEventInboxes(
+
+    CrmJobQueue::class => static fn (KafkaProducer $producer, CrmJobCodec $codec): CrmJobQueue => new CrmJobQueue(
+        $producer,
         $codec,
-        $_ENV['RIDER_KAFKA_BROKER'],
-        $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events',
+        $_ENV['RIDER_KAFKA_CRM_TOPIC'] ?? 'rider.crm',
     ),
-    CrmJobQueue::class => static function (CrmJobCodec $codec): CrmJobQueue {
-        return new CrmJobQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $codec, $_ENV['RIDER_KAFKA_CRM_TOPIC'] ?? 'rider.crm');
-    },
-    CrmJobInboxes::class => static fn (CrmJobCodec $codec): CrmJobInboxes => new CrmJobInboxes(
+    CrmJobInboxes::class => static fn (KafkaConnection $kafka, CrmJobCodec $codec): CrmJobInboxes => new CrmJobInboxes(
         $codec,
-        $_ENV['RIDER_KAFKA_BROKER'],
+        $kafka,
         $_ENV['RIDER_KAFKA_CRM_TOPIC'] ?? 'rider.crm',
         $_ENV['RIDER_KAFKA_CRM_GROUP'] ?? 'rider-crm',
     ),
