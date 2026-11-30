@@ -12,9 +12,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Yiisoft\Aliases\Aliases;
 
-#[AsCommand('clickhouse:migrate', 'Creates the leads table')]
+#[AsCommand('clickhouse:migrate', 'Creates the ClickHouse tables')]
 final class ClickHouseMigrateCommand extends Command
 {
+    private const array SCHEMAS = ['leads', 'postback_deliveries'];
+
     public function __construct(
         private readonly Client $clickhouse,
         private readonly Aliases $aliases,
@@ -24,15 +26,17 @@ final class ClickHouseMigrateCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $sql = file_get_contents($this->aliases->get('@root/clickhouse/leads.sql'));
-        if ($sql === false || $sql === '') {
-            throw new RuntimeException('ClickHouse schema file is missing.');
-        }
+        foreach (self::SCHEMAS as $table) {
+            $sql = file_get_contents($this->aliases->get('@root/clickhouse/' . $table . '.sql'));
+            if ($sql === false || $sql === '') {
+                throw new RuntimeException('ClickHouse schema file is missing: ' . $table);
+            }
 
-        foreach ($this->statements($sql) as $statement) {
-            $this->clickhouse->execute($statement);
+            foreach ($this->statements($sql) as $statement) {
+                $this->clickhouse->execute($statement);
+            }
+            $output->writeln($table);
         }
-        $output->writeln('leads');
 
         return Command::SUCCESS;
     }

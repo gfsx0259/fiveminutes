@@ -58,7 +58,7 @@ final readonly class MinedLeadMessage
             $this->optional($body, 'traffic_source'),
             $this->optional($body, 'age'),
             $this->optional($body, 'gender'),
-            $this->text($body, 'ip'),
+            $this->optional($body, 'ip'),
             $this->vertical($body),
             $this->text($body, 'uniq_id'),
             LeadStatus::New,

@@ -173,6 +173,8 @@ const leads: NavItem = {
   icon: 'mdi-format-list-bulleted',
 }
 const performance: NavItem = { title: 'Performance', to: '/performance', icon: 'mdi-chart-timeline-variant' }
+/** Admins and partners only subscribe to lead events; the send-lead guide is for buyers. */
+const subscribe: NavItem = { title: 'Integration', to: '/integration', icon: 'mdi-code-json' }
 const transactions: NavItem = { title: 'Transactions', to: '/transactions', icon: 'mdi-swap-vertical' }
 
 const menu = computed((): NavItem[] => {
@@ -186,6 +188,7 @@ const menu = computed((): NavItem[] => {
       { title: 'Users', to: '/users', icon: 'mdi-account-group-outline', sectionAfter: true },
       leads,
       performance,
+      ...(session.can('leads.manage') ? [subscribe] : []),
     ]
   }
   if (role === 'partner') {
@@ -195,6 +198,7 @@ const menu = computed((): NavItem[] => {
       { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
       { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant' },
+      ...(session.can('leads.manage') ? [subscribe] : []),
       transactions,
       { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
     ].filter((item) => session.canOpen(item.to))

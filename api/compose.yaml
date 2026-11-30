@@ -84,6 +84,70 @@ services:
       test: ["NONE"]
     tty: true
 
+  postbacks-dispatch:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks-dispatch
+    entrypoint: ["php", "yii", "postback:dispatch"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  postbacks:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks
+    entrypoint: ["php", "yii", "postback:deliver", "deliveries"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  postbacks-retry-30s:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks-retry-30s
+    entrypoint: ["php", "yii", "postback:deliver", "retry.30s"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  postbacks-retry-5m:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks-retry-5m
+    entrypoint: ["php", "yii", "postback:deliver", "retry.5m"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
   mailpit:
     image: axllent/mailpit:v1.27
     hostname: rider-mailpit

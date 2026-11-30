@@ -35,6 +35,7 @@ export const router = createRouter({
     { path: '/stock', component: Stock },
     { path: '/demands', component: Demands },
     { path: '/integration', component: Integration },
+    { path: '/postbacks', redirect: '/integration?tab=subscribe' },
     { path: '/caps', redirect: '/demands' },
     {
       path: '/offers',

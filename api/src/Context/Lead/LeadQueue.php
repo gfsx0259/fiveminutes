@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use longlang\phpkafka\Producer\Producer;
+use App\Kafka\KafkaProducer;
 
 final readonly class LeadQueue
 {
     public function __construct(
-        private Producer $producer,
+        private KafkaProducer $producer,
         private MinedLeadMessage $message,
         private string $topic,
     ) {}

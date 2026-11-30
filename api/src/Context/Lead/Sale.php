@@ -9,6 +9,8 @@ use App\Context\Market\OrderRepository;
 use App\Context\Market\Permit;
 use App\Context\Market\Preset;
 use App\Context\Market\PresetMatch;
+use App\Context\Postback\PostbackDispatcher;
+use App\Context\Postback\PostbackEvent;
 use App\Context\Wallet\SettlementPublisher;
 use App\Context\Tree\OrderPool;
 use App\Context\Tree\Pick;
@@ -36,6 +38,7 @@ final readonly class Sale
         private ORMInterface $orm,
         private Clock $clock,
         private SettlementPublisher $settlements,
+        private PostbackDispatcher $postbacks,
     ) {}
 
     public function place(Lead $lead): Lead
@@ -110,6 +113,9 @@ final readonly class Sale
             $this->settlements->publishMatched($stored, $order);
         }
         $this->leads->add($stored);
+        if ($order !== null) {
+            $this->postbacks->lead(PostbackEvent::Sold, $stored);
+        }
 
         return $stored;
     }

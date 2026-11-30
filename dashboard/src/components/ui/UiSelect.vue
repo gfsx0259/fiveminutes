@@ -6,6 +6,7 @@
     location="bottom start"
     :min-width="Math.max(menuWidth, menuMinWidth)"
     offset="6"
+    :z-index="2500"
   >
     <template #activator="{ props: menuProps }">
       <button

@@ -8,6 +8,8 @@ use App\Clock;
 use App\Context\Market\OrderMissingException;
 use App\Context\Market\OrderRepository;
 use App\Context\Market\PaymentModel;
+use App\Context\Postback\PostbackDispatcher;
+use App\Context\Postback\PostbackEvent;
 use App\Context\User\User;
 use App\Context\User\UserRole;
 use App\Context\Wallet\SettlementDesk;
@@ -23,6 +25,7 @@ final readonly class LeadConversionDesk
         private SettlementDesk $settlement,
         private EntityManagerInterface $entityManager,
         private Clock $clock,
+        private PostbackDispatcher $postbacks,
     ) {}
 
     public function approve(User $actor, string $uuid): Lead
@@ -40,6 +43,7 @@ final readonly class LeadConversionDesk
             $this->clock->now(),
         ));
         $this->entityManager->run();
+        $this->postbacks->lead(PostbackEvent::Converted, $updated);
 
         return $updated;
     }
@@ -62,6 +66,7 @@ final readonly class LeadConversionDesk
             $this->clock->now(),
         ));
         $this->entityManager->run();
+        $this->postbacks->lead(PostbackEvent::Converted, $updated);
 
         return $updated;
     }

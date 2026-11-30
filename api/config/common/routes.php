@@ -10,6 +10,7 @@ use App\Api\IntegrationController;
 use App\Api\LeadController;
 use App\Api\MarketController;
 use App\Api\OrganizationController;
+use App\Api\PostbackController;
 use App\Api\RegistrationController;
 use App\Api\SessionController;
 use App\Api\TeamController;
@@ -67,6 +68,13 @@ return [
         Route::post('/leads/{uuid}/deliver')->action([LeadController::class, 'deliver'])->name('lead-deliver'),
         Route::get('/integration')->action([IntegrationController::class, 'show'])->name('integration'),
         Route::get('/integration/test-lead')->action([IntegrationController::class, 'testLead'])->name('integration-test-lead'),
+        Route::get('/postbacks')->action([PostbackController::class, 'index'])->name('postbacks'),
+        Route::post('/postbacks')->action([PostbackController::class, 'create'])->name('postback-create'),
+        Route::put('/postbacks/{id:[0-9a-f-]{36}}')->action([PostbackController::class, 'update'])->name('postback-update'),
+        Route::patch('/postbacks/{id:[0-9a-f-]{36}}')->action([PostbackController::class, 'switch'])->name('postback-switch'),
+        Route::delete('/postbacks/{id:[0-9a-f-]{36}}')->action([PostbackController::class, 'delete'])->name('postback-delete'),
+        Route::post('/postbacks/{id:[0-9a-f-]{36}}/test')->action([PostbackController::class, 'test'])->name('postback-test'),
+        Route::post('/postback-deliveries/{delivery:[0-9a-f-]{36}}/resend')->action([PostbackController::class, 'resend'])->name('postback-resend'),
         Route::get('/api-key')->action([ApiKeyController::class, 'show'])->name('api-key'),
         Route::post('/api-key')->action([ApiKeyController::class, 'create'])->name('api-key-create'),
         Route::get('/presets')->action([MarketController::class, 'presets'])->name('presets'),

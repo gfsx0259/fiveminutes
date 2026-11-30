@@ -38,7 +38,9 @@ final readonly class LeadSubmission
         }
 
         $email = $this->text($body, 'email');
-        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        if ($email === '') {
+            $errors['email'] = 'Email is required';
+        } elseif (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             $errors['email'] = 'Email is invalid';
         }
 
@@ -48,7 +50,7 @@ final readonly class LeadSubmission
         }
 
         $ip = $this->text($body, 'ip');
-        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) === false) {
             $errors['ip'] = 'IP is invalid';
         }
 
@@ -170,7 +172,9 @@ final readonly class LeadSubmission
     private function limited(array $body, string $key, array &$errors): string
     {
         $value = $this->text($body, $key);
-        if (strlen($value) > 120) {
+        if ($value === '') {
+            $errors[$key] = ucfirst(str_replace('_', ' ', $key)) . ' is required';
+        } elseif (strlen($value) > 120) {
             $errors[$key] = 'Must be 120 characters or fewer';
         }
 
