@@ -15,7 +15,7 @@ final readonly class LeadFactory
         private Clock $clock,
     ) {}
 
-    public function receive(User $buyer, LeadSubmission $submission): Lead
+    public function receive(User $buyer, LeadForm $submission): Lead
     {
         $now = $this->clock->now();
         $uuid = $this->uuids->uuid4()->toString();

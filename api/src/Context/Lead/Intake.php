@@ -10,6 +10,7 @@ use App\Context\User\NotBuyerException;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
+use Yiisoft\Validator\ValidatorInterface;
 
 final readonly class Intake
 {
@@ -18,6 +19,7 @@ final readonly class Intake
         private LeadFactory $leads,
         private LeadQueue $queue,
         private PostbackDispatcher $postbacks,
+        private ValidatorInterface $validator,
     ) {}
 
     /**
@@ -70,13 +72,16 @@ final readonly class Intake
      */
     private function receive(User $buyer, array $body): Lead
     {
-        try {
-            $lead = $this->leads->receive($buyer, new LeadSubmission($body));
-        } catch (LeadRejectedException $exception) {
-            $this->postbacks->rejected($buyer, $body, $exception->errors());
+        $form = LeadForm::from($body);
+        $result = $this->validator->validate($form);
+        if (!$result->isValid()) {
+            /** @var array<string, string> $errors */
+            $errors = $result->getFirstErrorMessagesIndexedByPath();
+            $this->postbacks->rejected($buyer, $body, $errors);
 
-            throw $exception;
+            throw new LeadRejectedException($errors);
         }
+        $lead = $this->leads->receive($buyer, $form);
         $this->queue->publish($lead);
         $this->postbacks->lead(PostbackEvent::Accepted, $lead);
 
