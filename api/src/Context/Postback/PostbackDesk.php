@@ -72,6 +72,7 @@ final readonly class PostbackDesk
             $now,
         );
         $this->requireKnownMacros($postback);
+        $this->requireEventFor($account, $postback);
         $this->entityManager->persist($postback);
         $this->entityManager->run();
 
@@ -107,6 +108,7 @@ final readonly class PostbackDesk
             $this->clock->now(),
         );
         $this->requireKnownMacros($postback);
+        $this->requireEventFor($account, $postback);
         $this->entityManager->persist($postback);
         $this->entityManager->run();
 
@@ -254,6 +256,13 @@ final readonly class PostbackDesk
     private function filterRows(array $rows): array
     {
         return array_map(static fn (PostbackFilter $filter): array => $filter->toArray(), $this->filters->parse($rows));
+    }
+
+    private function requireEventFor(User $account, Postback $postback): void
+    {
+        if (!$postback->getEvent()->isFor($account->getRole())) {
+            throw new InvalidArgumentException(sprintf('The event "%s" is not available for your role', $postback->getEvent()->label()));
+        }
     }
 
     private function requireKnownMacros(Postback $postback): void

@@ -4,12 +4,26 @@ declare(strict_types=1);
 
 namespace App\Context\Postback;
 
+use App\Context\User\UserRole;
+
 enum PostbackEvent: string
 {
     case Rejected = 'lead.rejected';
     case Accepted = 'lead.accepted';
     case Sold = 'lead.sold';
     case Converted = 'lead.converted';
+
+    /**
+     * A lead is the partner's only from the moment the partner buys it, so the partner hears about the sale
+     * and what came after. Intake events belong to the buyer who sent the lead.
+     */
+    public function isFor(UserRole $role): bool
+    {
+        return match ($this) {
+            self::Rejected, self::Accepted => $role !== UserRole::Partner,
+            self::Sold, self::Converted => true,
+        };
+    }
 
     public function label(): string
     {

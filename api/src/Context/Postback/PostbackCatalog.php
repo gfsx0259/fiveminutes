@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Postback;
 
 use App\Clock;
+use App\Context\User\UserRole;
 
 final readonly class PostbackCatalog
 {
@@ -16,11 +17,14 @@ final readonly class PostbackCatalog
     /**
      * @return array{events: list<array<string, mixed>>, filterFields: list<string>, methods: list<string>}
      */
-    public function describe(): array
+    public function describe(UserRole $role): array
     {
         $events = [];
         $at = $this->clock->now();
         foreach (PostbackEvent::cases() as $event) {
+            if (!$event->isFor($role)) {
+                continue;
+            }
             $sample = $this->payloads->sample($event, $at);
             $events[] = [
                 'event' => $event->value,
