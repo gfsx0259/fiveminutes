@@ -18,6 +18,7 @@ export function routePageTitle(path: string, role?: string): string | null {
     '/integration': 'Integration',
     '/caps': 'Demands',
     '/users': 'Users',
+    '/adapters': 'Adapters',
     '/team': 'Team',
     '/account': 'User settings',
   }

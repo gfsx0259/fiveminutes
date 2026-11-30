@@ -15,7 +15,7 @@ use Yiisoft\Aliases\Aliases;
 #[AsCommand('clickhouse:migrate', 'Creates the ClickHouse tables')]
 final class ClickHouseMigrateCommand extends Command
 {
-    private const array SCHEMAS = ['leads', 'postback_deliveries'];
+    private const array SCHEMAS = ['leads', 'postback_deliveries', 'crm_deliveries'];
 
     public function __construct(
         private readonly Client $clickhouse,

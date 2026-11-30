@@ -1,73 +1,77 @@
 <template>
   <div class="postbacks-page" data-inspect="postbacks.page">
-    <Teleport v-if="actionsReady" to="#integration-actions">
+    <Teleport v-if="actionsReady" :to="`#${props.actions}`">
       <UiButton icon="mdi-plus" @click="startNew(firstEvent)">New postback</UiButton>
     </Teleport>
 
     <p v-if="store.error" class="pb-error" role="alert">{{ store.error }}</p>
 
-    <section class="canvas" aria-label="Lead journey">
-      <div class="start">
-        <v-icon icon="mdi-lightning-bolt" size="18" />
-        {{ startLabel }}
-      </div>
-
-      <div
-        v-for="item in lanes"
-        :key="item.info.event"
-        class="lane"
-        :class="[`tone-${item.style.tone}`, { 'lane--empty': item.postbacks.length === 0 }]"
-      >
-        <article class="event" :data-inspect="`postbacks.event.${item.info.event}`">
-          <span class="event__icon"><v-icon :icon="item.style.icon" size="22" /></span>
-          <div class="event__text">
-            <h2>{{ item.info.label }}</h2>
-            <p>{{ item.info.description }}</p>
-            <div class="event__stats">
-              <span>{{ item.postbacks.length }} {{ item.postbacks.length === 1 ? 'postback' : 'postbacks' }}</span>
-              <span v-if="item.rate !== null" class="rate" :class="{ 'rate--bad': item.rate < 90 }">
-                {{ item.rate }}% delivered · 24h
-              </span>
-            </div>
+    <section class="routes" aria-label="What you hear about">
+      <h2>When we call you</h2>
+      <p class="routes__hint">{{ startLabel }}. Each event calls every postback you add to it.</p>
+      <div class="routes__rows">
+        <div
+          v-for="item in lanes"
+          :key="item.info.event"
+          class="route"
+          :class="[`tone-${item.style.tone}`, { 'route--none': item.postbacks.length === 0 }]"
+          :data-inspect="`postbacks.event.${item.info.event}`"
+        >
+          <span class="route__from" :title="item.info.description">
+            <v-icon :icon="item.style.icon" size="16" />
+            {{ item.info.label }}
+          </span>
+          <span class="route__wire" :class="{ 'route__wire--live': item.postbacks.some((postback) => postback.active) }" aria-hidden="true" />
+          <div class="route__targets">
+            <button v-for="postback in item.postbacks" :key="postback.id" type="button" class="route__to" :class="{ 'route__to--off': !postback.active }" @click="edit(postback)">
+              <v-icon icon="mdi-webhook" size="16" />
+              {{ postback.name }}
+            </button>
+            <button type="button" class="route__to route__to--none" @click="startNew(item.info.event)">
+              <v-icon icon="mdi-plus" size="16" />
+              {{ item.postbacks.length ? 'Add another' : 'Add a postback' }}
+            </button>
           </div>
-        </article>
-
-        <div class="wire" :class="{ 'wire--live': item.postbacks.some((postback) => postback.active) }" aria-hidden="true" />
-
-        <div class="targets" :class="{ 'targets--empty': item.postbacks.length === 0 }">
-          <button
-            v-for="postback in item.postbacks"
-            :key="postback.id"
-            type="button"
-            class="target"
-            :class="{ 'target--off': !postback.active }"
-            :data-inspect="`postbacks.target.${postback.id}`"
-            @click="edit(postback)"
-          >
-            <span class="target__top">
-              <b class="method" :class="`method--${postback.method.toLowerCase()}`">{{ postback.method }}</b>
-              <span class="target__name">{{ postback.name }}</span>
-              <span v-if="!postback.active" class="paused">paused</span>
-            </span>
-            <code class="target__url">{{ postback.url }}</code>
-            <span class="target__foot">
-              <span class="pb-dot" :class="`pb-dot--${postback.last?.status ?? 'idle'}`" />
-              <span v-if="postback.last">
-                {{ postback.last.responseCode ?? (postback.last.status === 'pending' ? 'queued' : 'error') }}
-                · {{ ago(postback.last.createdAt) }}
-              </span>
-              <span v-else>No deliveries yet</span>
-              <span v-if="postback.filters.length" class="chip"><v-icon icon="mdi-filter-outline" size="13" /> {{ postback.filters.length }}</span>
-              <span v-if="postback.failed" class="chip chip--bad">{{ postback.failed }} failed</span>
-            </span>
-          </button>
-
-          <button type="button" class="target target--add" @click="startNew(item.info.event)">
-            <v-icon icon="mdi-plus" size="20" />
-            <span>{{ item.postbacks.length ? 'Add another' : 'Add a postback' }}</span>
-          </button>
+          <span v-if="item.rate !== null" class="rate" :class="{ 'rate--bad': item.rate < 90 }">{{ item.rate }}% delivered · 24h</span>
         </div>
       </div>
+    </section>
+
+    <section v-if="cards.length" class="grid" aria-label="Postbacks">
+      <button
+        v-for="card in cards"
+        :key="card.postback.id"
+        type="button"
+        class="card"
+        :class="[`tone-${card.style.tone}`, { 'card--off': !card.postback.active }]"
+        :data-inspect="`postbacks.target.${card.postback.id}`"
+        @click="edit(card.postback)"
+      >
+        <span class="card__top">
+          <b class="method" :class="`method--${card.postback.method.toLowerCase()}`">{{ card.postback.method }}</b>
+          <span class="card__name">{{ card.postback.name }}</span>
+          <span v-if="!card.postback.active" class="paused">paused</span>
+        </span>
+        <span class="card__tags">
+          <span class="tag"><v-icon :icon="card.style.icon" size="13" /> {{ card.label }}</span>
+        </span>
+        <code class="card__url">{{ card.postback.url }}</code>
+        <span class="card__foot">
+          <span class="pb-dot" :class="`pb-dot--${card.postback.last?.status ?? 'idle'}`" />
+          <span v-if="card.postback.last">
+            {{ card.postback.last.responseCode ?? (card.postback.last.status === 'pending' ? 'queued' : 'error') }}
+            · {{ ago(card.postback.last.createdAt) }}
+          </span>
+          <span v-else>No deliveries yet</span>
+          <span v-if="card.postback.filters.length" class="chip"><v-icon icon="mdi-filter-outline" size="13" /> {{ card.postback.filters.length }}</span>
+          <span v-if="card.postback.failed" class="chip chip--bad">{{ card.postback.failed }} failed</span>
+        </span>
+      </button>
+
+      <button type="button" class="card card--add" @click="startNew(firstEvent)">
+        <v-icon icon="mdi-plus" size="22" />
+        <span>New postback</span>
+      </button>
     </section>
 
     <PostbackPanel
@@ -118,6 +122,12 @@ const lanes = computed(() => (store.catalog?.events ?? []).map((info) => {
     rate: recent.length ? Math.round((sent / recent.length) * 100) : null,
   }
 }))
+
+const cards = computed(() => lanes.value.flatMap((item) => item.postbacks.map((postback) => ({
+  postback,
+  style: item.style,
+  label: item.info.label,
+}))))
 
 const panelDeliveries = computed((): Delivery[] => {
   const id = draft.value?.id
@@ -219,10 +229,12 @@ function ago(at: string): string {
 }
 
 /** The button lives in the page header, which the parent renders: wait until it is in the document. */
+const props = withDefaults(defineProps<{ actions?: string }>(), { actions: 'integration-actions' })
+
 const actionsReady = ref(false)
 
 onMounted(() => {
-  actionsReady.value = document.getElementById('integration-actions') !== null
+  actionsReady.value = document.getElementById(props.actions) !== null
   void store.load()
   timer = setInterval(() => {
     if (!draft.value) void store.load()
@@ -243,114 +255,67 @@ onBeforeUnmount(() => {
   padding: 10px 14px;
 }
 
-.canvas {
+.routes {
   background-color: #fbfbff;
   background-image: radial-gradient(#d9d6f5 1.2px, transparent 1.2px);
   background-size: 22px 22px;
   border: 1px solid var(--lm-border);
   border-radius: var(--lm-radius);
   box-shadow: var(--lm-shadow);
-  display: grid;
-  gap: 18px;
-  padding: 28px 28px 32px;
-  position: relative;
+  margin-bottom: 18px;
+  padding: 20px 24px 22px;
 }
 
-.start {
-  align-items: center;
-  background: var(--lm-navy);
-  border-radius: 999px;
-  color: #fff;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  justify-self: start;
-  padding: 8px 16px;
-}
-
-.lane {
-  align-items: start;
-  display: grid;
-  gap: 0;
-  grid-template-columns: 340px 72px minmax(0, 1fr);
-  position: relative;
-}
-
-/* spine that joins the events into one journey */
-.lane::before {
-  background: repeating-linear-gradient(to bottom, var(--lm-border) 0 6px, transparent 6px 11px);
-  content: '';
-  height: 18px;
-  left: 35px;
-  position: absolute;
-  top: -18px;
-  width: 2px;
-}
-
-.event {
-  align-items: flex-start;
-  background: #fff;
-  border: 1px solid var(--pb-line);
-  border-radius: 16px;
-  box-shadow: var(--lm-shadow);
-  display: flex;
-  gap: 14px;
-  padding: 16px;
-  position: relative;
-  z-index: 1;
-}
-
-.event__icon {
-  background: var(--pb-strong);
-  border-radius: 12px;
-  color: #fff;
-  display: grid;
-  flex-shrink: 0;
-  height: 44px;
-  place-items: center;
-  width: 44px;
-}
-
-.event h2 {
+.routes h2 {
   font-size: 16px;
   letter-spacing: -0.3px;
   margin: 0;
 }
 
-.event p {
+.routes__hint {
   color: var(--lm-muted);
   font-size: 13px;
-  margin: 2px 0 8px;
+  margin: 2px 0 14px;
+  max-width: 640px;
 }
 
-.event__stats {
-  color: var(--lm-muted);
+.routes__rows {
+  display: grid;
+  gap: 10px;
+}
+
+.route {
+  align-items: center;
   display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
+  gap: 0;
+}
+
+.route__from {
+  align-items: center;
+  background: var(--lm-navy);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 13px;
   font-weight: 600;
-  gap: 6px 12px;
+  gap: 6px;
+  justify-content: center;
+  padding: 7px 16px;
+  text-align: center;
+  width: 200px;
 }
 
-.rate {
-  color: #17924d;
-}
-
-.rate--bad {
-  color: #d6393f;
-}
-
-.wire {
-  align-self: start;
+.route__wire {
   background: repeating-linear-gradient(to right, var(--pb-strong) 0 7px, transparent 7px 12px);
+  flex-shrink: 0;
   height: 2px;
-  margin-top: 36px;
-  opacity: 0.35;
+  opacity: 0.8;
   position: relative;
+  width: 72px;
 }
 
-.wire::after {
+.route__wire::after {
   border-bottom: 5px solid transparent;
   border-left: 8px solid var(--pb-strong);
   border-top: 5px solid transparent;
@@ -360,7 +325,7 @@ onBeforeUnmount(() => {
   top: -4px;
 }
 
-.wire--live {
+.route__wire--live {
   animation: flow 0.9s linear infinite;
   background-size: 12px 2px;
   opacity: 1;
@@ -370,49 +335,77 @@ onBeforeUnmount(() => {
   to { background-position: 12px 0; }
 }
 
-.targets {
-  --add-height: 34px;
-  display: grid;
-  gap: 12px;
-  margin-top: 36px;
-  padding-left: 24px;
-  position: relative;
+.route--none .route__wire {
+  animation: none;
+  background: repeating-linear-gradient(to right, #c9ccdf 0 7px, transparent 7px 12px);
 }
 
-/* nothing to branch to yet: arrow and button sit at the middle of the event, the button right at the arrow's tip */
-.lane--empty {
+.route--none .route__wire::after {
+  border-left-color: #c9ccdf;
+}
+
+.route__targets {
   align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.lane--empty .wire {
-  align-self: center;
-  margin-top: 0;
+.route__to {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--lm-border);
+  border-radius: 12px;
+  box-shadow: var(--lm-shadow);
+  color: var(--lm-foreground);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 8px;
+  padding: 8px 14px;
 }
 
-.targets--empty {
-  margin-top: 0;
-  padding-left: 6px;
+.route__to:hover {
+  border-color: var(--pb-strong);
 }
 
-.targets--empty::before {
-  display: none;
+.route__to--off {
+  opacity: 0.6;
 }
 
-/* the bus drops from the arrow and bends into the last target ("add"), so nothing hangs below it */
-.targets::before {
-  border-bottom: 2px solid var(--pb-line);
-  border-bottom-left-radius: 12px;
-  border-left: 2px solid var(--pb-line);
-  bottom: calc(var(--add-height) / 2 - 1px);
-  box-sizing: border-box;
-  content: '';
-  left: 0;
-  position: absolute;
-  top: 0;
-  width: 24px;
+.route__to--none {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--lm-muted);
+  font-weight: 500;
 }
 
-.target {
+.route__to--none:hover {
+  background: var(--pb-soft);
+  color: var(--pb-strong);
+}
+
+.rate {
+  color: #17924d;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 14px;
+}
+
+.rate--bad {
+  color: #d6393f;
+}
+
+.grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+.card {
   align-items: stretch;
   background: #fff;
   border: 1px solid var(--lm-border);
@@ -421,73 +414,89 @@ onBeforeUnmount(() => {
   cursor: pointer;
   display: grid;
   font: inherit;
-  gap: 6px;
-  max-width: 560px;
-  padding: 12px 14px;
-  position: relative;
+  gap: 10px;
+  padding: 14px 16px;
   text-align: left;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
-/* stub from the vertical bus to each target */
-.target::before {
-  background: var(--pb-line);
-  content: '';
-  height: 2px;
-  left: -23px;
-  position: absolute;
-  top: 24px;
-  width: 22px;
-}
-
-.target:hover {
-  border-color: var(--pb-strong);
+.card:hover {
+  border-color: var(--lm-primary);
   box-shadow: 0 8px 22px rgb(39 32 100 / 12%);
   transform: translateY(-1px);
 }
 
-.target--off {
-  opacity: 0.62;
+.card--off {
+  opacity: 0.65;
 }
 
-.target--add {
-  align-items: center;
+.card--add {
+  align-content: center;
   background: transparent;
-  border: 1.5px dashed var(--pb-strong);
+  border: 1.5px dashed var(--lm-primary);
   box-shadow: none;
-  color: var(--pb-strong);
-  border-radius: 10px;
-  display: flex;
+  color: var(--lm-primary);
   font-size: 13px;
   font-weight: 600;
-  gap: 4px;
-  justify-content: center;
-  height: var(--add-height);
-  justify-self: start;
-  padding: 0 14px;
+  justify-items: center;
+  min-height: 112px;
 }
 
-.target--add::before {
-  display: none;
+.card--add:hover {
+  background: var(--lm-lavender);
+  box-shadow: none;
 }
 
-.target--add:hover {
-  background: var(--pb-soft);
-}
-
-.target__top {
+.card__top {
   align-items: center;
   display: flex;
   gap: 8px;
 }
 
-.target__name {
+.card__name {
+  flex: 1;
   font-size: 14px;
   font-weight: 700;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  align-items: center;
+  background: var(--pb-soft);
+  border-radius: 999px;
+  color: var(--pb-strong);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 4px;
+  padding: 2px 10px;
+}
+
+.card__url {
+  color: var(--lm-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__foot {
+  align-items: center;
+  color: var(--lm-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 8px;
 }
 
 .paused {
@@ -514,24 +523,6 @@ onBeforeUnmount(() => {
 .method--get {
   background: #eaf3ff;
   color: #1b57b8;
-}
-
-.target__url {
-  color: var(--lm-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.target__foot {
-  align-items: center;
-  color: var(--lm-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
-  gap: 6px 8px;
 }
 
 .chip {
@@ -568,18 +559,18 @@ onBeforeUnmount(() => {
 .tone-violet { --pb-soft: #f0ebff; --pb-strong: #5b45e8; --pb-line: #cfc6fa; }
 
 @media (max-width: 1000px) {
-  .lane {
-    grid-template-columns: 1fr;
-    gap: 10px;
+  .route {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
 
-  .wire,
-  .lane::before {
+  .route__wire {
     display: none;
   }
 
-  .targets {
-    margin-top: 0;
+  .rate {
+    margin-left: 0;
   }
 }
 </style>

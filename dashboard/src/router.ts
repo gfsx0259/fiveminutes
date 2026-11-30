@@ -18,6 +18,7 @@ import Team from '@/pages/Team.vue'
 import Transactions from '@/pages/Transactions.vue'
 import Users from '@/pages/Users.vue'
 import Account from '@/pages/Account.vue'
+import Adapters from '@/pages/Adapters.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -48,6 +49,16 @@ export const router = createRouter({
     },
     { path: '/performance', component: Performance },
     { path: '/users', component: Users },
+    {
+      path: '/adapters',
+      component: Adapters,
+      beforeEnter: () => {
+        const role = useSessionStore().payload?.user?.role
+        if (role !== undefined && role !== 'admin') {
+          return '/'
+        }
+      },
+    },
     { path: '/account', component: Account },
     { path: TEAM_PATH, component: Team },
   ],

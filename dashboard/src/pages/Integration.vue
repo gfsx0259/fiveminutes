@@ -5,19 +5,46 @@
         <h1>Integration</h1>
         <p>{{ intro }}</p>
       </div>
-      <div v-if="tab === 'subscribe'" id="integration-actions" />
+      <div v-if="!stacked && tab === 'subscribe'" id="integration-actions" />
     </div>
 
-    <UiSegmented v-if="tabs.length > 1" v-model="tab" class="integration-tabs" :items="tabs" />
+    <template v-if="stacked">
+      <section class="integration-section" aria-label="CRM">
+        <header class="section-head">
+          <div>
+            <h2>CRM</h2>
+            <p>Every lead you buy is pushed there, and deposits come back to charge CPA orders.</p>
+          </div>
+          <div id="integration-actions-crm" />
+        </header>
+        <Crm actions="integration-actions-crm" />
+      </section>
 
-    <SendLead v-if="tab === 'send'" />
-    <Subscribe v-else-if="tab === 'subscribe'" />
+      <section class="integration-section" aria-label="Postbacks">
+        <header class="section-head">
+          <div>
+            <h2>Postbacks</h2>
+            <p>Get a call to your tracker when something happens to a lead.</p>
+          </div>
+          <div id="integration-actions-postbacks" />
+        </header>
+        <Subscribe actions="integration-actions-postbacks" />
+      </section>
+    </template>
+
+    <template v-else>
+      <UiSegmented v-if="tabs.length > 1" v-model="tab" class="integration-tabs" :items="tabs" />
+
+      <SendLead v-if="tab === 'send'" />
+      <Subscribe v-else-if="tab === 'subscribe'" />
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Crm from '@/components/integration/Crm.vue'
 import SendLead from '@/components/integration/SendLead.vue'
 import Subscribe from '@/components/integration/Subscribe.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
@@ -29,6 +56,9 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
+/** A partner has two things here, a CRM and postbacks: both fit one page, so there are no tabs. */
+const stacked = computed(() => session.payload?.user?.role === 'partner' && session.can('leads.manage'))
+
 const tabs = computed(() => {
   const items: { title: string, value: TabId }[] = []
   if (session.payload?.user?.role === 'buyer') items.push({ title: 'Send lead', value: 'send' })
@@ -38,7 +68,7 @@ const tabs = computed(() => {
 
 const tab = computed<TabId>({
   get: () => {
-    const wanted = route.query.tab === 'subscribe' ? 'subscribe' : route.query.tab === 'send' ? 'send' : null
+    const wanted = ['send', 'subscribe'].find((id) => id === route.query.tab) ?? null
     const first = tabs.value[0]?.value ?? 'subscribe'
     return tabs.value.some((item) => item.value === wanted) ? (wanted as TabId) : first
   },
@@ -48,6 +78,9 @@ const tab = computed<TabId>({
 })
 
 const intro = computed(() => {
+  if (stacked.value) {
+    return 'Connect your lead CRM and trackers'
+  }
   if (tab.value === 'subscribe') {
     return 'Get a call to your tracker or CRM when something happens to a lead.'
   }
@@ -58,5 +91,30 @@ const intro = computed(() => {
 <style scoped>
 .integration-tabs {
   margin-bottom: 16px;
+}
+
+.integration-section + .integration-section {
+  margin-top: 36px;
+}
+
+.section-head {
+  align-items: flex-end;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.section-head h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+.section-head p {
+  color: var(--lm-muted);
+  font-size: 13px;
+  margin: 2px 0 0;
 }
 </style>

@@ -78,7 +78,7 @@
                   <UiInput
                     v-model="draft.url"
                     class="pb-url"
-                    placeholder="https://tracker.example.com/postback?id={lead.uuid}"
+                    placeholder="https://tracker.example.com/postback?id={{lead.uuid}}"
                     aria-label="Your URL"
                   />
                 </div>
@@ -104,7 +104,7 @@
                   ref="bodyEditor"
                   v-model="draft.body"
                   label="Body"
-                  placeholder='Empty sends every field of the event as JSON. Or write your own:&#10;{ "email": "{lead.email}", "status": "{lead.status}" }'
+                  placeholder='Empty sends every field of the event as JSON. Or write your own:&#10;{ "email": "{{lead.email}}", "status": "{{lead.status}}" }'
                 />
               </div>
 
@@ -330,7 +330,7 @@ watch(tab, (value) => {
 const values = computed(() => sampleValues(eventInfo.value))
 const allText = computed(() => [draft.value.url, draft.value.method === 'POST' ? draft.value.body : '', ...draft.value.headers.map((header) => header.value)].join('\n'))
 const unknownMacros = computed(() => macroNames(allText.value).filter((name) => !(name in values.value)))
-const unknownText = computed(() => unknownMacros.value.map((name) => '{' + name + '}').join(', '))
+const unknownText = computed(() => unknownMacros.value.map((name) => '{{' + name + '}}').join(', '))
 const renderedUrl = computed(() => markedHtml(renderMarked(draft.value.url || 'https://…', values.value, 'url')))
 const renderedBody = computed(() => {
   if (draft.value.body.trim() === '') return ''
@@ -387,7 +387,7 @@ function trackFocus(event: FocusEvent): void {
 }
 
 function insert(name: string): void {
-  const token = `{${name}}`
+  const token = `{{${name}}}`
   if (bodyFocused && bodyEditor.value) {
     bodyEditor.value.insertAtCursor(token)
     return

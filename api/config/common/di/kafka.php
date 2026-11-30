@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Context\Lead\LeadEventCodec;
+use App\Context\Crm\CrmJobCodec;
+use App\Context\Crm\CrmJobInboxes;
+use App\Context\Crm\CrmJobQueue;
 use App\Context\Lead\LeadEventInbox;
+use App\Context\Lead\LeadEventInboxes;
 use App\Context\Lead\LeadEventQueue;
 use App\Context\Lead\LeadInbox;
 use App\Context\Lead\LeadQueue;
@@ -75,5 +79,19 @@ return [
         $_ENV['RIDER_KAFKA_BROKER'],
         $_ENV['RIDER_KAFKA_POSTBACK_TOPIC'] ?? 'rider.postback',
         $_ENV['RIDER_KAFKA_POSTBACK_GROUP'] ?? 'rider-postback',
+    ),
+    LeadEventInboxes::class => static fn (LeadEventCodec $codec): LeadEventInboxes => new LeadEventInboxes(
+        $codec,
+        $_ENV['RIDER_KAFKA_BROKER'],
+        $_ENV['RIDER_KAFKA_EVENTS_TOPIC'] ?? 'rider.lead.events',
+    ),
+    CrmJobQueue::class => static function (CrmJobCodec $codec): CrmJobQueue {
+        return new CrmJobQueue(KafkaProducer::connectTo($_ENV['RIDER_KAFKA_BROKER']), $codec, $_ENV['RIDER_KAFKA_CRM_TOPIC'] ?? 'rider.crm');
+    },
+    CrmJobInboxes::class => static fn (CrmJobCodec $codec): CrmJobInboxes => new CrmJobInboxes(
+        $codec,
+        $_ENV['RIDER_KAFKA_BROKER'],
+        $_ENV['RIDER_KAFKA_CRM_TOPIC'] ?? 'rider.crm',
+        $_ENV['RIDER_KAFKA_CRM_GROUP'] ?? 'rider-crm',
     ),
 ];

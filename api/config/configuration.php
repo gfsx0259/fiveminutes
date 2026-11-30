@@ -32,7 +32,10 @@ return [
         'di-providers-console' => '$di-providers',
         'di-providers-web' => '$di-providers',
         'events' => [],
-        'events-console' => '$events',
+        'events-console' => [
+            '$events',
+            'console/events.php',
+        ],
         'events-web' => [
             '$events',
             'web/events.php',
