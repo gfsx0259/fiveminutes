@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Api\ApiKeyController;
+use App\Api\CrmAdapterController;
+use App\Api\CrmConnectionController;
 use App\Api\HealthController;
 use App\Api\IdentityController;
 use App\Api\ImpersonationController;
@@ -75,6 +77,18 @@ return [
         Route::delete('/postbacks/{id:[0-9a-f-]{36}}')->action([PostbackController::class, 'delete'])->name('postback-delete'),
         Route::post('/postbacks/{id:[0-9a-f-]{36}}/test')->action([PostbackController::class, 'test'])->name('postback-test'),
         Route::post('/postback-deliveries/{delivery:[0-9a-f-]{36}}/resend')->action([PostbackController::class, 'resend'])->name('postback-resend'),
+        Route::get('/crm-adapters')->action([CrmAdapterController::class, 'index'])->name('crm-adapters'),
+        Route::post('/crm-adapters')->action([CrmAdapterController::class, 'create'])->name('crm-adapter-create'),
+        Route::post('/crm-adapters/preview')->action([CrmAdapterController::class, 'preview'])->name('crm-adapter-preview'),
+        Route::put('/crm-adapters/{id:[0-9a-f-]{36}}')->action([CrmAdapterController::class, 'update'])->name('crm-adapter-update'),
+        Route::delete('/crm-adapters/{id:[0-9a-f-]{36}}')->action([CrmAdapterController::class, 'delete'])->name('crm-adapter-delete'),
+        Route::get('/crm-connections')->action([CrmConnectionController::class, 'index'])->name('crm-connections'),
+        Route::post('/crm-connections')->action([CrmConnectionController::class, 'create'])->name('crm-connection-create'),
+        Route::put('/crm-connections/{id:[0-9a-f-]{36}}')->action([CrmConnectionController::class, 'update'])->name('crm-connection-update'),
+        Route::patch('/crm-connections/{id:[0-9a-f-]{36}}')->action([CrmConnectionController::class, 'switch'])->name('crm-connection-switch'),
+        Route::delete('/crm-connections/{id:[0-9a-f-]{36}}')->action([CrmConnectionController::class, 'delete'])->name('crm-connection-delete'),
+        Route::post('/crm-connections/{id:[0-9a-f-]{36}}/test')->action([CrmConnectionController::class, 'test'])->name('crm-connection-test'),
+        Route::post('/crm-connections/{id:[0-9a-f-]{36}}/pull')->action([CrmConnectionController::class, 'pull'])->name('crm-connection-pull'),
         Route::get('/api-key')->action([ApiKeyController::class, 'show'])->name('api-key'),
         Route::post('/api-key')->action([ApiKeyController::class, 'create'])->name('api-key-create'),
         Route::get('/presets')->action([MarketController::class, 'presets'])->name('presets'),

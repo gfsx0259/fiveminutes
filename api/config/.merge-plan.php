@@ -135,6 +135,7 @@ return [
             ],
             '/' => [
                 '$events',
+                'console/events.php',
             ],
         ],
         'events-web' => [

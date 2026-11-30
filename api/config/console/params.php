@@ -7,6 +7,10 @@ use App\Command\LiveDayInjectCommand;
 use App\Command\MatchLeadsCommand;
 use App\Command\PostbackDeliverCommand;
 use App\Command\PostbackDispatchCommand;
+use App\Command\CrmDispatchCommand;
+use App\Command\CrmImportAdaptersCommand;
+use App\Command\CrmPullCommand;
+use App\Command\CrmPushCommand;
 use App\Command\SettleLeadsCommand;
 use App\Command\DevSeedCommand;
 use App\Command\DevShiftLeadShelfAgeCommand;
@@ -20,6 +24,10 @@ return [
             'clickhouse:migrate' => ClickHouseMigrateCommand::class,
             'lead:match' => MatchLeadsCommand::class,
             'wallet:settle' => SettleLeadsCommand::class,
+            'crm:import-adapters' => CrmImportAdaptersCommand::class,
+            'crm:dispatch' => CrmDispatchCommand::class,
+            'crm:push' => CrmPushCommand::class,
+            'crm:pull' => CrmPullCommand::class,
             'postback:dispatch' => PostbackDispatchCommand::class,
             'postback:deliver' => PostbackDeliverCommand::class,
             'live-day:inject' => LiveDayInjectCommand::class,

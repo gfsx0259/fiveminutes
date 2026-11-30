@@ -32,20 +32,28 @@ final readonly class LeadConversionDesk
     {
         $lead = $this->ownedLead($actor, $uuid);
         $this->requireCpaSold($lead);
-        $updated = $lead->withStatus(LeadStatus::Approved, $this->clock);
-        $this->settlement->settleCpaApproved($updated);
-        $this->leads->add($updated);
-        $this->entityManager->persist(new LeadConversionNote(
-            $uuid,
-            LeadStatus::Approved->value,
-            '',
-            $actor->getId(),
-            $this->clock->now(),
-        ));
-        $this->entityManager->run();
-        $this->postbacks->lead(PostbackEvent::Converted, $updated);
 
-        return $updated;
+        return $this->settleApproved($lead, $actor->getId());
+    }
+
+    /**
+     * The CRM of the seller reported a deposit. Same as the seller approving the lead, except nobody pressed the button.
+     * A lead that is no longer sold, or is not CPA, is left alone: returns null.
+     */
+    public function approveFromCrm(string $uuid): ?Lead
+    {
+        $lead = $this->leads->findByUuid($uuid);
+        $sellerId = $lead?->getSellerId();
+        if ($lead === null || $sellerId === null) {
+            return null;
+        }
+        try {
+            $this->requireCpaSold($lead);
+        } catch (DomainException) {
+            return null;
+        }
+
+        return $this->settleApproved($lead, $sellerId);
     }
 
     public function reject(User $actor, string $uuid, string $reason): Lead
@@ -63,6 +71,24 @@ final readonly class LeadConversionDesk
             LeadStatus::Rejected->value,
             $reason,
             $actor->getId(),
+            $this->clock->now(),
+        ));
+        $this->entityManager->run();
+        $this->postbacks->lead(PostbackEvent::Converted, $updated);
+
+        return $updated;
+    }
+
+    private function settleApproved(Lead $lead, string $actorId): Lead
+    {
+        $updated = $lead->withStatus(LeadStatus::Approved, $this->clock);
+        $this->settlement->settleCpaApproved($updated);
+        $this->leads->add($updated);
+        $this->entityManager->persist(new LeadConversionNote(
+            $lead->getUuid(),
+            LeadStatus::Approved->value,
+            '',
+            $actorId,
             $this->clock->now(),
         ));
         $this->entityManager->run();

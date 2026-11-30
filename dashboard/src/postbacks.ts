@@ -111,7 +111,7 @@ export const TEMPLATES: Template[] = [
     title: 'Keitaro',
     hint: 'Postback with subid and status',
     method: 'GET',
-    url: 'https://YOUR-KEITARO/postback?subid={lead.uuid}&status={lead.status}&payout={lead.price}',
+    url: 'https://YOUR-KEITARO/postback?subid={{lead.uuid}}&status={{lead.status}}&payout={{lead.price}}',
     body: '',
     headers: [],
   },
@@ -120,7 +120,7 @@ export const TEMPLATES: Template[] = [
     title: 'Binom',
     hint: 'cnv_id, payout and conversion status',
     method: 'GET',
-    url: 'https://YOUR-BINOM/click.php?cnv_id={lead.uuid}&payout={lead.price}&cnv_status={lead.status}',
+    url: 'https://YOUR-BINOM/click.php?cnv_id={{lead.uuid}}&payout={{lead.price}}&cnv_status={{lead.status}}',
     body: '',
     headers: [],
   },
@@ -129,7 +129,7 @@ export const TEMPLATES: Template[] = [
     title: 'Voluum',
     hint: 'cid, payout and transaction id',
     method: 'GET',
-    url: 'https://YOUR-VOLUUM/postback?cid={lead.uuid}&payout={lead.price}&txid={lead.uuid}',
+    url: 'https://YOUR-VOLUUM/postback?cid={{lead.uuid}}&payout={{lead.price}}&txid={{lead.uuid}}',
     body: '',
     headers: [],
   },
@@ -139,17 +139,17 @@ export const TEMPLATES: Template[] = [
     hint: 'POST with the lead as JSON',
     method: 'POST',
     url: 'https://example.com/webhook',
-    body: '{\n  "event": "{event.name}",\n  "email": "{lead.email}",\n  "phone": "{lead.phone}",\n  "status": "{lead.status}",\n  "price": "{lead.price}"\n}',
+    body: '{\n  "event": "{{event.name}}",\n  "email": "{{lead.email}}",\n  "phone": "{{lead.phone}}",\n  "status": "{{lead.status}}",\n  "price": "{{lead.price}}"\n}',
     headers: [{ name: 'Content-Type', value: 'application/json' }],
   },
 ]
 
-const MACRO = /\{\{\s*([a-z_]+\.[a-z_]+)\s*\}\}|\{([a-z_]+\.[a-z_]+)\}/g
+const MACRO = /\{\{\s*([a-z_]+\.[a-z_]+)\s*\}\}/g
 
 export function macroNames(text: string): string[] {
   const found = new Set<string>()
   for (const match of text.matchAll(MACRO)) {
-    found.add(match[2] || match[1] || '')
+    found.add(match[1] ?? '')
   }
   return [...found]
 }
@@ -163,7 +163,7 @@ function encode(value: string, target: Target): string {
 }
 
 export function renderMacros(text: string, values: Record<string, string>, target: Target): string {
-  return text.replace(MACRO, (_all, a: string | undefined, b: string | undefined) => encode(values[b || a || ''] ?? '', target))
+  return text.replace(MACRO, (_all, name: string) => encode(values[name] ?? '', target))
 }
 
 const KNOWN_OPEN = '\u0001'
@@ -171,9 +171,8 @@ const KNOWN_CLOSE = '\u0002'
 
 /** Like renderMacros, but wraps each filled value so a preview can highlight it. */
 export function renderMarked(text: string, values: Record<string, string>, target: Target): string {
-  return text.replace(MACRO, (_all, a: string | undefined, b: string | undefined) => {
-    const name = b || a || ''
-    if (!(name in values)) return `\u0003{${name}}\u0004`
+  return text.replace(MACRO, (_all, name: string) => {
+    if (!(name in values)) return `\u0003{{${name}}}\u0004`
     return `${KNOWN_OPEN}${encode(values[name] ?? '', target)}${KNOWN_CLOSE}`
   })
 }
@@ -196,7 +195,7 @@ export function sampleValues(info: EventInfo | undefined): Record<string, string
 /** The starter body of a new postback. A rejected lead was never stored, so it has no uuid to send. */
 export function sampleBody(event: PostbackEventName): string {
   const fields = ['phone', 'email', ...(event === 'lead.rejected' ? [] : ['uuid'])]
-  return `{\n${fields.map((field) => `  "${field}": "{lead.${field}}"`).join(',\n')}\n}`
+  return `{\n${fields.map((field) => `  "${field}": "{{lead.${field}}}"`).join(',\n')}\n}`
 }
 
 export function emptyDraft(event: PostbackEventName): PostbackDraft {

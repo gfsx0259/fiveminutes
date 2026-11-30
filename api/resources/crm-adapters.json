@@ -1,0 +1,4663 @@
+[
+  {
+    "slug": "addlead-v1",
+    "name": "POST /api/v1/addlead (token)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "BOX_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "CUSTOM_1",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "OFFER_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/addlead",
+      "encoding": "json",
+      "headers": {
+        "token": "{{static.API_TOKEN}}",
+        "accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | digits}}",
+        "box_id": "{{static.BOX_ID}}",
+        "custom1": "{{static.CUSTOM_1}}",
+        "language": "{{static.LANGUAGE}}",
+        "lastName": "{{lead.last_name}}",
+        "offer_id": "{{static.OFFER_ID}}",
+        "firstName": "{{lead.first_name}}",
+        "landingUrl": "{{static.CUSTOM_1}}",
+        "countryCode": "{{static.COUNTRY}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "id",
+        "autologin": "autologin"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/getstatuses",
+      "encoding": "json",
+      "headers": {
+        "token": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "page": "{{poll.page}}",
+        "limit": 100,
+        "date_to": "{{poll.to}}",
+        "date_from": "{{poll.from}}"
+      },
+      "window_days": 7,
+      "date_format": "Y-m-d H:i:s",
+      "paging": {
+        "page": {
+          "in": "body",
+          "param": "page",
+          "start": 0
+        }
+      },
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": []
+      }
+    }
+  },
+  {
+    "slug": "aff-store",
+    "name": "BrandManager",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SOURCE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CUSTOM_CONVERSION",
+        "secret": false,
+        "required": false,
+        "default": "get-ftd-leads"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/aff/store",
+      "encoding": "json",
+      "headers": {
+        "accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "extra": {
+          "source_id": "{{static.SOURCE_ID}}"
+        },
+        "phone": "{{lead.phone | digits}}",
+        "token": "{{static.API_TOKEN}}",
+        "source": "{{static.SOURCE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "country_code": "{{lead.country_code}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "id"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/{{static.API_TOKEN}}/get-leads?date_start={{poll.from}}&date_end={{poll.to}}&source={{static.SOURCE}}",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": null,
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/{{static.API_TOKEN}}/{{static.CUSTOM_CONVERSION}}?date_start={{poll.from}}&date_end={{poll.to}}&source={{static.SOURCE}}&status=FTD"
+        }
+      }
+    }
+  },
+  {
+    "slug": "affapi",
+    "name": "ProAPI",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "AFF_SUB",
+        "secret": false,
+        "required": false,
+        "default": "1"
+      },
+      {
+        "key": "AFF_SUB_2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB_3",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "HASH",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/leads",
+      "encoding": "query",
+      "headers": {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      "body": {
+        "_ip": "{{lead.ip}}",
+        "affid": "{{static.AFFILIATE_ID}}",
+        "email": "{{lead.email}}",
+        "hitid": "{{static.HASH}}",
+        "phone": "{{lead.phone}}",
+        "funnel": "{{static.FUNNEL}}",
+        "source": "{{static.SOURCE}}",
+        "aff_sub": "{{static.AFF_SUB}}",
+        "aff_sub2": "{{static.AFF_SUB2}}",
+        "language": "{{static.LANGUAGE}}",
+        "aff_sub_2": "{{static.AFF_SUB_2}}",
+        "aff_sub_3": "{{static.AFF_SUB_3}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "lead.id",
+        "autologin": "extras.custom_field_1"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/affiliate_deposits?token={{static.API_TOKEN}}&from={{poll.from}}&to={{poll.to}}&limit=3000",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d\\TH:i:s.v\\Z",
+      "paging": null,
+      "rows": "",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "sale_status",
+            "in": [
+              "FTD"
+            ]
+          },
+          {
+            "path": "first_time_deposit",
+            "not_empty": true
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/affiliate_deposits?token={{static.API_TOKEN}}&from={{poll.from}}&to={{poll.to}}&limit=3000&filter=ftd"
+        }
+      }
+    }
+  },
+  {
+    "slug": "affilator",
+    "name": "Affilator",
+    "fields": [
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_DATA_URL",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affilator",
+      "encoding": "form",
+      "headers": {},
+      "body": {
+        "Name": "{{lead.first_name}}",
+        "Email": "{{lead.email}}",
+        "Phone": "{{lead.phone}}",
+        "Token": "{{static.API_TOKEN}}",
+        "Source": "{{static.SOURCE}}",
+        "Country": "{{lead.country_code}}",
+        "LastName": "{{lead.last_name}}",
+        "language": "{{static.LANGUAGE}}",
+        "AffilateID": "{{static.AFFILIATE_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "0",
+          "path": "status"
+        },
+        "error": "description",
+        "external_id": "clientID"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_DATA_URL}}/api/Partner/GetClients",
+      "encoding": "form",
+      "headers": {},
+      "body": {
+        "ID": "{{static.AFFILIATE_ID}}",
+        "Token": "{{static.API_TOKEN}}",
+        "DateEnd": "{{poll.to}}",
+        "PageSize": 1000,
+        "DateStart": "{{poll.from}}",
+        "PageNumber": "{{poll.page}}"
+      },
+      "window_days": 7,
+      "date_format": "Y-m-d H:i:s",
+      "paging": {
+        "page": {
+          "in": "body",
+          "param": "PageNumber",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "clientID",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_DATA_URL}}/api/Partner/GetDeposits"
+        }
+      }
+    }
+  },
+  {
+    "slug": "affiliate-leads-batch",
+    "name": "Batch /api/affiliate/leads",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affiliate/leads/",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "leads": [
+          {
+            "email": "{{lead.email}}",
+            "phone": "{{lead.phone}}",
+            "source": "{{static.SOURCE}}",
+            "country": "{{static.COUNTRY}}",
+            "lastName": "{{lead.last_name}}",
+            "firstName": "{{lead.first_name}}"
+          }
+        ]
+      },
+      "response": {
+        "ok": {
+          "eq": 1,
+          "path": "result.validCnt"
+        },
+        "error": "message",
+        "external_id": "result.valid.0.id",
+        "autologin": "result.valid.0.login_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/leads?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "unix",
+      "paging": null,
+      "rows": "leads",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/leads?from={{poll.from}}&to={{poll.to}}&deposited=1"
+        }
+      }
+    }
+  },
+  {
+    "slug": "affiliate-register",
+    "name": "POST /api/affiliate/register",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "UTM_CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "UTM_SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affiliate/register",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "utm_source": "{{static.UTM_SOURCE}}",
+        "utm_campaign": "{{static.UTM_CAMPAIGN}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "client_id",
+        "autologin": "redirectUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/register?from={{poll.from}}&to={{poll.to}}&per_page=1000&deposited=0",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "unix",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "client_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/register?from={{poll.from}}&to={{poll.to}}&per_page=1000&deposited=1"
+        }
+      }
+    }
+  },
+  {
+    "slug": "api-get-phonecc",
+    "name": "GET /api (phonecc)",
+    "fields": [
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB_3",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_URL_PUSH",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "API_URL_PULL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL_PUSH}}/api",
+      "encoding": "query",
+      "headers": {
+        "accept": "application/json"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "fname": "{{lead.first_name}}",
+        "lname": "{{lead.last_name}}",
+        "phone": "{{lead.phone | national}}",
+        "country": "{{static.COUNTRY}}",
+        "phonecc": "+{{lead.phone | dial_code}}",
+        "user_ip": "{{static.IP}}",
+        "aff_sub3": "{{static.AFF_SUB_3}}",
+        "affiliate": "{{static.AFFILIATE_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "lead_id",
+        "autologin": "redirect"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL_PULL}}/conversions?filter_df_created_at={{poll.from}}&filter_dt_created_at={{poll.to}}&per_page=100&sort_created_at=down&filter_in_goal_number=1",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "lead_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "approved"
+            ]
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL_PULL}}/conversions?filter_df_created_at={{poll.from}}&filter_dt_created_at={{poll.to}}&per_page=100&sort_created_at=down&filter_in_goal_number=0"
+        }
+      }
+    }
+  },
+  {
+    "slug": "api-lead-create",
+    "name": "NexusFlow",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SUB_2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SUB_6",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANDING_URL",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/api-lead/create",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Secret-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "sub2": "{{static.SUB_2}}",
+        "sub6": "{{static.SUB_6}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | digits}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "landing_url": "{{static.LANDING_URL}}",
+        "campaign_identifier": "{{static.CAMPAIGN_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "result.id",
+        "autologin": "result.url"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/api-lead/statistic?date_from={{poll.from}}&date_to={{poll.to}}&per_page=100&date_type=registration",
+      "encoding": "json",
+      "headers": {
+        "X-Secret-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "result.leads",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/api/v1/api-lead/statistic?date_from={{poll.from}}&date_to={{poll.to}}&per_page=100&date_type=deposit"
+        }
+      }
+    }
+  },
+  {
+    "slug": "api-lead-secret",
+    "name": "POST /api/lead (X-Secret)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SECRET",
+        "secret": true,
+        "required": true,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/lead",
+      "encoding": "json",
+      "headers": {
+        "X-Secret": "{{static.SECRET}}",
+        "X-API-Key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "funnel": "{{static.FUNNEL}}",
+        "country": "{{static.COUNTRY}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "lead_id",
+        "autologin": "autologin_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/leads/status?from={{poll.from}}&to={{poll.to}}&limit=1000",
+      "encoding": "query",
+      "headers": {
+        "X-Secret": "{{static.SECRET}}",
+        "X-API-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "step": 1000,
+          "param": "offset",
+          "start": 0
+        }
+      },
+      "rows": "leads",
+      "id": "lead_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": []
+      }
+    }
+  },
+  {
+    "slug": "bestcliq",
+    "name": "Bestcliq / TapPulse",
+    "fields": [
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CUSTOM_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "MAP_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/AddLead",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "map_id": "{{static.MAP_ID}}",
+        "api_key": "{{static.API_KEY}}",
+        "country": "{{lead.country_code}}",
+        "campaign": "{{static.CAMPAIGN}}",
+        "language": "{{static.LANGUAGE}}",
+        "password": "{{static.CUSTOM_PASSWORD}}",
+        "first_name": "{{lead.first_name}}",
+        "second_name": "{{lead.last_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "result"
+        },
+        "error": "description",
+        "external_id": "values.id",
+        "autologin": "autologin_link"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v1/GetLeads?api_key={{static.API_KEY}}&date_start={{poll.from}}&date_end={{poll.to}}",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "unix",
+      "paging": null,
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": 1,
+            "path": "ftd_info.ftd"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/v1/GetFTDs?api_key={{static.API_KEY}}&date_start={{poll.from}}&date_end={{poll.to}}"
+        }
+      }
+    }
+  },
+  {
+    "slug": "clients-lead",
+    "name": "Vibero",
+    "fields": [
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "GEO",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LANG",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "MARKER",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "OFFER",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SI",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/clients/lead",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_KEY}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "si": "{{static.SI}}",
+        "geo": "{{static.GEO}}",
+        "lang": "{{static.LANG}}",
+        "email": "{{lead.email}}",
+        "offer": "{{static.OFFER}}",
+        "phone": "{{lead.phone}}",
+        "marker": "{{static.MARKER}}",
+        "country": "{{static.COUNTRY}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "result"
+        },
+        "error": "message",
+        "external_id": "id",
+        "autologin": "redirect_url"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/clients/status",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_KEY}}"
+      },
+      "body": {
+        "page": "{{poll.page}}",
+        "dateTo": "{{poll.to}}",
+        "ftdOnly": "0",
+        "dateFrom": "{{poll.from}}",
+        "itemPerPage": 500
+      },
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "body",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "body": {
+            "page": "{{poll.page}}",
+            "dateTo": "{{poll.to}}",
+            "ftdOnly": "1",
+            "dateFrom": "{{poll.from}}",
+            "itemPerPage": 500
+          }
+        }
+      }
+    }
+  },
+  {
+    "slug": "connectify",
+    "name": "Connectify",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "DESCRIPTION",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANDING_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "USER_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CUSTOM_API_TOKEN",
+        "secret": true,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/leads",
+      "encoding": "form",
+      "headers": {
+        "Accept": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | digits}}",
+        "source": "{{static.SOURCE}}",
+        "country": "{{lead.country_code}}",
+        "landing": "{{static.LANDING_NAME}}",
+        "user_id": "{{static.USER_ID}}",
+        "language": "{{static.LANGUAGE}}",
+        "full_name": "{{lead.first_name}} {{lead.last_name}}",
+        "description": "{{static.DESCRIPTION}}",
+        "landing_name": "{{static.LANDING_NAME}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "lead_id"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/web-master/leads",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "Bearer {{static.CUSTOM_API_TOKEN}}"
+      },
+      "body": {
+        "page": "{{poll.page}}",
+        "date_end": "{{poll.to}}",
+        "date_start": "{{poll.from}}"
+      },
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "body",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data.data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "body": {
+            "page": "{{poll.page}}",
+            "date_end": "{{poll.to}}",
+            "is_action": "1",
+            "date_start": "{{poll.from}}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "slug": "crownex",
+    "name": "Crownex",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "UTM_CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/affiliates/leads",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "leads": [
+          {
+            "ip": "{{lead.ip}}",
+            "email": "{{lead.email}}",
+            "phone": "{{lead.phone}}",
+            "country": "{{static.COUNTRY}}",
+            "fullname": "{{lead.first_name}} {{lead.last_name}}",
+            "language": "{{static.LANGUAGE}}",
+            "lastname": "{{lead.last_name}}",
+            "firstname": "{{lead.first_name}}",
+            "utm_campaign": "{{static.UTM_CAMPAIGN}}"
+          }
+        ]
+      },
+      "response": {
+        "ok": {
+          "eq": 1,
+          "path": "data.validCnt"
+        },
+        "error": "message",
+        "external_id": "data.valid.0.id",
+        "autologin": "data.valid.0.login_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/affiliates/leads?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "unix",
+      "paging": null,
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "deposited"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/affiliates/leads?from={{poll.from}}&to={{poll.to}}&deposited=1"
+        }
+      }
+    }
+  },
+  {
+    "slug": "customer-lead-form",
+    "name": "Midas CRM (form)",
+    "fields": [
+      {
+        "key": "AFF_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SUB1",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SUB2",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/customer/lead",
+      "encoding": "form",
+      "headers": {
+        "accept": "application/json",
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "lang": "{{static.LANGUAGE}}",
+        "sub1": "{{static.SUB1}}",
+        "sub2": "{{static.SUB2}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | digits}}",
+        "aff_id": "{{static.AFF_ID}}",
+        "country": "{{static.COUNTRY}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "id"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/customer/integrations-lead?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d\\TH:i:s.v\\Z",
+      "paging": null,
+      "rows": "",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "isDeposit"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "enlopy",
+    "name": "Enlopy (ELN)",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LINK_ID",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "CREATIVE_LABEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "A_AID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "UTM_MEDIUM",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CUSTOM_PASSWORD",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v3/integration?api_token={{static.API_TOKEN}}",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "pass": "{{static.CUSTOM_PASSWORD}}",
+        "a_aid": "{{static.A_AID}}",
+        "email": "{{lead.email}}",
+        "fname": "{{lead.first_name}}",
+        "lname": "{{lead.last_name}}",
+        "funnel": "{{static.FUNNEL}}",
+        "source": "{{static.CREATIVE_LABEL}}",
+        "country": "{{lead.country_code}}",
+        "link_id": "{{static.LINK_ID}}",
+        "language": "{{static.LANGUAGE}}",
+        "fullphone": "{{lead.phone}}",
+        "utm_medium": "{{static.UTM_MEDIUM}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "id",
+        "autologin": "autologin"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v3/get-leads?api_token={{static.API_TOKEN}}",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "FTD",
+              "Ftd",
+              "Sent",
+              "Deposit",
+              "Transfer",
+              "approved",
+              "Deposited",
+              "Depositor",
+              "Completed - telemarketing"
+            ]
+          },
+          {
+            "eq": 1,
+            "path": "acq"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "gcrm",
+    "name": "VerdCRM",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "REFERRER",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SOURCE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/gcrm/api/",
+      "encoding": "json",
+      "headers": {
+        "token": "{{static.API_TOKEN}}",
+        "accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "country": "{{static.COUNTRY}}",
+        "referrer": "{{static.REFERRER}}",
+        "last_name": "{{lead.last_name}}",
+        "source_id": "{{static.SOURCE_ID}}",
+        "first_name": "{{lead.first_name}}",
+        "country_code": "{{lead.phone | dial_code}}",
+        "phone_number": "{{lead.phone | national}}"
+      },
+      "response": {
+        "ok": {
+          "eq": 200,
+          "path": "code"
+        },
+        "error": "message",
+        "external_id": "id",
+        "autologin": "loginUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/gcrm/api/?from-date={{poll.from}}&end-date={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "token": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": null,
+      "rows": "message",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/gcrm/api/?from-date={{poll.from}}&end-date={{poll.to}}&showFTD=1"
+        }
+      }
+    }
+  },
+  {
+    "slug": "guest-leads",
+    "name": "POST /api/guest/leads (Starlett)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "OFFER",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/guest/leads",
+      "encoding": "json",
+      "headers": {
+        "accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "email": "{{lead.email}}",
+        "offer": "{{static.OFFER}}",
+        "phone": "{{lead.phone}}",
+        "funnel": "{{static.FUNNEL}}",
+        "language": "{{static.LANGUAGE}}",
+        "api_token": "{{static.API_TOKEN}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "data.id",
+        "autologin": "data.redirect_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/guest/leads?api_token={{static.API_TOKEN}}&start_date={{poll.from}}&end_date={{poll.to}}&per_page=1000",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data.data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "FTD"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "hn-crm",
+    "name": "Hypernet HN-CRM",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "AFF_CODE",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "BOX_CODE",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "VERTICAL_CODE",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANDING_URL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANG",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "LANDING_LANG",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/external/integration/lead",
+      "encoding": "json",
+      "headers": {
+        "X-Api-Key": "{{static.API_KEY}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "bxc": "{{static.BOX_CODE}}",
+        "geo": "{{lead.country_code}}",
+        "vtc": "{{static.VERTICAL_CODE}}",
+        "affc": "{{static.AFF_CODE}}",
+        "lang": "{{static.LANG}}",
+        "funnel": "{{static.FUNNEL_NAME}}",
+        "profile": {
+          "email": "{{lead.email}}",
+          "phone": "{{lead.phone | digits}}",
+          "lastName": "{{lead.last_name}}",
+          "firstName": "{{lead.first_name}}"
+        },
+        "subId_c": "{{lead.phone | dial_code}}",
+        "subId_d": "{{lead.phone | national}}",
+        "landingURL": "{{static.LANDING_URL}}",
+        "landingLang": "{{static.LANDING_LANG}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "leadId",
+        "autologin": "redirectUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/external/integration/lead?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "X-Api-Key": "{{static.API_KEY}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d H:i:s",
+      "paging": null,
+      "rows": "rows",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "registration.rawStatus",
+            "in": [
+              "Deposit"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "isDeposited"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "irev",
+    "name": "iRev",
+    "fields": [
+      {
+        "key": "AFF_SUB",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY_CODE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LEAD_GOAL_TYPE_UUID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "FTD_GOAL_TYPE_UUID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB3",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB5",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affiliates/v2/leads",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "aff_sub": "{{static.AFF_SUB}}",
+        "aff_sub3": "{{static.AFF_SUB3}}",
+        "aff_sub5": "{{static.AFF_SUB5}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "country_code": "{{static.COUNTRY_CODE}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "lead_uuid",
+        "autologin": "auto_login_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliates/v2/leads?created_from={{poll.from}}&created_to={{poll.to}}&per_page=500&goal_type_uuid={{static.LEAD_GOAL_TYPE_UUID}}",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d\\TH:i:s.v\\Z",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "",
+      "id": "leadUuid",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "saleStatus",
+            "in": [
+              "depositor"
+            ]
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliates/v2/leads?created_from={{poll.from}}&created_to={{poll.to}}&per_page=500&goal_type_uuid={{static.FTD_GOAL_TYPE_UUID}}"
+        }
+      }
+    }
+  },
+  {
+    "slug": "lct",
+    "name": "LCT Market",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": "1"
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v3/leads",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | national}}",
+        "funnel": "{{static.FUNNEL}}",
+        "country": "{{lead.country_code}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "affiliate_id": "{{static.AFFILIATE_ID}}",
+        "phone_prefix": "{{lead.phone | dial_code}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "data.lead_id",
+        "autologin": "data.auto_login_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v3/statuses?from_date={{poll.from}}&to_date={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "lead_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_URL}}/api/v3/ftds?from_date={{poll.from}}&to_date={{poll.to}}"
+        }
+      }
+    }
+  },
+  {
+    "slug": "lead-click",
+    "name": "JoyLeads",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CLICK_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "DOMAIN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "HOPPER",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "ALT_PULL",
+        "secret": false,
+        "required": false,
+        "default": "/lead"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/lead",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "geo": "{{static.COUNTRY}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "domain": "{{static.DOMAIN}}",
+        "hopper": "{{static.HOPPER}}",
+        "clickId": "{{static.CLICK_ID}}",
+        "language": "{{static.LANGUAGE}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}",
+        "campaignId": "{{static.CAMPAIGN_ID}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "id",
+        "autologin": "autologinUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}{{static.ALT_PULL}}?createdFrom={{poll.from}}&createdTo={{poll.to}}&size=1000",
+      "encoding": "query",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d\\TH:i:s",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 0
+        }
+      },
+      "rows": "content",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "externalStatus",
+            "in": [
+              "Deposit"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "isDeposit"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "lead-click-slash",
+    "name": "JoyLeads (/lead/)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "CLICK_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "DOMAIN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "HOPPER",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "ALT_PULL",
+        "secret": false,
+        "required": false,
+        "default": "/lead"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/lead/",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "geo": "{{static.COUNTRY}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "domain": "{{static.DOMAIN}}",
+        "hopper": "{{static.HOPPER}}",
+        "clickId": "{{static.CLICK_ID}}",
+        "language": "{{static.LANGUAGE}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}",
+        "campaignId": "{{static.CAMPAIGN_ID}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "id",
+        "autologin": "autologinUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}{{static.ALT_PULL}}?createdFrom={{poll.from}}&createdTo={{poll.to}}&size=1000",
+      "encoding": "query",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d\\TH:i:s",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 0
+        }
+      },
+      "rows": "content",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "externalStatus",
+            "in": [
+              "Deposit"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "isDeposit"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "leads-affid",
+    "name": "POST /api/leads (form, X-API-Key)",
+    "fields": [
+      {
+        "key": "AFF_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/leads",
+      "encoding": "form",
+      "headers": {
+        "X-API-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "affid": "{{static.AFF_ID}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "funnel": "{{static.FUNNEL}}",
+        "source": "{{static.SOURCE}}",
+        "country": "{{static.COUNTRY}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "ok"
+        },
+        "error": "message",
+        "external_id": "lead_id",
+        "autologin": "redirect_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/leads?from={{poll.from}}&to={{poll.to}}&limit=200",
+      "encoding": "query",
+      "headers": {
+        "X-API-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "step": 200,
+          "param": "offset",
+          "start": 0
+        }
+      },
+      "rows": "data",
+      "id": "lead_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "ftd_date",
+            "not_empty": true
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/leads?from={{poll.from}}&to={{poll.to}}&limit=200&filter=ftd"
+        }
+      }
+    }
+  },
+  {
+    "slug": "leads-v2-token",
+    "name": "POST /api/v2/leads (form, token)",
+    "fields": [
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "BRAND",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY_CODE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "ISCONTACT",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v2/leads",
+      "encoding": "form",
+      "headers": {
+        "token": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "name": "{{lead.first_name}}",
+        "brand": "{{static.BRAND}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "surname": "{{lead.last_name}}",
+        "iscontact": "{{static.ISCONTACT}}",
+        "affiliate_id": "{{static.AFFILIATE_ID}}",
+        "code_country": "{{static.COUNTRY_CODE}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "ok",
+          "path": "result"
+        },
+        "error": "message",
+        "external_id": "lead_id",
+        "autologin": "redirect_url"
+      }
+    },
+    "pull_schema": null
+  },
+  {
+    "slug": "midas",
+    "name": "Midas CRM",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "BOX_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANG",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "SUB1",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/customer/lead",
+      "encoding": "json",
+      "headers": {
+        "accept": "application/json",
+        "x-api-key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "lang": "{{static.LANG}}",
+        "name": "{{lead.first_name}}",
+        "sub1": "{{static.SUB1}}",
+        "boxId": "{{static.BOX_ID}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "country": "{{static.COUNTRY}}",
+        "lastName": "{{lead.last_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "uuid",
+        "autologin": "autologinLink"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/customer/integrations-lead?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d\\TH:i:s.v\\Z",
+      "paging": null,
+      "rows": "",
+      "id": "uuid",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "callStatus",
+            "in": [
+              "deposit"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "isDeposit"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "monstrack",
+    "name": "Monstrack",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY_CODE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "KEYWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE_CODE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "PLACEMENT",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SUB_CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/system/v1/leads",
+      "encoding": "json",
+      "headers": {
+        "accept": "application/json",
+        "Content-Type": "application/json",
+        "Authorization": "ApiToken {{static.API_TOKEN}}"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "keyword": "{{static.KEYWORD}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}",
+        "ipAddress": "{{lead.ip}}",
+        "placement": "{{static.PLACEMENT}}",
+        "countryCode": "{{static.COUNTRY_CODE}}",
+        "subCampaign": "{{static.SUB_CAMPAIGN}}",
+        "languageCode": "{{static.LANGUAGE_CODE}}",
+        "acceptPromotions": true,
+        "acceptTermsAndConditions": true
+      },
+      "response": {
+        "error": "message",
+        "external_id": "leadId",
+        "autologin": "redirectUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/system/v1/leads/search?count=1000&createdOnFrom={{poll.from}}&createdOnTo={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "ApiToken {{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d\\TH:i:s",
+      "paging": {
+        "page": {
+          "in": "query",
+          "step": 1000,
+          "param": "skip",
+          "start": 0
+        }
+      },
+      "rows": "items",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "ftdDate",
+            "not_empty": true
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/system/v1/leads/search?count=1000&ftdDateFrom={{poll.from}}&ftdDateTo={{poll.to}}"
+        }
+      }
+    }
+  },
+  {
+    "slug": "plustf",
+    "name": "PlusTF",
+    "fields": [
+      {
+        "key": "API_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_USERNAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "FUNNEL_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "LINK_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MPC_2",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/register-lead",
+      "encoding": "json",
+      "headers": {
+        "accept": "application/json",
+        "apiKey": "{{static.API_TOKEN}}",
+        "password": "{{static.API_PASSWORD}}",
+        "username": "{{static.API_USERNAME}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "lid": "{{static.LINK_ID}}",
+        "mpc2": "{{static.MPC_2}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "language": "{{static.LANGUAGE}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}",
+        "funnelName": "{{static.FUNNEL_NAME}}",
+        "countryCode": "{{static.COUNTRY}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "leadId",
+        "autologin": "autologin"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/pull-leads",
+      "encoding": "json",
+      "headers": {
+        "apiKey": "{{static.API_TOKEN}}",
+        "password": "{{static.API_PASSWORD}}",
+        "username": "{{static.API_USERNAME}}"
+      },
+      "body": {
+        "to": "{{poll.to}}",
+        "from": "{{poll.from}}",
+        "page": "{{poll.page}}",
+        "size": 100
+      },
+      "window_days": 30,
+      "date_format": "Y-m-d H:i:s",
+      "paging": {
+        "page": {
+          "in": "body",
+          "param": "page",
+          "start": 0
+        }
+      },
+      "rows": "data",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "ftd",
+            "not_empty": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "pmm",
+    "name": "PMM",
+    "fields": [
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY_CODE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LOCALE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "OFFER_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v2/leads",
+      "encoding": "form",
+      "headers": {
+        "Api-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | national}}",
+        "locale": "{{static.LOCALE}}",
+        "custom1": "{{static.AFFILIATE_ID}}",
+        "areaCode": "{{lead.phone | dial_code}}",
+        "lastName": "{{lead.last_name}}",
+        "firstName": "{{lead.first_name}}",
+        "offerName": "{{static.OFFER_NAME}}",
+        "countryCode": "{{static.COUNTRY_CODE}}"
+      },
+      "response": {
+        "error": "message",
+        "external_id": "details.leadRequest.ID",
+        "autologin": "details.redirect.url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v2/leads?fromDate={{poll.from}}&toDate={{poll.to}}&itemsPerPage=1000",
+      "encoding": "query",
+      "headers": {
+        "Api-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d\\TH:i:s.v\\Z",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "items",
+      "id": "leadRequestIDEncoded",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "saleStatus",
+            "in": [
+              "FTD"
+            ]
+          },
+          {
+            "eq": 1,
+            "path": "hasFTD"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/v2/conversions?fromDate={{poll.from}}&toDate={{poll.to}}&itemsPerPage=1000"
+        }
+      }
+    }
+  },
+  {
+    "slug": "post-lead",
+    "name": "POST /post-lead (V-Api-Key)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "GEO",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "INTEGRATION_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/post-lead",
+      "encoding": "json",
+      "headers": {
+        "V-Api-Key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json",
+        "V-Integration-Id": "{{static.INTEGRATION_ID}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "geo": "{{static.GEO}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | digits}}",
+        "funnel": "{{static.FUNNEL}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "public_id",
+        "autologin": "redirectURL"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/get-leads?fromDate={{poll.from}}&toDate={{poll.to}}&limit=1000",
+      "encoding": "query",
+      "headers": {
+        "V-Api-Key": "{{static.API_TOKEN}}",
+        "V-Integration-Id": "{{static.INTEGRATION_ID}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "step": 1000,
+          "param": "offset",
+          "start": 0
+        }
+      },
+      "rows": "data",
+      "id": "public_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": []
+      }
+    }
+  },
+  {
+    "slug": "proximacrm-clients",
+    "name": "ProximaCRM POST /api/affiliate/clients",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://api.proximacrm.tech"
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affiliate/clients",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "X-Affiliate-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "source": "{{static.SOURCE}}",
+        "country": "{{lead.country_code}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "campaign_id": "{{static.CAMPAIGN_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "client_id",
+        "autologin": "autologin_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/clients?date_from={{poll.from}}&date_to={{poll.to}}&limit=500",
+      "encoding": "query",
+      "headers": {
+        "Accept": "application/json",
+        "X-Affiliate-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": null,
+      "rows": "",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "ftd"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/clients?date_from={{poll.from}}&date_to={{poll.to}}&limit=500&ftd=true"
+        }
+      }
+    }
+  },
+  {
+    "slug": "proximacrm-leads",
+    "name": "ProximaCRM POST /api/affiliate/leads",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://api.proximacrm.tech"
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/affiliate/leads",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "X-Affiliate-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "sub_id": "{{static.SOURCE}}",
+        "country": "{{lead.country_code}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "utm_source": "{{static.SOURCE}}",
+        "campaign_id": "{{static.CAMPAIGN_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "lead_id"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/affiliate/leads?date_from={{poll.from}}&date_to={{poll.to}}&limit=500",
+      "encoding": "query",
+      "headers": {
+        "Accept": "application/json",
+        "X-Affiliate-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": null,
+      "rows": "",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "FTD"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "ftd"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/affiliate/leads?date_from={{poll.from}}&date_to={{poll.to}}&limit=500&ftd=true"
+        }
+      }
+    }
+  },
+  {
+    "slug": "register-lead-query",
+    "name": "GET /api/register_lead",
+    "fields": [
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LOCALE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "OFFER_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/register_lead",
+      "encoding": "query",
+      "headers": {
+        "accept": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "name": "{{lead.first_name}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | national}}",
+        "APIKey": "{{static.API_KEY}}",
+        "locale": "{{static.LOCALE}}",
+        "areaCode": "{{lead.phone | dial_code}}",
+        "lastName": "{{lead.last_name}}",
+        "offerName": "{{static.OFFER_NAME}}",
+        "affiliateID": "{{static.AFFILIATE_ID}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "Success",
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "leadID",
+        "autologin": "redirectUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/leads?APIKey={{static.API_KEY}}&from={{poll.from}}&to={{poll.to}}&maxNrLead=500",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "nrPageLead",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "leadID",
+      "match": "external_id",
+      "deposit": {
+        "rules": []
+      }
+    }
+  },
+  {
+    "slug": "register-user-get",
+    "name": "SignalsServer",
+    "fields": [
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CUSTOM_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FUNNEL_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/registerUser",
+      "encoding": "query",
+      "headers": {},
+      "body": {
+        "ip": "{{lead.ip}}",
+        "sc": "{{static.FUNNEL_NAME}}",
+        "email": "{{lead.email}}",
+        "apikey": "{{static.API_KEY}}",
+        "lastname": "{{lead.last_name}}",
+        "password": "{{static.CUSTOM_PASSWORD}}",
+        "firstname": "{{lead.first_name}}",
+        "telephone": "{{lead.phone}}",
+        "countryiso": "{{lead.country_code}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "error",
+        "external_id": "result.userId",
+        "autologin": "result.autoLoginUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/getUsers?from={{poll.from}}&to={{poll.to}}&apikey={{static.API_KEY}}&limit=500",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d H:i:s",
+      "paging": {
+        "page": {
+          "in": "query",
+          "step": 500,
+          "param": "start",
+          "start": 0
+        }
+      },
+      "rows": "result",
+      "id": "userId",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "hasFTD"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "repost",
+    "name": "Doctor Tracker",
+    "fields": [
+      {
+        "key": "API_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CAMPAIGN_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "PAGE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SUB_SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}?act=register",
+      "encoding": "form",
+      "headers": {},
+      "body": {
+        "IP": "{{lead.ip}}",
+        "Page": "{{static.PAGE}}",
+        "Email": "{{lead.email}}",
+        "ApiKey": "{{static.API_KEY}}",
+        "Language": "{{static.LANGUAGE}}",
+        "LastName": "{{lead.last_name}}",
+        "FirstName": "{{lead.first_name}}",
+        "SubSource": "{{static.SUB_SOURCE}}",
+        "CampaignID": "{{static.CAMPAIGN_ID}}",
+        "ApiPassword": "{{static.API_PASSWORD}}",
+        "PhoneNumber": "{{lead.phone}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "200",
+          "path": "ret_code"
+        },
+        "error": "ret_message",
+        "external_id": "leadid",
+        "autologin": "url"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}?act=get_leads_status",
+      "encoding": "form",
+      "headers": {},
+      "body": {
+        "ApiKey": "{{static.API_KEY}}",
+        "DateTo": "{{poll.to}}",
+        "DateFrom": "{{poll.from}}",
+        "ApiPassword": "{{static.API_PASSWORD}}"
+      },
+      "window_days": 7,
+      "date_format": "Y-m-d H:i:s",
+      "paging": null,
+      "rows": "ret_message",
+      "id": "leadid",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "FTD"
+            ]
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}?act=get_depositors",
+          "rows": "ret_message.deposits"
+        }
+      }
+    }
+  },
+  {
+    "slug": "royalses-leads",
+    "name": "Royalses POST /api/leads",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://api.royalses.com"
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LANDING_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://funnel.com"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/leads",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "x-api-key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "geo": "{{lead.country_code}}",
+        "lang": "{{lead.language}}",
+        "subId": "{{lead.id}}",
+        "funnel": "{{static.FUNNEL}}",
+        "profile": {
+          "email": "{{lead.email}}",
+          "phone": "{{lead.phone | digits}}",
+          "lastName": "{{lead.last_name}}",
+          "firstName": "{{lead.first_name}}"
+        },
+        "utmSource": "{{static.SOURCE}}",
+        "landingURL": "{{static.LANDING_URL}}",
+        "landingLang": "{{lead.language}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "error",
+        "external_id": "leadId",
+        "autologin": "autologinUrl"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/leads?from={{poll.from}}&to={{poll.to}}&take=1000&sync=0",
+      "encoding": "query",
+      "headers": {
+        "Accept": "application/json",
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d\\TH:i:s.000\\Z",
+      "paging": null,
+      "rows": "rows",
+      "id": "leadId",
+      "match": "lead_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status",
+            "in": [
+              "deposited"
+            ]
+          },
+          {
+            "eq": true,
+            "path": "ftd"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "test",
+    "name": "Test",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "AFFILIATE_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "OFFER_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB3",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB4",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB5",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB6",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB7",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB8",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB9",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB10",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB11",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB12",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB13",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB14",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB15",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB16",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB17",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB18",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB19",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB20",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/58170a39-aa62-4f9d-983c-d298148bf5a9?token2={{static.API_TOKEN}}",
+      "encoding": "json",
+      "headers": {
+        "opa": "pa",
+        "test2": "test2"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "aff_sub": "{{static.AFF_SUB}}",
+        "aff_sub2": "{{static.AFF_SUB2}}",
+        "aff_sub3": "{{static.AFF_SUB3}}",
+        "aff_sub4": "{{static.AFF_SUB4}}",
+        "aff_sub5": "{{static.AFF_SUB5}}",
+        "aff_sub6": "{{static.AFF_SUB6}}",
+        "aff_sub7": "{{static.AFF_SUB7}}",
+        "aff_sub8": "{{static.AFF_SUB8}}",
+        "aff_sub9": "{{static.AFF_SUB9}}",
+        "offer_id": "{{static.OFFER_ID}}",
+        "aff_sub10": "{{static.AFF_SUB10}}",
+        "aff_sub11": "{{static.AFF_SUB11}}",
+        "aff_sub12": "{{static.AFF_SUB12}}",
+        "aff_sub13": "{{static.AFF_SUB13}}",
+        "aff_sub14": "{{static.AFF_SUB14}}",
+        "aff_sub15": "{{static.AFF_SUB15}}",
+        "aff_sub16": "{{static.AFF_SUB16}}",
+        "aff_sub17": "{{static.AFF_SUB17}}",
+        "aff_sub18": "{{static.AFF_SUB18}}",
+        "aff_sub19": "{{static.AFF_SUB19}}",
+        "aff_sub20": "{{static.AFF_SUB20}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "affiliate_id": "{{static.AFFILIATE_ID}}",
+        "country_code": "{{lead.country_code}}",
+        "lead_language": "{{static.LANGUAGE}}"
+      },
+      "response": {}
+    },
+    "pull_schema": null
+  },
+  {
+    "slug": "trackbox",
+    "name": "Trackbox",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_USER",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_LEAD_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_CONVERSION_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "AI",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "GI",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CI",
+        "secret": false,
+        "required": false,
+        "default": "1"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MEDIUM",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MPC_2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MPC_4",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/signup/procform",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "x-api-key": "{{static.API_LEAD_KEY}}",
+        "Content-Type": "application/json",
+        "x-trackbox-password": "{{static.API_PASSWORD}}",
+        "x-trackbox-username": "{{static.API_USER}}"
+      },
+      "body": {
+        "ai": "{{static.AI}}",
+        "ci": "{{static.CI}}",
+        "gi": "{{static.GI}}",
+        "lg": "{{static.LANGUAGE}}",
+        "so": "{{static.SOURCE}}",
+        "sub": "{{static.AFF_SUB}}",
+        "MPC_1": "{{lead.id}}",
+        "MPC_2": "{{static.MPC_2}}",
+        "MPC_4": "{{static.MPC_4}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "medium": "{{static.MEDIUM}}",
+        "userip": "{{lead.ip}}",
+        "campaign": "{{static.CAMPAIGN}}",
+        "lastname": "{{lead.last_name}}",
+        "firstname": "{{lead.first_name}}",
+        "countryCode": "{{lead.country_code}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "status"
+        },
+        "error": "errorMessage",
+        "external_id": "addonData.data.customerId",
+        "autologin": "data"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/pull/customers",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_CONVERSION_KEY}}",
+        "Content-Type": "application/json",
+        "x-trackbox-password": "{{static.API_PASSWORD}}",
+        "x-trackbox-username": "{{static.API_USER}}"
+      },
+      "body": {
+        "to": "{{poll.to}}",
+        "from": "{{poll.from}}",
+        "type": "3"
+      },
+      "window_days": 7,
+      "paging": {
+        "cursor": {
+          "format": "Y-m-d H:i:s",
+          "apply_to": "from",
+          "from_response": "nextToken"
+        }
+      },
+      "rows": "data",
+      "id": "tracking.MPC_1",
+      "match": "lead_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "customerData.call_status",
+            "in": [
+              "FTD",
+              "DepositFTD"
+            ]
+          },
+          {
+            "eq": 1,
+            "path": "customerData.depositor"
+          }
+        ],
+        "request": {
+          "body": {
+            "to": "{{poll.to}}",
+            "from": "{{poll.from}}",
+            "type": "4"
+          }
+        }
+      }
+    }
+  },
+  {
+    "slug": "trackbox-customer-id",
+    "name": "Trackbox (customer id)",
+    "fields": [
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_USER",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_PASSWORD",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_LEAD_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_CONVERSION_KEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "AI",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "GI",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "CI",
+        "secret": false,
+        "required": false,
+        "default": "1"
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "CAMPAIGN",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MEDIUM",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MPC_2",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "MPC_4",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "TERM",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/signup/procform",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "x-api-key": "{{static.API_LEAD_KEY}}",
+        "Content-Type": "application/json",
+        "x-trackbox-password": "{{static.API_PASSWORD}}",
+        "x-trackbox-username": "{{static.API_USER}}"
+      },
+      "body": {
+        "ai": "{{static.AI}}",
+        "ci": "{{static.CI}}",
+        "gi": "{{static.GI}}",
+        "lg": "{{static.LANGUAGE}}",
+        "so": "{{static.SOURCE}}",
+        "sub": "{{static.AFF_SUB}}",
+        "term": "{{static.TERM}}",
+        "MPC_1": "{{lead.id}}",
+        "MPC_2": "{{static.MPC_2}}",
+        "MPC_4": "{{static.MPC_4}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "medium": "{{static.MEDIUM}}",
+        "userip": "{{lead.ip}}",
+        "campaign": "{{static.CAMPAIGN}}",
+        "lastname": "{{lead.last_name}}",
+        "firstname": "{{lead.first_name}}",
+        "countryCode": "{{lead.country_code}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "status"
+        },
+        "error": "errorMessage",
+        "external_id": "addonData.data.customerId",
+        "autologin": "data"
+      }
+    },
+    "pull_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/pull/customers",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_CONVERSION_KEY}}",
+        "Content-Type": "application/json",
+        "x-trackbox-password": "{{static.API_PASSWORD}}",
+        "x-trackbox-username": "{{static.API_USER}}"
+      },
+      "body": {
+        "to": "{{poll.to}}",
+        "from": "{{poll.from}}",
+        "type": "3"
+      },
+      "window_days": 7,
+      "paging": {
+        "cursor": {
+          "format": "Y-m-d H:i:s",
+          "apply_to": "from",
+          "from_response": "nextToken"
+        }
+      },
+      "rows": "data",
+      "id": "customerData.customer_id",
+      "match": "lead_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "customerData.call_status",
+            "in": [
+              "FTD",
+              "DepositFTD"
+            ]
+          },
+          {
+            "eq": 1,
+            "path": "customerData.depositor"
+          }
+        ],
+        "request": {
+          "body": {
+            "to": "{{poll.to}}",
+            "from": "{{poll.from}}",
+            "type": "4"
+          }
+        }
+      }
+    }
+  },
+  {
+    "slug": "tracker-get",
+    "name": "GET /tracker (Epcera)",
+    "fields": [
+      {
+        "key": "AFF_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "AFF_SUB3",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "OFFER_ID",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_PULL_URL",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/tracker",
+      "encoding": "query",
+      "headers": {},
+      "body": {
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone | national}}",
+        "aff_id": "{{static.AFF_ID}}",
+        "country": "{{lead.country_code}}",
+        "phonecc": "+{{lead.phone | dial_code}}",
+        "user_ip": "{{lead.ip}}",
+        "aff_sub3": "{{static.AFF_SUB3}}",
+        "offer_id": "{{static.OFFER_ID}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "lead_id",
+        "autologin": "redirect"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_PULL_URL}}/api/get_client_conversions?api_token={{static.API_TOKEN}}&perPage=1000&date={{poll.from}}&all_statuses=1",
+      "encoding": "query",
+      "headers": {
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "lead_id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [],
+        "request": {
+          "url": "{{static.API_PULL_URL}}/api/get_client_conversions?api_token={{static.API_TOKEN}}&perPage=1000&date={{poll.from}}&all_statuses=1&type=conversion"
+        }
+      }
+    }
+  },
+  {
+    "slug": "tulguard",
+    "name": "Tulguard",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "FUNNEL_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "SOURCE",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/lead/register",
+      "encoding": "json",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "source": "{{static.SOURCE}}",
+        "country": "{{static.COUNTRY}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}",
+        "funnel_name": "{{static.FUNNEL_NAME}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "status"
+        },
+        "error": "message",
+        "external_id": "data.uid"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/lead/external-leads?from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "x-api-key": "{{static.API_TOKEN}}"
+      },
+      "body": {},
+      "window_days": 30,
+      "date_format": "Y-m-d",
+      "paging": null,
+      "rows": "data",
+      "id": "uid",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "path": "status.title",
+            "in": [
+              "Deposited"
+            ]
+          },
+          {
+            "eq": 1,
+            "path": "ftd_checker"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "vexa-lead-v1",
+    "name": "Vexa POST /api/v1/lead (token in body)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://vexa.partners"
+      },
+      {
+        "key": "IP",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.ip}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "OFFER_NAME",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "OFFER_URL",
+        "secret": false,
+        "required": false,
+        "default": "https://funnel.com"
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/lead",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "ip": "{{static.IP}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "token": "{{static.API_TOKEN}}",
+        "country": "{{lead.country_code}}",
+        "language": "{{static.LANGUAGE}}",
+        "last_name": "{{lead.last_name}}",
+        "offer_url": "{{static.OFFER_URL}}",
+        "first_name": "{{lead.first_name}}",
+        "offer_name": "{{static.OFFER_NAME}}"
+      },
+      "response": {
+        "ok": {
+          "eq": true,
+          "path": "success"
+        },
+        "error": "message",
+        "external_id": "data.lead_id",
+        "autologin": "data.autologin"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v1/lead/statuses?token={{static.API_TOKEN}}&perPage=1000&from={{poll.from}}&to={{poll.to}}",
+      "encoding": "query",
+      "headers": {
+        "Accept": "application/json"
+      },
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d H:i:s",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data.leads",
+      "id": "id",
+      "match": "external_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "ftd"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/v1/lead/deposits?token={{static.API_TOKEN}}&perPage=1000&from={{poll.from}}&to={{poll.to}}"
+        }
+      }
+    }
+  },
+  {
+    "slug": "web-conversion",
+    "name": "Web conversion (flow_hash)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "FLOW_HASH",
+        "secret": false,
+        "required": false,
+        "default": null
+      },
+      {
+        "key": "LANDING",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/api/v1/web/conversion?api_token={{static.API_TOKEN}}",
+      "encoding": "json",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer {{static.API_TOKEN}}"
+      },
+      "body": {
+        "ip": "{{lead.ip}}",
+        "email": "{{lead.email}}",
+        "phone": "{{lead.phone}}",
+        "landing": "{{static.LANDING}}",
+        "click_id": "{{lead.id}}",
+        "flow_hash": "{{static.FLOW_HASH}}",
+        "last_name": "{{lead.last_name}}",
+        "first_name": "{{lead.first_name}}"
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "result"
+        },
+        "error": "message",
+        "external_id": "registration_id",
+        "autologin": "redirect_url"
+      }
+    },
+    "pull_schema": {
+      "method": "GET",
+      "url": "{{static.API_URL}}/api/v1/web/registrations?api_token={{static.API_TOKEN}}&limit=500&date_from={{poll.from}}&date_to={{poll.to}}",
+      "encoding": "query",
+      "headers": {},
+      "body": {},
+      "window_days": 7,
+      "date_format": "Y-m-d",
+      "paging": {
+        "page": {
+          "in": "query",
+          "param": "page",
+          "start": 1
+        }
+      },
+      "rows": "data",
+      "id": "id",
+      "match": "lead_id",
+      "deposit": {
+        "rules": [
+          {
+            "eq": true,
+            "path": "deposited"
+          }
+        ],
+        "request": {
+          "url": "{{static.API_URL}}/api/v1/web/registrations?api_token={{static.API_TOKEN}}&limit=500&date_from={{poll.from}}&date_to={{poll.to}}&filters[state]=approved"
+        }
+      }
+    }
+  },
+  {
+    "slug": "zoho-createlead",
+    "name": "Zoho CRM functions CreateLead (Authorization-Key)",
+    "fields": [
+      {
+        "key": "API_TOKEN",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "ZAPIKEY",
+        "secret": true,
+        "required": true,
+        "default": null
+      },
+      {
+        "key": "API_URL",
+        "secret": false,
+        "required": true,
+        "default": "https://www.zohoapis.com/crm/v2/functions"
+      },
+      {
+        "key": "COUNTRY",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.country_code}}"
+      },
+      {
+        "key": "LANGUAGE",
+        "secret": false,
+        "required": false,
+        "default": "{{lead.language}}"
+      },
+      {
+        "key": "FUNNEL",
+        "secret": false,
+        "required": false,
+        "default": null
+      }
+    ],
+    "push_schema": {
+      "method": "POST",
+      "url": "{{static.API_URL}}/CreateLead/actions/execute?auth_type=apikey&zapikey={{static.ZAPIKEY}}",
+      "encoding": "json",
+      "headers": {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Authorization-Key": "{{static.API_TOKEN}}"
+      },
+      "body": {
+        "leads": [
+          {
+            "ip": "{{lead.ip}}",
+            "email": "{{lead.email}}",
+            "phone": "{{lead.phone}}",
+            "country": "{{static.COUNTRY}}",
+            "fullname": "{{lead.first_name}} {{lead.last_name}}",
+            "language": "{{static.LANGUAGE}}",
+            "lastname": "{{lead.last_name}}",
+            "firstname": "{{lead.first_name}}",
+            "utm_campaign": "{{static.FUNNEL}}"
+          }
+        ]
+      },
+      "response": {
+        "ok": {
+          "eq": "success",
+          "path": "code"
+        },
+        "error": "details.output"
+      }
+    },
+    "pull_schema": null
+  }
+]

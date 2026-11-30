@@ -8,6 +8,7 @@
         "ext-pdo": "*",
         "beeterty/clickhouse-php-client": "^1.2",
         "doctrine/collections": "^2.2",
+        "giggsey/libphonenumber-for-php-lite": "^9.0",
         "guzzlehttp/guzzle": "^7.10",
         "httpsoft/http-message": "^1.1.6",
         "longlang/phpkafka": "^1.2",

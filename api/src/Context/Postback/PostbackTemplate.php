@@ -7,11 +7,11 @@ namespace App\Context\Postback;
 use JsonException;
 
 /**
- * Text with macros: `{lead.email}` or `{{lead.email}}`.
+ * Text with macros: `{{lead.email}}`.
  */
 final readonly class PostbackTemplate
 {
-    private const string PATTERN = '/\{\{\s*([a-z_]+\.[a-z_]+)\s*\}\}|\{([a-z_]+\.[a-z_]+)\}/';
+    private const string PATTERN = '/\{\{\s*([a-z_]+\.[a-z_]+)\s*\}\}/';
 
     /**
      * @return list<string>
@@ -21,7 +21,7 @@ final readonly class PostbackTemplate
         preg_match_all(self::PATTERN, $template, $found, PREG_SET_ORDER);
         $names = [];
         foreach ($found as $match) {
-            $names[] = $this->name($match);
+            $names[] = $match[1];
         }
 
         return array_values(array_unique($names));
@@ -31,17 +31,9 @@ final readonly class PostbackTemplate
     {
         return (string) preg_replace_callback(
             self::PATTERN,
-            fn (array $match): string => $this->encode($payload->get($this->name($match)), $target),
+            fn (array $match): string => $this->encode($payload->get($match[1]), $target),
             $template,
         );
-    }
-
-    /**
-     * @param array<int, string> $match
-     */
-    private function name(array $match): string
-    {
-        return ($match[2] ?? '') !== '' ? $match[2] : $match[1];
     }
 
     private function encode(string $value, TemplateTarget $target): string

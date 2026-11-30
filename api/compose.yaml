@@ -148,6 +148,76 @@ services:
       test: ["NONE"]
     tty: true
 
+  crm-dispatch:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-dispatch
+    entrypoint: ["php", "yii", "crm:dispatch"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  crm-push:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-push
+    entrypoint: ["php", "yii", "crm:push", "deliveries"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  crm-push-retry:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-push-retry
+    entrypoint: ["php", "yii", "crm:push", "retry.1m"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
+  crm-pull:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-pull
+    entrypoint: ["php", "yii", "crm:pull"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    healthcheck:
+      test: ["NONE"]
+    tty: true
+
   mailpit:
     image: axllent/mailpit:v1.27
     hostname: rider-mailpit

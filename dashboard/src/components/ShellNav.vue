@@ -185,6 +185,7 @@ const menu = computed((): NavItem[] => {
       { title: 'Rotation', to: '/rotation', icon: 'mdi-file-tree-outline' },
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline' },
+      { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline' },
       { title: 'Users', to: '/users', icon: 'mdi-account-group-outline', sectionAfter: true },
       leads,
       performance,
@@ -192,13 +193,15 @@ const menu = computed((): NavItem[] => {
     ]
   }
   if (role === 'partner') {
+    const integrates = session.can('leads.manage')
+
     return [
-      { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline', sectionAfter: true },
+      { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline', sectionAfter: !integrates },
+      ...(integrates ? [{ ...subscribe, sectionAfter: true }] : []),
       { title: 'Buy leads', to: '/stock', icon: 'mdi-cart-outline' },
       { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
       { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant' },
-      ...(session.can('leads.manage') ? [subscribe] : []),
       transactions,
       { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
     ].filter((item) => session.canOpen(item.to))

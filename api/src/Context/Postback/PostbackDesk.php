@@ -271,7 +271,7 @@ final readonly class PostbackDesk
         if ($unknown !== []) {
             throw new InvalidArgumentException(sprintf(
                 'Macro %s is not available for the event "%s"',
-                '{' . implode('}, {', $unknown) . '}',
+                '{{' . implode('}}, {{', $unknown) . '}}',
                 $postback->getEvent()->label(),
             ));
         }
