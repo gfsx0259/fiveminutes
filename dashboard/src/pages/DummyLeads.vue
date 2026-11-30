@@ -1,26 +1,9 @@
 <template>
-  <div class="dummy-page">
+  <div class="dummy-page" :class="tableListLayoutClass">
     <div class="page-head">
       <div>
         <h1>Dummy leads</h1>
         <p>{{ summaryLine }}</p>
-      </div>
-      <div class="dummy-head-end">
-        <aside v-if="countries.length > 0" class="dummy-countries" aria-label="Leads by country">
-          <header>
-            <span>By country</span>
-            <b>{{ filtered.length }}</b>
-          </header>
-          <div v-for="row in countries.slice(0, 5)" :key="row.country" class="dummy-countries__row">
-            <span class="dummy-countries__name">
-              <CountryPick v-if="row.country" :code="row.country" :show-label="false" />
-              {{ row.country || 'Unknown' }}
-            </span>
-            <span class="dummy-countries__bar"><i :style="{ width: `${(row.count / countries[0].count) * 100}%` }" /></span>
-            <b>{{ row.count }}</b>
-          </div>
-          <small v-if="countries.length > 5">+{{ countries.length - 5 }} more</small>
-        </aside>
       </div>
     </div>
 
@@ -51,6 +34,8 @@
         <UiButton variant="outline" icon="mdi-refresh" :loading="store.loadingLeads" @click="refresh">Refresh</UiButton>
       </template>
       <UiDataTable
+        v-model:page="page"
+        v-model:items-per-page="itemsPerPage"
         :headers="headers"
         :items="filtered"
         :loading="store.loadingLeads"
@@ -59,8 +44,7 @@
         hover
         show-expand
         fixed-header
-        :items-per-page="10"
-        :items-per-page-options="[10, 25, 50, 100]"
+        :items-per-page-options="PER_PAGE"
         :cell-copy="false"
       >
         <template #item.id="{ item }">
@@ -143,13 +127,25 @@
             </td>
           </tr>
         </template>
+
+        <template #bottom>
+          <UiTablePagination
+            :page="page"
+            :page-count="pageCount"
+            :items-length="filtered.length"
+            :items-per-page="itemsPerPage"
+            :items-per-page-options="PER_PAGE"
+            @update:page="page = $event"
+            @update:items-per-page="itemsPerPage = $event"
+          />
+        </template>
       </UiDataTable>
     </UiTableCard>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import CopyableText from '@/components/CopyableText.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
@@ -161,6 +157,8 @@ import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import UiTablePagination from '@/components/ui/UiTablePagination.vue'
+import { useTableListLayout } from '@/composables/useTableListLayout'
 import { useTrackingDummyStore } from '@/stores/trackingDummy'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { defaultStatusValues, leadCountry, leadEmail, leadName, leadPhone, type DummyLead } from '@/trackingDummy'
@@ -227,11 +225,14 @@ const filtered = computed((): Row[] => {
   })
 })
 
-const countries = computed(() => {
-  const counts = new Map<string, number>()
-  for (const row of filtered.value) counts.set(row.lead_country, (counts.get(row.lead_country) ?? 0) + 1)
+const PER_PAGE = [100, 200, 500]
+const page = ref(1)
+const itemsPerPage = ref(100)
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / itemsPerPage.value)))
+const { tableListLayoutClass } = useTableListLayout()
 
-  return [...counts.entries()].map(([country, count]) => ({ country, count })).sort((left, right) => right.count - left.count)
+watch(filtered, () => {
+  if (page.value > pageCount.value) page.value = pageCount.value
 })
 
 const activeFilters = computed(() =>
@@ -296,71 +297,6 @@ onMounted(refresh)
 </script>
 
 <style scoped>
-.dummy-head-end {
-  align-items: flex-start;
-  display: flex;
-  gap: 12px;
-}
-
-.dummy-countries {
-  background: #fff;
-  border: 1px solid var(--lm-border);
-  border-radius: 12px;
-  box-shadow: var(--lm-shadow);
-  display: grid;
-  font-size: 12px;
-  gap: 4px;
-  min-width: 220px;
-  padding: 8px 12px;
-}
-
-.dummy-countries header {
-  color: var(--lm-muted);
-  display: flex;
-  font-weight: 600;
-  justify-content: space-between;
-}
-
-.dummy-countries header b {
-  color: var(--lm-primary);
-}
-
-.dummy-countries__row {
-  align-items: center;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 62px minmax(0, 1fr) 24px;
-}
-
-.dummy-countries__name {
-  align-items: center;
-  display: inline-flex;
-  font-weight: 600;
-  gap: 5px;
-}
-
-.dummy-countries__bar {
-  background: var(--lm-lavender);
-  border-radius: 999px;
-  height: 5px;
-  overflow: hidden;
-}
-
-.dummy-countries__bar i {
-  background: linear-gradient(90deg, #8d7bf5, #5b45e8);
-  border-radius: 999px;
-  display: block;
-  height: 100%;
-}
-
-.dummy-countries__row b {
-  text-align: right;
-}
-
-.dummy-countries small {
-  color: var(--lm-muted);
-}
-
 .dummy-filters {
   background: #fff;
   border: 1px solid var(--lm-border);
@@ -411,10 +347,6 @@ onMounted(refresh)
 }
 
 @media (max-width: 1100px) {
-  .dummy-head-end {
-    flex-direction: column;
-  }
-
   .dummy-filters__row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

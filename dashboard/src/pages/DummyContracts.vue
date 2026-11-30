@@ -1,5 +1,5 @@
 <template>
-  <div class="dummy-page">
+  <div class="dummy-page" :class="tableListLayoutClass">
     <div class="page-head">
       <div>
         <h1>Dummy contracts</h1>
@@ -8,10 +8,7 @@
           a poll returns the status template filled once per accepted lead.
         </p>
       </div>
-      <div class="dummy-actions">
-        <UiButton variant="outline" icon="mdi-refresh" :loading="store.loadingContracts" @click="store.loadContracts()">Refresh</UiButton>
-        <UiButton icon="mdi-plus" @click="openDialog()">New contract</UiButton>
-      </div>
+      <UiButton icon="mdi-plus" @click="openDialog()">New contract</UiButton>
     </div>
 
     <v-alert v-if="store.error" type="error" variant="tonal" class="mb-4" closable @click:close="store.error = ''">
@@ -19,7 +16,12 @@
     </v-alert>
 
     <UiTableCard title="Contracts">
+      <template #actions>
+        <UiButton variant="outline" icon="mdi-refresh" :loading="store.loadingContracts" @click="store.loadContracts()">Refresh</UiButton>
+      </template>
       <UiDataTable
+        v-model:page="page"
+        v-model:items-per-page="itemsPerPage"
         :headers="headers"
         :items="store.contracts"
         :loading="store.loadingContracts"
@@ -27,9 +29,7 @@
         item-value="slug"
         hover
         fixed-header
-        height="calc(100vh - 280px)"
-        :items-per-page="-1"
-        hide-default-footer
+        :items-per-page-options="PER_PAGE"
         :cell-copy="false"
       >
         <template v-for="key in pathKeys" :key="key" #[`item.${key}`]="{ item }">
@@ -40,12 +40,32 @@
         <template v-for="key in listKeys" :key="key" #[`item.${key}`]="{ item }">
           <span v-if="item[key].length === 0" class="text-medium-emphasis">—</span>
           <div v-else class="d-flex flex-wrap ga-1">
-            <v-chip v-for="name in item[key]" :key="name" size="x-small" variant="tonal">{{ name }}</v-chip>
+            <StatusChip v-for="name in item[key]" :key="name" :status="name" tone="default" />
           </div>
         </template>
 
         <template #item.actions="{ item }">
-          <UiButton variant="outline" icon="mdi-pencil-outline" :disabled="store.saving" @click="openDialog(item)">Edit</UiButton>
+          <v-btn
+            icon="mdi-pencil-outline"
+            variant="text"
+            size="small"
+            title="Edit"
+            :aria-label="`Edit ${item.slug}`"
+            :disabled="store.saving"
+            @click="openDialog(item)"
+          />
+        </template>
+
+        <template #bottom>
+          <UiTablePagination
+            :page="page"
+            :page-count="pageCount"
+            :items-length="store.contracts.length"
+            :items-per-page="itemsPerPage"
+            :items-per-page-options="PER_PAGE"
+            @update:page="page = $event"
+            @update:items-per-page="itemsPerPage = $event"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
@@ -83,17 +103,17 @@
       </UiLabeledField>
 
       <UiLabeledField label="Required headers">
-        <v-combobox v-model="form.required_headers" multiple chips closable-chips hide-details density="compact" variant="outlined" />
+        <UiTagsInput v-model="form.required_headers" />
         <small class="dummy-hint">Names only, for example <code>x-trackbox-username</code>. Required on push, and on poll unless the path carries a token.</small>
       </UiLabeledField>
 
       <UiLabeledField label="Required body fields">
-        <v-combobox v-model="form.required_fields" multiple chips closable-chips hide-details density="compact" variant="outlined" />
+        <UiTagsInput v-model="form.required_fields" />
         <small class="dummy-hint">JSON keys of the pushed lead, for example <code>link_id</code>. Enter adds one.</small>
       </UiLabeledField>
 
       <UiLabeledField label="Partner statuses">
-        <v-combobox v-model="form.status_values" multiple chips closable-chips hide-details density="compact" variant="outlined" />
+        <UiTagsInput v-model="form.status_values" />
         <small class="dummy-hint">What you can pick on Dummy leads. Empty means new, approved, unavailable, not_interested, invalid_data.</small>
       </UiLabeledField>
 
@@ -125,14 +145,18 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import FormDialog from '@/components/FormDialog.vue'
 import JsonEditor from '@/components/postbacks/JsonEditor.vue'
+import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
+import UiTagsInput from '@/components/ui/UiTagsInput.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import UiTablePagination from '@/components/ui/UiTablePagination.vue'
+import { useTableListLayout } from '@/composables/useTableListLayout'
 import { showToast } from '@/composables/useToast'
 import { useTrackingDummyStore } from '@/stores/trackingDummy'
 import { prepareTableHeaders } from '@/tableHeaders'
@@ -162,6 +186,12 @@ const headers = prepareTableHeaders(
   ],
   { slug: 130, ingest_path: 240, status_path: 240, deposit_path: 200, required_headers: 200, required_fields: 200, actions: 120 },
 )
+
+const PER_PAGE = [100, 200, 500]
+const page = ref(1)
+const itemsPerPage = ref(100)
+const pageCount = computed(() => Math.max(1, Math.ceil(store.contracts.length / itemsPerPage.value)))
+const { tableListLayoutClass } = useTableListLayout()
 
 const dialog = ref(false)
 const editing = ref<DummyContract | null>(null)
@@ -293,11 +323,6 @@ onMounted(() => void store.loadContracts())
 </script>
 
 <style scoped>
-.dummy-actions {
-  display: flex;
-  gap: 10px;
-}
-
 .dummy-hint,
 .dummy-error {
   font-size: 12px;
