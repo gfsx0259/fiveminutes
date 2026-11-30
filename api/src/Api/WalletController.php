@@ -35,7 +35,7 @@ final readonly class WalletController
             $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
             $seat->authorize(Permission::WalletView);
             if ($seat->unitId() !== null) {
-                throw new DomainException('The account wallet is kept above your team, your spend is on the Team page');
+                throw new DomainException('The account wallet is kept above your team, your team numbers are on the Team page');
             }
             $transactions = $this->history->forUser($seat->getAccount());
         } catch (Throwable $exception) {

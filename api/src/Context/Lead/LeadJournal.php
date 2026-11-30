@@ -7,6 +7,7 @@ namespace App\Context\Lead;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
+use App\Context\Team\TeamAssets;
 use App\Context\Team\TeamOrders;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -21,6 +22,7 @@ final readonly class LeadJournal
         private OrganizationMarkup $markup,
         private LiveDayInjectStore $liveInject,
         private TeamOrders $teamOrders,
+        private TeamAssets $teamAssets,
     ) {}
 
     /**
@@ -30,10 +32,11 @@ final readonly class LeadJournal
     {
         $user = $seat->getAccount();
         $organizationId = $user->getOrganizationId();
-        $visible = $this->teamOrders->visibleOrderIds($seat);
         $leads = match ($user->getRole()) {
-            UserRole::Buyer => $this->leads->findMined($organizationId, $user->getId()),
-            UserRole::Partner => $visible === null
+            UserRole::Buyer => $seat->unitId() === null
+                ? $this->leads->findMined($organizationId, $user->getId())
+                : $this->leads->findMinedInTeams($organizationId, $user->getId(), $this->teamAssets->reachable($seat)),
+            UserRole::Partner => ($visible = $this->teamOrders->visibleOrderIds($seat)) === null
                 ? $this->leads->findPurchased($organizationId, $user->getId())
                 : $this->leads->findPurchasedInOrders($organizationId, $user->getId(), array_keys($visible)),
             UserRole::Admin => $this->leads->findByOrganization($organizationId),
@@ -62,7 +65,7 @@ final readonly class LeadJournal
     {
         $user = $seat->getAccount();
         $lead = $this->leads->findByUuid($uuid);
-        if ($lead === null || !$this->allows($user, $lead) || !$this->teamOrders->sees($seat, $lead->getOrderId())) {
+        if ($lead === null || !$this->allows($user, $lead) || !$this->seesTeam($seat, $lead)) {
             return null;
         }
 
@@ -71,6 +74,15 @@ final readonly class LeadJournal
             : null;
 
         return $this->row($lead, $this->emails($user->getOrganizationId()), $seat, $overlay);
+    }
+
+    private function seesTeam(Seat $seat, Lead $lead): bool
+    {
+        if ($seat->getAccount()->getRole() === UserRole::Buyer) {
+            return $seat->unitId() === null || in_array($lead->getTeamId(), $this->teamAssets->reachable($seat), true);
+        }
+
+        return $this->teamOrders->sees($seat, $lead->getOrderId());
     }
 
     /**
@@ -119,6 +131,7 @@ final readonly class LeadJournal
             'meta' => MetaMap::from($lead->getMeta())->forJson(),
             'presetId' => $lead->getPresetId(),
             'isTest' => $lead->isTest(),
+            'teamId' => $lead->getTeamId(),
             'uniqId' => $lead->getUniqId(),
             'priceCents' => $lead->getPriceCents(),
             'createdAt' => $lead->getCreatedAt()->format(DATE_ATOM),

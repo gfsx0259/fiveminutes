@@ -144,7 +144,7 @@
         <UiTimeField v-model="closesAt" label="Closes" :minute-step="15" :extra-minutes="[59]" />
       </UiField>
     </div>
-    <OrderTeamField v-if="isPartnerOrder" v-model="teamId" />
+    <TeamField v-if="isPartnerOrder" v-model="teamId" />
     <UiField label="Timezone" icon="mdi-earth" :error="fieldErrors.timezone">
       <UiSelect
         v-model="timezone"
@@ -200,7 +200,7 @@ import type { StockBuyZone } from '@/stockModalIntent'
 import { orderDisplayId, presetDisplayId } from '@/orderDisplay'
 import { useMarketStore, type PresetRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
-import OrderTeamField from '@/components/OrderTeamField.vue'
+import TeamField from '@/components/TeamField.vue'
 
 const props = defineProps<{
   initialPresetId?: string | null

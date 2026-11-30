@@ -9,6 +9,7 @@ use App\Context\User\User;
 use Cycle\Database\DatabaseProviderInterface;
 use Cycle\ORM\EntityManagerInterface;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use Ramsey\Uuid\UuidFactoryInterface;
 
 final readonly class TeamBudget
@@ -60,10 +61,10 @@ final readonly class TeamBudget
                     coalesce(sum(l.price_cents) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS month,
                     coalesce(sum(l.price_cents) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS week
              FROM lead_placements l
-             JOIN team_orders p ON p.order_id = l.order_id
+             JOIN team_assets p ON p.asset_id = l.order_id AND p.kind = ?
              WHERE p.account_id = ? AND l.sold_at IS NOT NULL AND p.unit_id IS NOT NULL
              GROUP BY p.unit_id',
-            [$month, $week, $account->getId()],
+            [$month, $week, AssetKind::Order->value, $account->getId()],
         )->fetchAll();
         foreach ($spent as $row) {
             $direct[(string) $row['unit']] = [
@@ -77,10 +78,10 @@ final readonly class TeamBudget
         $reserved = $this->db->database()->query(
             "SELECT p.unit_id::text AS unit, coalesce(sum(greatest(0, o.volume - o.supplied_count) * o.price_cents), 0)::bigint AS cents
              FROM orders o
-             JOIN team_orders p ON p.order_id = o.id
+             JOIN team_assets p ON p.asset_id = o.id AND p.kind = ?
              WHERE p.account_id = ? AND o.stock = false AND o.status <> 'finished' AND p.unit_id IS NOT NULL
              GROUP BY p.unit_id",
-            [$account->getId()],
+            [AssetKind::Order->value, $account->getId()],
         )->fetchAll();
         foreach ($reserved as $row) {
             $direct[(string) $row['unit']]['reserved'] = (int) $row['cents'];
@@ -181,6 +182,9 @@ final readonly class TeamBudget
 
     public function limit(Seat $seat, string $unitId, ?int $budgetCents, BudgetPeriod $period): TeamUnit
     {
+        if (!TeamProfile::require($seat->getAccount())->hasBudget()) {
+            throw new InvalidArgumentException('Budgets are for partner teams');
+        }
         $account = $seat->getAccount();
         $tree = $this->units->treeOf($account->getId());
         $unit = $tree->find($unitId);

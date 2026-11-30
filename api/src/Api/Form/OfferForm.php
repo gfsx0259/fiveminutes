@@ -40,6 +40,8 @@ final class OfferForm extends AbstractInput
         #[In(values: ['day', 'stock'], message: 'Kind must be day or stock')]
         public readonly string $kind = '',
         public readonly string $service_on = '',
+        #[Regex(pattern: '/^[0-9a-f-]{36}$/i', message: 'Team must be a UUID', skipOnEmpty: true)]
+        public readonly string $team_id = '',
     ) {}
 
     public function kindAndDate(mixed $value, Callback $rule, ValidationContext $context): Result
@@ -73,6 +75,11 @@ final class OfferForm extends AbstractInput
     public function stock(): bool
     {
         return $this->kind === 'stock';
+    }
+
+    public function teamId(): ?string
+    {
+        return $this->team_id === '' ? null : $this->team_id;
     }
 
     public function serviceOn(): ?DateTimeImmutable

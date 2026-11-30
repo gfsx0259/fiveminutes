@@ -37,6 +37,7 @@ final readonly class Lead
     /** @var array<string, string> */
     private array $meta;
     private bool $isTest;
+    private ?string $teamId;
 
     public function __construct(
         string $uuid,
@@ -67,6 +68,7 @@ final readonly class Lead
         ?string $presetId = null,
         array $meta = [],
         bool $isTest = false,
+        ?string $teamId = null,
     ) {
         $this->uuid = $this->requireId($uuid, 'Lead uuid is empty');
         $this->organizationId = $this->requireId($organizationId, 'Organization id is empty');
@@ -99,6 +101,7 @@ final readonly class Lead
         $this->presetId = $this->optionalId($presetId);
         $this->meta = MetaMap::from($meta)->pairs();
         $this->isTest = $isTest;
+        $this->teamId = $this->optionalId($teamId);
     }
 
     public function sell(string $sellerId, string $orderId, int $priceCents, DateTimeImmutable $at): self
@@ -267,6 +270,7 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -301,6 +305,7 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -380,6 +385,7 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -414,6 +420,7 @@ final readonly class Lead
             $presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -451,6 +458,7 @@ final readonly class Lead
             $this->presetId,
             $meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -491,6 +499,7 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -528,12 +537,53 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $isTest,
+            $this->teamId,
         );
     }
 
     public function isTest(): bool
     {
         return $this->isTest;
+    }
+
+    public function withTeam(?string $teamId): self
+    {
+        return new self(
+            $this->uuid,
+            $this->organizationId,
+            $this->buyerId,
+            $this->sellerId,
+            $this->orderId,
+            $this->email,
+            $this->phone,
+            $this->firstName,
+            $this->lastName,
+            $this->country,
+            $this->trafficSource,
+            $this->age,
+            $this->gender,
+            $this->ip,
+            $this->vertical,
+            $this->uniqId,
+            $this->getStatus(),
+            $this->priceCents,
+            $this->createdAt,
+            $this->updatedAt,
+            $this->soldAt,
+            $this->isDelivered,
+            $this->deliveryError,
+            $this->clientStatus,
+            $this->clientDeposit,
+            $this->presetId,
+            $this->meta,
+            $this->isTest,
+            $teamId,
+        );
+    }
+
+    public function getTeamId(): ?string
+    {
+        return $this->teamId;
     }
 
     public function getPresetId(): ?string

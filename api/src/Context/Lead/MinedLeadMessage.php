@@ -30,6 +30,7 @@ final readonly class MinedLeadMessage
             'vertical' => $lead->getVertical(),
             'meta' => $lead->getMeta(),
             'is_test' => $lead->isTest(),
+            'team_id' => $lead->getTeamId(),
             'uniq_id' => $lead->getUniqId(),
             'created_at' => $lead->getCreatedAt()->format(DATE_ATOM),
         ], JSON_THROW_ON_ERROR);
@@ -65,7 +66,7 @@ final readonly class MinedLeadMessage
             0,
             $createdAt,
             $createdAt,
-        ))->withMeta(MetaMap::from($body['meta'] ?? [])->pairs())->withTest(($body['is_test'] ?? false) === true);
+        ))->withMeta(MetaMap::from($body['meta'] ?? [])->pairs())->withTest(($body['is_test'] ?? false) === true)->withTeam(is_string($body['team_id'] ?? null) ? $body['team_id'] : null);
     }
 
     /**

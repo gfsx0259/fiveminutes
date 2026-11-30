@@ -23,6 +23,7 @@ use App\Context\Market\Warehouse;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
 use App\Context\Team\TeamBudget;
+use App\Context\Team\TeamDemands;
 use App\Context\Team\TeamOrders;
 use App\Context\Team\TeamUnitMissingException;
 use App\Context\User\User;
@@ -44,6 +45,7 @@ final readonly class MarketController
         private Cabinet $cabinet,
         private Warehouse $warehouse,
         private TeamOrders $teamOrders,
+        private TeamDemands $teamDemands,
         private TeamBudget $teamBudget,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
@@ -195,25 +197,38 @@ final readonly class MarketController
 
     public function caps(): ResponseInterface
     {
-        return $this->list(fn (User $user): array => ['caps' => $this->cabinet->caps($user)]);
+        return $this->list(fn (User $user): array => ['caps' => $this->cabinet->caps($user)], Permission::DemandsView);
     }
 
     public function offers(): ResponseInterface
     {
-        return $this->list(fn (User $user): array => ['offers' => $this->cabinet->offers($user)]);
+        try {
+            $seat = $this->seat();
+            $seat->authorize(Permission::DemandsView);
+
+            return $this->responses->createResponse([
+                'offers' => $this->teamDemands->present($seat, $this->cabinet->offers($seat->getAccount())),
+            ]);
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
     }
 
     public function openOffer(OfferForm $form): ResponseInterface
     {
         try {
+            $seat = $this->seat();
+            $seat->authorize(Permission::DemandsManage);
+            $teamId = $this->teamDemands->unitForNewDemand($seat, $form->teamId());
             $offer = $this->offers->open(
-                $this->user(),
+                $seat->getAccount(),
                 $form->presetId(),
                 $form->geo(),
                 $form->volume(),
                 $form->stock(),
                 $form->serviceOn(),
             );
+            $this->teamDemands->place($seat, $offer, $teamId);
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
@@ -234,10 +249,10 @@ final readonly class MarketController
     /**
      * @param callable(User): array<string, mixed> $body
      */
-    private function list(callable $body): ResponseInterface
+    private function list(callable $body, ?Permission $permission = null): ResponseInterface
     {
         try {
-            return $this->responses->createResponse($body($this->user()));
+            return $this->responses->createResponse($body($this->user($permission)));
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }

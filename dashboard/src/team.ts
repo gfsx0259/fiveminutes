@@ -3,6 +3,9 @@ export type TeamPermission =
   | 'leads.manage'
   | 'orders.view'
   | 'orders.manage'
+  | 'demands.view'
+  | 'demands.manage'
+  | 'integration.manage'
   | 'reports.view'
   | 'reports.export'
   | 'wallet.view'
@@ -70,7 +73,11 @@ export interface TeamViewer {
   path: { id: string; name: string }[]
 }
 
+export type TeamProfileId = 'partner' | 'buyer'
+
 export interface TeamRoster {
+  profile: TeamProfileId
+  hasBudget: boolean
   viewer: TeamViewer
   owner: { email: string }
   teams: TeamUnit[]
@@ -105,16 +112,19 @@ export const TEAM_PATH = '/team'
 export const WALLET_PATH = '/transactions'
 export const ACCOUNT_LEVEL = 'Whole account'
 
-const PAGE_PERMISSIONS: Record<string, TeamPermission> = {
-  '/dashboard': 'reports.view',
-  '/reports': 'reports.view',
-  '/stock': 'orders.view',
-  '/orders': 'orders.view',
-  '/transactions': 'wallet.view',
+const PAGE_PERMISSIONS: Record<string, TeamPermission[]> = {
+  '/dashboard': ['reports.view'],
+  '/reports': ['reports.view'],
+  '/stock': ['orders.view'],
+  '/orders': ['orders.view'],
+  '/transactions': ['wallet.view'],
+  '/demands': ['demands.view'],
+  '/integration': ['integration.manage', 'leads.manage'],
+  '/performance': ['reports.view'],
 }
 
-export function pagePermission(path: string): TeamPermission | null {
-  return PAGE_PERMISSIONS[path] ?? null
+export function pagePermissions(path: string): TeamPermission[] {
+  return PAGE_PERMISSIONS[path] ?? []
 }
 
 export function roleOf(roles: TeamRoleInfo[], permissions: Iterable<TeamPermission>): TeamRoleInfo | null {

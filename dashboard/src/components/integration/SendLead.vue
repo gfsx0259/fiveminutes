@@ -18,7 +18,7 @@
           <button type="button" class="icon-btn" aria-label="Copy key" @click="copy(apiKey)">
             <v-icon icon="mdi-content-copy" size="18" />
           </button>
-          <UiButton variant="outline" icon="mdi-refresh" :disabled="busy" @click="confirmingRotate = !confirmingRotate">Regenerate</UiButton>
+          <UiButton v-if="!ownTeam" variant="outline" icon="mdi-refresh" :disabled="busy" @click="confirmingRotate = !confirmingRotate">Regenerate</UiButton>
         </div>
         <div v-if="confirmingRotate" class="callout callout--warn" role="alertdialog" aria-labelledby="rotate-title">
           <v-icon icon="mdi-alert-outline" size="20" />
@@ -361,6 +361,7 @@ const fields: Field[] = [
   { name: 'traffic_source', required: true, match: true, text: 'Source of the traffic. Known values:', values: trafficValues, example: 'facebook' },
   { name: 'age', required: false, text: 'A single age inside the offer bracket. Leave it out when the offer age is Any.', example: '30' },
   { name: 'gender', required: false, text: 'Leave it out when the offer gender is *. One of:', values: genderValues, example: 'm' },
+  { name: 'team_id', required: false, text: 'Team that sent the lead: the team ID from the Team page. Leave it out for leads of the whole account.', example: '0f8c2b1e-6a4d-4c5b-9e7f-3a2d1c0b9e8f' },
   { name: 'is_test', required: false, text: 'Marks a test lead. It is stored and shown in My leads, never sold, put on stock or counted. Leave it out for real leads.', example: 'true' },
 ]
 
@@ -395,6 +396,7 @@ const csvMaxRows = 1000
 const endpoint = computed(() => `${apiOrigin(window.location.hostname)}/v1/lead`)
 const csvEndpoint = computed(() => `${apiOrigin(window.location.hostname)}/v1/leads/csv`)
 
+const ownTeam = useSessionStore().payload?.member?.teamId ?? null
 const sample: Record<string, string | boolean> = {
   phone: '+4915112345678',
   email: 'ada@example.com',
@@ -403,6 +405,7 @@ const sample: Record<string, string | boolean> = {
   vertical: 'crypto',
   country_code: 'DE',
   traffic_source: 'facebook',
+  ...(ownTeam ? { team_id: ownTeam } : {}),
   is_test: true,
 }
 

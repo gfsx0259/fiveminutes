@@ -221,7 +221,8 @@ const menu = computed((): NavItem[] => {
     { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
     performance,
     transactions,
-  ]
+    { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
+  ].filter((item) => session.canOpen(item.to))
 })
 
 const email = computed(() => {

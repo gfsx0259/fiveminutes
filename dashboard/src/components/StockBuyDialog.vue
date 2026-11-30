@@ -39,7 +39,7 @@
           <UiInput v-model="volume" type="number" :placeholder="String(target.available)" />
         </UiField>
         <StockPickControls v-model:pick-zone="pickZone" class="stock-buy__pick" />
-        <OrderTeamField v-model="teamId" />
+        <TeamField v-model="teamId" />
       </div>
 
       <section v-if="volumeQty > 0" class="stock-buy__pricing" aria-label="Purchase details">
@@ -127,7 +127,7 @@ import { dollars } from '@/money'
 import { offerId, type StockBuyTarget } from '@/stockBuy'
 import { useMarketStore } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
-import OrderTeamField from '@/components/OrderTeamField.vue'
+import TeamField from '@/components/TeamField.vue'
 import MetaFields from '@/components/MetaFields.vue'
 import { metaFromRows, type MetaRow } from '@/metaFields'
 

@@ -17,7 +17,7 @@ final readonly class TeamLinks
     public function signUpUrl(User $account): string
     {
         $apex = $this->organizations->findById($account->getOrganizationId())?->getApex() ?? '';
-        $cabinet = sprintf('https://%s.%s/', UserRole::Partner->value, $apex);
+        $cabinet = sprintf('https://%s.%s/', TeamProfile::forAccount($account)?->cabinet() ?? UserRole::Partner->value, $apex);
 
         return sprintf('https://id.%s/auth/registration?return_to=%s', $apex, rawurlencode($cabinet));
     }

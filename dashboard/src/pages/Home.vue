@@ -9,7 +9,9 @@ import { useSessionStore } from '@/stores/session'
 const session = useSessionStore()
 
 const role = session.payload?.user?.role
-const partnerHome = ['/dashboard', '/stock', '/orders'].find((path) => session.canOpen(path)) ?? '/leads'
-const home = role === 'partner' ? partnerHome : role === 'buyer' ? '/demands' : '/leads'
+const firstOpen = (paths: string[]): string => paths.find((path) => session.canOpen(path)) ?? '/leads'
+const home = role === 'partner'
+  ? firstOpen(['/dashboard', '/stock', '/orders'])
+  : role === 'buyer' ? firstOpen(['/demands', '/integration', '/leads']) : '/leads'
 void useRouter().replace(home)
 </script>

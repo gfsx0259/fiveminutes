@@ -31,7 +31,7 @@
         </template>
         <template #item.actions="{ item }">
           <UiButton
-            v-if="item.role === 'partner'"
+            v-if="item.role === 'partner' || item.role === 'buyer'"
             variant="outline"
             size="small"
             icon="mdi-account-group-outline"

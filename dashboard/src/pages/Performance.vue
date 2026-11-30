@@ -121,6 +121,7 @@ import { exportTableCsv, cellToString } from '@/tableCsvExport'
 import { dollars } from '@/money'
 import { useLeadStore, type CabinetLead } from '@/stores/leads'
 import { useSessionStore } from '@/stores/session'
+import { buyerNetCents, countsTowardMoney, isSoldStatus, platformFeeCents } from '@/supply'
 import { prepareTableHeaders } from '@/tableHeaders'
 
 const session = useSessionStore()
@@ -181,14 +182,6 @@ const headers = computed(() => {
   return buyerHeaders
 })
 
-function isSoldStatus(status: string): boolean {
-  return status === 'sold'
-}
-
-function countsTowardMoney(status: string): boolean {
-  return status === 'sold' || status === 'approved' || status === 'rejected' || status === 'delivered'
-}
-
 function formatCr(approved: number, sold: number, rejected: number): string {
   const base = sold + approved + rejected
   if (base === 0) {
@@ -199,24 +192,6 @@ function formatCr(approved: number, sold: number, rejected: number): string {
 
 function markupPercent(): number {
   return session.payload?.user?.organization?.markupPercent ?? 10
-}
-
-function platformFeeCents(catalogCents: number, feeCents?: number): number {
-  if (feeCents != null) {
-    return feeCents
-  }
-  if (catalogCents <= 0) {
-    return 0
-  }
-  const percent = markupPercent()
-  return Math.floor((catalogCents * percent + 50) / 100)
-}
-
-function buyerNetCents(lead: CabinetLead): number {
-  if (lead.buyerNetCents != null) {
-    return lead.buyerNetCents
-  }
-  return lead.priceCents - platformFeeCents(lead.priceCents)
 }
 
 function aggregateBuyer() {
@@ -235,7 +210,7 @@ function aggregateBuyer() {
       row.rejected += 1
     }
     if (countsTowardMoney(lead.status)) {
-      row.earnings += buyerNetCents(lead) / 100
+      row.earnings += buyerNetCents(lead, markupPercent()) / 100
     }
     grouped.set(country, row)
   }
@@ -274,7 +249,7 @@ function aggregateAdmin() {
     }
     if (countsTowardMoney(lead.status)) {
       row.partnerSales += lead.priceCents / 100
-      row.profit += platformFeeCents(lead.priceCents, lead.platformFeeCents) / 100
+      row.profit += platformFeeCents(lead.priceCents, markupPercent(), lead.platformFeeCents) / 100
     }
     grouped.set(country, row)
   }

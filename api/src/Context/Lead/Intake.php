@@ -6,6 +6,7 @@ namespace App\Context\Lead;
 
 use App\Context\Postback\PostbackDispatcher;
 use App\Context\Postback\PostbackEvent;
+use App\Context\Team\TeamUnitRepository;
 use App\Context\User\NotBuyerException;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -20,6 +21,7 @@ final readonly class Intake
         private LeadQueue $queue,
         private PostbackDispatcher $postbacks,
         private ValidatorInterface $validator,
+        private TeamUnitRepository $units,
     ) {}
 
     /**
@@ -73,10 +75,13 @@ final readonly class Intake
     private function receive(User $buyer, array $body): Lead
     {
         $form = LeadForm::from($body);
-        $result = $this->validator->validate($form);
-        if (!$result->isValid()) {
-            /** @var array<string, string> $errors */
-            $errors = $result->getFirstErrorMessagesIndexedByPath();
+        /** @var array<string, string> $errors */
+        $errors = $this->validator->validate($form)->getFirstErrorMessagesIndexedByPath();
+        $teamId = $form->teamId();
+        if ($errors === [] && $teamId !== null && $this->units->treeOf($buyer->getId())->find($teamId) === null) {
+            $errors = ['team_id' => 'No team with this id in your account'];
+        }
+        if ($errors !== []) {
             $this->postbacks->rejected($buyer, $body, $errors);
 
             throw new LeadRejectedException($errors);

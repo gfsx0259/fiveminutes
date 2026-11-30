@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { apiDelete, apiPost } from '@/api'
 import { apiOrigin, cabinetOrigin } from '@/host'
 import type { ShelfAgePolicy } from '@/stores/market'
-import { pagePermission, TEAM_PATH, WALLET_PATH, type TeamBudget, type TeamPermission } from '@/team'
+import { pagePermissions, TEAM_PATH, WALLET_PATH, type TeamBudget, type TeamPermission } from '@/team'
 
 export interface Organization {
   id: string
@@ -50,6 +50,7 @@ export const useSessionStore = defineStore('session', () => {
   const error = ref('')
   const permissions = computed(() => new Set<string>(payload.value?.user?.permissions ?? []))
   const isPartner = computed(() => payload.value?.user?.role === 'partner')
+  const hasTeams = computed(() => payload.value?.user?.role === 'partner' || payload.value?.user?.role === 'buyer')
   const isTeamScoped = computed(() => Boolean(payload.value?.member?.teamId))
   /** The role works only with a second factor and this person has not set it up: the setup stands in place of the cabinet. */
   const owesSecondFactor = computed(() => {
@@ -72,13 +73,13 @@ export const useSessionStore = defineStore('session', () => {
 
   function canOpen(path: string): boolean {
     if (path === TEAM_PATH) {
-      return isPartner.value
+      return hasTeams.value
     }
     if (path === WALLET_PATH && isTeamScoped.value) {
       return false
     }
-    const permission = pagePermission(path)
-    return permission === null || can(permission)
+    const permissions = pagePermissions(path)
+    return permissions.length === 0 || permissions.some(can)
   }
 
   /** The cabinet learns of a finished setup here, so the menu stops asking for it without a reload. */
@@ -161,5 +162,5 @@ export const useSessionStore = defineStore('session', () => {
     window.location.href = `${cabinetOrigin(window.location.hostname, 'admin')}/users`
   }
 
-  return { payload, missing, codeAwaited, loading, error, isPartner, isTeamScoped, owesSecondFactor, spend, can, canOpen, markIntegrated, load, refresh, startImpersonation, stopImpersonation }
+  return { payload, missing, codeAwaited, loading, error, isPartner, hasTeams, isTeamScoped, owesSecondFactor, spend, can, canOpen, markIntegrated, load, refresh, startImpersonation, stopImpersonation }
 })

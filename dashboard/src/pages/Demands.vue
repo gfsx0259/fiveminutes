@@ -246,6 +246,7 @@
           <small id="demand-daily-cap-help" aria-live="polite" :class="{ 'demands-form-error': formError || (acceptVolume !== '' && !validDailyCap) }">
             {{ dailyCapHelp }}
           </small>
+          <TeamField v-model="acceptTeam" />
         </form>
 
         <div class="demands-modal-footer">
@@ -259,7 +260,7 @@
           >
             Accept
           </UiButton>
-          <UiButton v-else-if="selected.kind === 'cap' && !selected.expired" icon="mdi-check" @click="openAccept(selected)">Accept Demand</UiButton>
+          <UiButton v-else-if="selected.kind === 'cap' && !selected.expired && session.can('demands.manage')" icon="mdi-check" @click="openAccept(selected)">Accept Demand</UiButton>
         </div>
       </v-card>
     </v-dialog>
@@ -272,6 +273,7 @@ import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import AcceptedOfferDetails from '@/components/demands/AcceptedOfferDetails.vue'
+import TeamField from '@/components/TeamField.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
@@ -301,6 +303,7 @@ import {
   verticals,
 } from '@/marketOptions'
 import { useMarketStore, type CapRow, type OfferRow, type PresetRow } from '@/stores/market'
+import { useSessionStore } from '@/stores/session'
 
 /** `finished` comes from the API once the buyer's own deliveries reach the offer volume. */
 type DemandStatus = 'available' | 'pending' | 'approved' | 'finished' | 'rejected'
@@ -326,6 +329,7 @@ interface DemandRow {
 }
 
 const market = useMarketStore()
+const session = useSessionStore()
 const { mobile } = useViewport()
 // Same as the partner list pages: the page fills the viewport and the table scrolls inside.
 const { tableListLayoutClass } = useTableListLayout(() => !mobile.value)
@@ -374,6 +378,7 @@ const dialogOpen = ref(false)
 const dialogMode = ref<'details' | 'accept'>('details')
 const selected = ref<DemandRow | null>(null)
 const acceptVolume = ref('')
+const acceptTeam = ref<string | undefined>(undefined)
 const formError = ref('')
 const busy = ref(false)
 
@@ -599,6 +604,7 @@ function openAccept(row: DemandRow): void {
   selected.value = row
   dialogMode.value = 'accept'
   acceptVolume.value = ''
+  acceptTeam.value = undefined
   formError.value = ''
   dialogOpen.value = true
   // Move focus into the field before the dialog's own focus trap picks the close button.
@@ -619,6 +625,7 @@ async function accept(): Promise<void> {
       volume,
       kind: 'day',
       service_on: row.serviceOn ?? '',
+      team_id: acceptTeam.value ?? '',
     })
     dialogOpen.value = false
     tab.value = 'accepted'

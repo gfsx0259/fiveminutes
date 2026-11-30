@@ -8,6 +8,7 @@ use App\Context\Organization\OrganizationRepository;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
 use App\Context\Team\TeamBudget;
+use App\Context\Team\TeamProfile;
 use App\Context\Team\TeamUnit;
 use App\Context\Team\TeamUnitRepository;
 use App\Context\User\UserRole;
@@ -75,7 +76,9 @@ final readonly class SessionView
                     $this->teams->treeOf($user->getId())->path($member->getUnitId()),
                 ),
             ],
-            'budget' => $member !== null && $seat->can(Permission::WalletView) ? $this->budget->nearest($seat) : null,
+            'budget' => $member !== null && $seat->can(Permission::WalletView) && TeamProfile::forAccount($seat->getAccount())?->hasBudget() === true
+                ? $this->budget->nearest($seat)
+                : null,
             'impersonation' => $impersonation,
             'secondFactor' => [
                 'passed' => $this->secondFactor->isPassed($session),

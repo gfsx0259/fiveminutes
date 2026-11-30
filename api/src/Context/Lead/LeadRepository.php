@@ -27,7 +27,7 @@ final readonly class LeadRepository
     private const string SELECT_COLUMNS = 'uuid, organization_id, buyer_id, seller_id, ifNull(order_id, acceptance_id) AS order_id,
                     email, phone, first_name, last_name, country, traffic_source, age, gender,
                     ip, vertical, aff_sub, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
-                    is_delivered, delivery_error, client_status, client_deposit, preset_id, is_test';
+                    is_delivered, delivery_error, client_status, client_deposit, preset_id, is_test, team_id';
 
     public function __construct(private Client $clickhouse) {}
 
@@ -62,6 +62,7 @@ final readonly class LeadRepository
             'client_status' => $lead->getClientStatus(),
             'client_deposit' => $lead->hasClientDeposit() ? 1 : 0,
             'is_test' => $lead->isTest() ? 1 : 0,
+            'team_id' => $lead->getTeamId(),
         ]]);
     }
 
@@ -73,6 +74,22 @@ final readonly class LeadRepository
         return $this->select(
             'organization_id = :organization_id AND buyer_id = :buyer_id',
             ['organization_id' => $organizationId, 'buyer_id' => $buyerId],
+        );
+    }
+
+    /**
+     * @param list<string> $teamIds
+     * @return Collection<int, Lead>
+     */
+    public function findMinedInTeams(string $organizationId, string $buyerId, array $teamIds): Collection
+    {
+        if ($teamIds === []) {
+            return new ArrayCollection([]);
+        }
+
+        return $this->select(
+            'organization_id = :organization_id AND buyer_id = :buyer_id AND has(:team_ids, toString(team_id))',
+            ['organization_id' => $organizationId, 'buyer_id' => $buyerId, 'team_ids' => $teamIds],
         );
     }
 
@@ -401,7 +418,7 @@ final readonly class LeadRepository
             $this->bool($row['delivery_error'] ?? 0),
             (string) ($row['client_status'] ?? ''),
             $this->bool($row['client_deposit'] ?? 0),
-        ))->withPreset($this->nullable($row['preset_id'] ?? null))->withMeta(MetaMap::from($row['meta'] ?? [])->pairs())->withTest($this->bool($row['is_test'] ?? 0));
+        ))->withPreset($this->nullable($row['preset_id'] ?? null))->withMeta(MetaMap::from($row['meta'] ?? [])->pairs())->withTest($this->bool($row['is_test'] ?? 0))->withTeam($this->nullable($row['team_id'] ?? null));
     }
 
     /**
