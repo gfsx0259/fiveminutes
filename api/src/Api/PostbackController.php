@@ -44,7 +44,7 @@ final readonly class PostbackController
             $deliveries = $this->desk->recent($postbacks, 30);
 
             return [
-                'catalog' => $this->catalog->describe(),
+                'catalog' => $this->catalog->describe($account->getRole()),
                 'postbacks' => $this->view->list($postbacks, $deliveries, $this->desk->tally($postbacks)),
                 'deliveries' => $deliveries->map(fn ($delivery): array => $this->view->delivery($delivery))->getValues(),
             ];

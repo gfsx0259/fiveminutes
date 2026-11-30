@@ -1,7 +1,7 @@
 <template>
   <div class="postbacks-page" data-inspect="postbacks.page">
     <Teleport v-if="actionsReady" to="#integration-actions">
-      <UiButton icon="mdi-plus" @click="startNew('lead.accepted')">New postback</UiButton>
+      <UiButton icon="mdi-plus" @click="startNew(firstEvent)">New postback</UiButton>
     </Teleport>
 
     <p v-if="store.error" class="pb-error" role="alert">{{ store.error }}</p>
@@ -9,7 +9,7 @@
     <section class="canvas" aria-label="Lead journey">
       <div class="start">
         <v-icon icon="mdi-lightning-bolt" size="18" />
-        A lead comes in through the API
+        {{ startLabel }}
       </div>
 
       <div
@@ -123,6 +123,10 @@ const panelDeliveries = computed((): Delivery[] => {
   const id = draft.value?.id
   return id ? store.deliveries.filter((delivery) => delivery.postbackId === id) : []
 })
+
+// A partner owns a lead only once it is bought, so the journey of a partner starts at the sale.
+const firstEvent = computed<PostbackEventName>(() => store.catalog?.events[0]?.event ?? 'lead.accepted')
+const startLabel = computed(() => (firstEvent.value === 'lead.sold' ? 'You buy a lead' : 'A lead comes in through the API'))
 
 function startNew(event: PostbackEventName): void {
   panelError.value = ''
