@@ -19,6 +19,8 @@ export function routePageTitle(path: string, role?: string): string | null {
     '/caps': 'Demands',
     '/users': 'Users',
     '/adapters': 'Adapters',
+    '/dummy/leads': 'Dummy leads',
+    '/dummy/contracts': 'Dummy contracts',
     '/team': 'Team',
     '/account': 'User settings',
   }

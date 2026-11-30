@@ -4,6 +4,9 @@ services:
   dashboard:
     image: node:24
     working_dir: /app
+    environment:
+      # The mock partner CRM (projects/tracking-dummy). Empty hides its pages in the admin menu.
+      VITE_TRACKING_DUMMY_URL: ${VITE_TRACKING_DUMMY_URL-https://tracking-dummy.leadmarket.io}
     command: ["sh", "-c", "if [ ! -d node_modules/vue ]; then npm install; fi && npm run dev -- --host 0.0.0.0 --port 5173"]
     volumes:
       - ./:/app

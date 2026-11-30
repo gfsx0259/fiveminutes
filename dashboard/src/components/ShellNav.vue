@@ -127,6 +127,7 @@ import { dollars } from '@/money'
 import { useSessionStore } from '@/stores/session'
 import { useWalletStore } from '@/stores/wallet'
 import { TEAM_PATH } from '@/team'
+import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 
 defineProps<{
   showToggle?: boolean
@@ -175,12 +176,17 @@ const leads: NavItem = {
 const performance: NavItem = { title: 'Performance', to: '/performance', icon: 'mdi-chart-timeline-variant' }
 /** Admins and partners only subscribe to lead events; the send-lead guide is for buyers. */
 const subscribe: NavItem = { title: 'Integration', to: '/integration', icon: 'mdi-code-json' }
+/** The mock partner CRM of a local setup, at the very bottom of the admin menu. */
+const dummy: NavItem[] = [
+  { title: 'Dummy leads', to: DUMMY_LEADS_PATH, icon: 'mdi-test-tube' },
+  { title: 'Dummy contracts', to: DUMMY_CONTRACTS_PATH, icon: 'mdi-file-cog-outline' },
+]
 const transactions: NavItem = { title: 'Transactions', to: '/transactions', icon: 'mdi-swap-vertical' }
 
 const menu = computed((): NavItem[] => {
   const role = session.payload?.user?.role
   if (role === 'admin') {
-    return [
+    const items: NavItem[] = [
       { title: 'Presets', to: '/presets', icon: 'mdi-shape-outline' },
       { title: 'Rotation', to: '/rotation', icon: 'mdi-file-tree-outline' },
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
@@ -191,6 +197,9 @@ const menu = computed((): NavItem[] => {
       performance,
       ...(session.can('leads.manage') ? [subscribe] : []),
     ]
+    if (!showTrackingDummy) return items
+
+    return [...items.slice(0, -1), { ...items[items.length - 1], sectionAfter: true }, ...dummy]
   }
   if (role === 'partner') {
     const integrates = session.can('leads.manage')

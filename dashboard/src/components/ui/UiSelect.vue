@@ -16,6 +16,7 @@
         :class="{
           'ui-select--conceal-icon': concealFieldIcon && hasValue,
           'ui-select--multiple': multiple,
+          'ui-select--compact': compact,
         }"
         :disabled="disabled"
         @mousedown="measure"
@@ -42,7 +43,7 @@
       </button>
     </template>
 
-    <div class="ui-select__menu" :style="menuStyle">
+    <div class="ui-select__menu" :class="{ 'ui-select__menu--compact': compact }" :style="menuStyle">
       <input
         v-if="searchable"
         ref="searchEl"
@@ -102,6 +103,8 @@ type SelectValue = string | number
 const props = withDefaults(defineProps<{
   items?: readonly unknown[]
   multiple?: boolean
+  /** A smaller control for a table cell. */
+  compact?: boolean
   placeholder?: string
   searchable?: boolean
   searchPlaceholder?: string
@@ -117,6 +120,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   items: () => [],
   multiple: false,
+  compact: false,
   placeholder: '',
   searchable: false,
   searchPlaceholder: 'Search',
@@ -234,6 +238,13 @@ const clearAll = () => {
   width: 100%;
 }
 
+.ui-select--compact {
+  border-radius: 8px;
+  font-size: 12px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+}
+
 .ui-select--multiple {
   height: auto;
   min-height: var(--lm-control-height);
@@ -297,6 +308,23 @@ const clearAll = () => {
   flex-direction: column;
   max-height: 320px;
   padding: 6px;
+}
+
+.ui-select__menu--compact {
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.ui-select__menu--compact .ui-select__options {
+  gap: 2px;
+}
+
+.ui-select__menu--compact .ui-select__option {
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 18px;
+  min-height: 28px;
+  padding: 4px 8px;
 }
 
 .ui-select__search {

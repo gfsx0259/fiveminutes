@@ -1,6 +1,7 @@
 import { documentTitle } from '@/pageTitle'
 import { useSessionStore } from '@/stores/session'
 import { TEAM_PATH } from '@/team'
+import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 import { createRouter, createWebHistory } from 'vue-router'
 import Dashboard from '@/pages/Dashboard.vue'
 import Demands from '@/pages/Demands.vue'
@@ -19,6 +20,23 @@ import Transactions from '@/pages/Transactions.vue'
 import Users from '@/pages/Users.vue'
 import Account from '@/pages/Account.vue'
 import Adapters from '@/pages/Adapters.vue'
+import DummyContracts from '@/pages/DummyContracts.vue'
+import DummyLeads from '@/pages/DummyLeads.vue'
+
+/** The mock CRM is a local tool of the admin: no address, no pages. */
+function adminOnly(): string | undefined {
+  const role = useSessionStore().payload?.user?.role
+  if (role !== undefined && role !== 'admin') {
+    return '/'
+  }
+}
+
+const dummyRoutes = showTrackingDummy
+  ? [
+      { path: DUMMY_LEADS_PATH, component: DummyLeads, beforeEnter: adminOnly },
+      { path: DUMMY_CONTRACTS_PATH, component: DummyContracts, beforeEnter: adminOnly },
+    ]
+  : []
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -59,6 +77,7 @@ export const router = createRouter({
         }
       },
     },
+    ...dummyRoutes,
     { path: '/account', component: Account },
     { path: TEAM_PATH, component: Team },
   ],
