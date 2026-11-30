@@ -14,7 +14,7 @@ use Ramsey\Uuid\UuidFactoryInterface;
 
 /**
  * Picks the postbacks that listen to a lead event: the owner took part in the lead or is an admin of the organization,
- * the event is not a test one unless the postback asks for it, and the filters pass.
+ * and the filters pass. Test leads are routed like any other.
  */
 final readonly class PostbackRouter
 {
