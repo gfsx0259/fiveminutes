@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Context\Wallet;
 
-use longlang\phpkafka\Consumer\ConsumeMessage;
-use longlang\phpkafka\Consumer\Consumer;
+use App\Kafka\KafkaConsumer;
+use App\Kafka\KafkaMessage;
 
 final readonly class SettlementInboxItem
 {
     public function __construct(
         public SettlementPayload $payload,
-        private Consumer $consumer,
-        private ConsumeMessage $message,
+        private KafkaConsumer $consumer,
+        private KafkaMessage $message,
     ) {}
 
     public function ack(): void

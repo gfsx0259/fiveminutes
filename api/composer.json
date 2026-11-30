@@ -12,7 +12,6 @@
         "giggsey/libphonenumber-for-php-lite": "^9.0",
         "guzzlehttp/guzzle": "^7.10",
         "httpsoft/http-message": "^1.1.6",
-        "longlang/phpkafka": "^1.2",
         "ory/client": "1.22.36",
         "psr/container": "^2.0.2",
         "psr/http-factory": "^1.1",

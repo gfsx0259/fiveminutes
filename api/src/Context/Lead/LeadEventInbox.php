@@ -4,29 +4,29 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
+use App\Kafka\KafkaConsumer;
+use App\Kafka\KafkaMessage;
 use InvalidArgumentException;
 use JsonException;
-use longlang\phpkafka\Consumer\ConsumeMessage;
-use longlang\phpkafka\Consumer\Consumer;
 
 final class LeadEventInbox
 {
-    private ?ConsumeMessage $pending = null;
+    private ?KafkaMessage $pending = null;
 
     public function __construct(
-        private readonly Consumer $consumer,
+        private readonly KafkaConsumer $consumer,
         private readonly LeadEventCodec $codec,
     ) {}
 
     public function pull(): ?LeadEvent
     {
         $message = $this->consumer->consume();
-        if ($message === null || $message->getValue() === null || $message->getValue() === '') {
+        if ($message === null || $message->value === null || $message->value === '') {
             return null;
         }
 
         try {
-            $event = $this->codec->decode($message->getValue());
+            $event = $this->codec->decode($message->value);
         } catch (JsonException | InvalidArgumentException $exception) {
             $this->consumer->ack($message);
             throw new InvalidArgumentException($exception->getMessage(), 0, $exception);

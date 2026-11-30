@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "292515fa00ff0d8adc7648ece56288b2",
+    "content-hash": "38a05f1e3df8342e20b6c188c8c0f5ce",
     "packages": [
         {
             "name": "alexkart/curl-builder",
@@ -300,72 +300,6 @@
                 "source": "https://github.com/cebe/markdown"
             },
             "time": "2018-03-26T11:24:36+00:00"
-        },
-        {
-            "name": "chdemko/sorted-collections",
-            "version": "1.0.13",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/chdemko/php-sorted-collections.git",
-                "reference": "a34af6fff8a8a97c5a02a4e9296f5afef2b9e242"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/chdemko/php-sorted-collections/zipball/a34af6fff8a8a97c5a02a4e9296f5afef2b9e242",
-                "reference": "a34af6fff8a8a97c5a02a4e9296f5afef2b9e242",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.4"
-            },
-            "require-dev": {
-                "php-coveralls/php-coveralls": "^2.9",
-                "phpbench/phpbench": "^1.7",
-                "phpunit/phpunit": "^13.4",
-                "squizlabs/php_codesniffer": "^4.0"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-main": "1.0.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "chdemko\\SortedCollection\\": "src/SortedCollection"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "BSD-3-Clause"
-            ],
-            "authors": [
-                {
-                    "name": "Christophe Demko",
-                    "email": "chdemko@gmail.com",
-                    "homepage": "https://chdemko.github.io/",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Sorted Collections for PHP >= 8.4",
-            "homepage": "https://php-sorted-collections.readthedocs.io/en/latest/?badge=latest",
-            "keywords": [
-                "avl",
-                "collection",
-                "iterator",
-                "map",
-                "ordered",
-                "set",
-                "sorted",
-                "tree",
-                "treemap",
-                "treeset"
-            ],
-            "support": {
-                "issues": "https://github.com/chdemko/php-sorted-collections/issues",
-                "source": "https://github.com/chdemko/php-sorted-collections/tree/1.0.13"
-            },
-            "time": "2026-11-10T11:25:23+00:00"
         },
         {
             "name": "cycle/annotated",
@@ -1381,50 +1315,6 @@
             "published-time": "2026-11-22T22:05:57+00:00"
         },
         {
-            "name": "exussum12/xxhash",
-            "version": "1.3",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/exussum12/xxhash.git",
-                "reference": "f5567ec5739ffee27aa3469e5001b4759b1b9e0d"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/exussum12/xxhash/zipball/f5567ec5739ffee27aa3469e5001b4759b1b9e0d",
-                "reference": "f5567ec5739ffee27aa3469e5001b4759b1b9e0d",
-                "shasum": ""
-            },
-            "require": {
-                "ext-bcmath": "*",
-                "php": ">=7.4"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^7.1|^8.0|^9.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "exussum12\\xxhash\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "BSD-2-Clause"
-            ],
-            "authors": [
-                {
-                    "name": "Scott Dutton",
-                    "email": "scott@exussum.co.uk"
-                }
-            ],
-            "description": "xxHash implementation in Pure PHP",
-            "support": {
-                "issues": "https://github.com/exussum12/xxhash/issues",
-                "source": "https://github.com/exussum12/xxhash/tree/1.3"
-            },
-            "time": "2020-11-30T09:04:53+00:00"
-        },
-        {
             "name": "giggsey/libphonenumber-for-php-lite",
             "version": "9.0.44",
             "source": {
@@ -1502,53 +1392,6 @@
             },
             "time": "2026-11-20T14:34:10+00:00",
             "published-time": "2026-11-23T08:47:33+00:00"
-        },
-        {
-            "name": "google/crc32",
-            "version": "v0.1.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/google/php-crc32.git",
-                "reference": "a8525f0dea6fca1893e1bae2f6e804c5f7d007fb"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/google/php-crc32/zipball/a8525f0dea6fca1893e1bae2f6e804c5f7d007fb",
-                "reference": "a8525f0dea6fca1893e1bae2f6e804c5f7d007fb",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.4"
-            },
-            "require-dev": {
-                "friendsofphp/php-cs-fixer": "^1.13 || v2.14.2",
-                "paragonie/random_compat": ">=2",
-                "phpunit/phpunit": "^4"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Google\\CRC32\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "authors": [
-                {
-                    "name": "Andrew Brampton",
-                    "email": "bramp@google.com"
-                }
-            ],
-            "description": "Various CRC32 implementations",
-            "homepage": "https://github.com/google/php-crc32",
-            "support": {
-                "issues": "https://github.com/google/php-crc32/issues",
-                "source": "https://github.com/google/php-crc32/tree/v0.1.0"
-            },
-            "abandoned": true,
-            "time": "2019-05-09T06:24:58+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",
@@ -1943,51 +1786,6 @@
                 "source": "https://github.com/httpsoft/http-message"
             },
             "time": "2024-08-09T07:13:21+00:00"
-        },
-        {
-            "name": "longlang/phpkafka",
-            "version": "v1.2.5",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/swoole/phpkafka.git",
-                "reference": "f42bfa7c97b1f2c751e2a956e597b970407faad1"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/swoole/phpkafka/zipball/f42bfa7c97b1f2c751e2a956e597b970407faad1",
-                "reference": "f42bfa7c97b1f2c751e2a956e597b970407faad1",
-                "shasum": ""
-            },
-            "require": {
-                "chdemko/sorted-collections": "^1.0",
-                "exussum12/xxhash": "^1.0.0",
-                "google/crc32": "^0.1.0",
-                "php": ">=7.1",
-                "symfony/polyfill-php81": "^1.23"
-            },
-            "require-dev": {
-                "colinodell/json5": "^2.1",
-                "friendsofphp/php-cs-fixer": "^2.18",
-                "phpstan/phpstan": "^0.12.81",
-                "phpunit/phpunit": "^7.5|^8.0|^9.0",
-                "swoole/ide-helper": "^4.5"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "longlang\\phpkafka\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "description": "A kafka client. Support php-fpm and Swoole.",
-            "support": {
-                "issues": "https://github.com/swoole/phpkafka/issues",
-                "source": "https://github.com/swoole/phpkafka/tree/v1.2.5"
-            },
-            "time": "2023-10-13T01:40:42+00:00"
         },
         {
             "name": "nette/php-generator",
@@ -4850,86 +4648,6 @@
                 }
             ],
             "time": "2026-09-25T15:50:05+00:00"
-        },
-        {
-            "name": "symfony/polyfill-php81",
-            "version": "v1.38.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/symfony/polyfill-php81.git",
-                "reference": "6bfb9c766cacffbc8e118cb87217d08ed84e5cd7"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/symfony/polyfill-php81/zipball/6bfb9c766cacffbc8e118cb87217d08ed84e5cd7",
-                "reference": "6bfb9c766cacffbc8e118cb87217d08ed84e5cd7",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=7.2"
-            },
-            "type": "library",
-            "extra": {
-                "thanks": {
-                    "url": "https://github.com/symfony/polyfill",
-                    "name": "symfony/polyfill"
-                }
-            },
-            "autoload": {
-                "files": [
-                    "bootstrap.php"
-                ],
-                "psr-4": {
-                    "Symfony\\Polyfill\\Php81\\": ""
-                },
-                "classmap": [
-                    "Resources/stubs"
-                ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Nicolas Grekas",
-                    "email": "p@tchwork.com"
-                },
-                {
-                    "name": "Symfony Community",
-                    "homepage": "https://symfony.com/contributors"
-                }
-            ],
-            "description": "Symfony polyfill backporting some PHP 8.1+ features to lower PHP versions",
-            "homepage": "https://symfony.com",
-            "keywords": [
-                "compatibility",
-                "polyfill",
-                "portable",
-                "shim"
-            ],
-            "support": {
-                "source": "https://github.com/symfony/polyfill-php81/tree/v1.38.1"
-            },
-            "funding": [
-                {
-                    "url": "https://symfony.com/sponsor",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/fabpot",
-                    "type": "github"
-                },
-                {
-                    "url": "https://github.com/nicolas-grekas",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-05-26T12:45:58+00:00"
         },
         {
             "name": "symfony/polyfill-php83",

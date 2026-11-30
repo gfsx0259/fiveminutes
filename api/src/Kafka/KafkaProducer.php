@@ -4,68 +4,60 @@ declare(strict_types=1);
 
 namespace App\Kafka;
 
-use Closure;
-use longlang\phpkafka\Producer\Producer;
-use longlang\phpkafka\Producer\ProducerConfig;
-use Throwable;
+use RdKafka\Conf;
+use RdKafka\Message;
+use RdKafka\Producer;
+use RdKafka\ProducerTopic;
 
 /**
- * A producer that survives a dropped connection.
+ * Sends a message and waits until the cluster has accepted it, so a caller that got no exception knows the message is stored.
  *
- * The broker closes idle connections, but phpkafka only finds out on the next send, as an EOF. The API worker
- * and the consumers live for hours, so the first message after a quiet period used to fail. This opens the
- * connection on first use and, when a send fails, reconnects and sends once more.
+ * The producer is idempotent: librdkafka retries a failed send by itself and the broker drops the duplicate.
  */
 final class KafkaProducer
 {
+    private const DELIVERY_TIMEOUT_MS = 10_000;
+
     private ?Producer $producer = null;
 
-    /**
-     * @param Closure(): Producer $connect
-     */
-    public function __construct(private readonly Closure $connect) {}
+    /** @var array<string, ProducerTopic> */
+    private array $topics = [];
 
-    public static function connectTo(string $broker): self
-    {
-        return new self(static function () use ($broker): Producer {
-            $config = new ProducerConfig();
-            $config->setBootstrapServer($broker);
-            $config->setUpdateBrokers(true);
-            $config->setAcks(-1);
-            $config->setConnectTimeout(5);
-            $config->setSendTimeout(5);
-            $config->setRecvTimeout(5);
+    private ?string $failure = null;
 
-            return new Producer($config);
-        });
-    }
+    public function __construct(private readonly Conf $conf) {}
 
     public function send(string $topic, string $value, string $key): void
     {
-        try {
-            $this->connection()->send($topic, $value, $key);
-        } catch (Throwable) {
-            $this->drop();
-            $this->connection()->send($topic, $value, $key);
+        $producer = $this->connection();
+        $this->failure = null;
+
+        $this->topics[$topic] ??= $producer->newTopic($topic);
+        $this->topics[$topic]->produce(\RD_KAFKA_PARTITION_UA, 0, $value, $key);
+        $producer->poll(0);
+
+        if ($producer->flush(self::DELIVERY_TIMEOUT_MS) !== \RD_KAFKA_RESP_ERR_NO_ERROR) {
+            throw new KafkaException(sprintf('Message to "%s" was not delivered in time', $topic));
+        }
+        if ($this->failure !== null) {
+            throw new KafkaException(sprintf('Message to "%s" was rejected: %s', $topic, $this->failure));
         }
     }
 
     private function connection(): Producer
     {
-        return $this->producer ??= ($this->connect)();
-    }
+        if ($this->producer !== null) {
+            return $this->producer;
+        }
 
-    private function drop(): void
-    {
-        $producer = $this->producer;
-        $this->producer = null;
-        if ($producer === null) {
-            return;
-        }
-        try {
-            $producer->close();
-        } catch (Throwable) {
-            // The connection is already gone.
-        }
+        $this->conf->set('enable.idempotence', 'true');
+        $this->conf->set('message.timeout.ms', (string) self::DELIVERY_TIMEOUT_MS);
+        $this->conf->setDrMsgCb(function (Producer $producer, Message $message): void {
+            if ($message->err !== \RD_KAFKA_RESP_ERR_NO_ERROR) {
+                $this->failure = $message->errstr();
+            }
+        });
+
+        return $this->producer = new Producer($this->conf);
     }
 }
