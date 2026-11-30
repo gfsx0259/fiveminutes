@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Context\Lead;
 
 use App\Clock;
+use App\Context\Postback\PostbackDispatcher;
+use App\Context\Postback\PostbackEvent;
 use App\Context\User\User;
 use App\Context\User\UserRole;
 use DomainException;
@@ -23,6 +25,7 @@ final readonly class LeadPartnerDeliveryDesk
     public function __construct(
         private LeadRepository $leads,
         private Clock $clock,
+        private PostbackDispatcher $postbacks,
     ) {}
 
     public function mockDeliver(User $actor, string $uuid): Lead
@@ -44,6 +47,9 @@ final readonly class LeadPartnerDeliveryDesk
         }
 
         $this->leads->add($updated);
+        if (!$failed) {
+            $this->postbacks->lead(PostbackEvent::Converted, $updated);
+        }
 
         return $updated;
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
+use App\Context\Postback\PostbackDispatcher;
+use App\Context\Postback\PostbackEvent;
 use App\Context\User\NotBuyerException;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -15,6 +17,7 @@ final readonly class Intake
         private UserRepository $users,
         private LeadFactory $leads,
         private LeadQueue $queue,
+        private PostbackDispatcher $postbacks,
     ) {}
 
     /**
@@ -67,8 +70,15 @@ final readonly class Intake
      */
     private function receive(User $buyer, array $body): Lead
     {
-        $lead = $this->leads->receive($buyer, new LeadSubmission($body));
+        try {
+            $lead = $this->leads->receive($buyer, new LeadSubmission($body));
+        } catch (LeadRejectedException $exception) {
+            $this->postbacks->rejected($buyer, $body, $exception->errors());
+
+            throw $exception;
+        }
         $this->queue->publish($lead);
+        $this->postbacks->lead(PostbackEvent::Accepted, $lead);
 
         return $lead;
     }

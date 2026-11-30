@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rider | CRM connections, mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --navy: #191e3a; --primary: #5b45e8; --primary-deep: #3412b9; --bg: #f7f7ff;
+    --fg: #10132d; --muted: #464d78; --border: #dedbff; --lavender: #eeebff;
+    --shadow: 0 5px 12px #2720640d, 0 2px 3px #4b36c005;
+    --green: #17924d; --green-soft: #e6f8ee; --red: #d6393f; --red-soft: #fff0f0;
+    --blue: #2a73e8; --blue-soft: #eaf3ff; --amber: #b7791f; --amber-soft: #fff6dd;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceaf8; color: var(--fg); font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .switcher { align-items: center; background: var(--navy); color: #fff; display: flex; gap: 14px; padding: 12px 24px; position: sticky; top: 0; z-index: 50; }
+  .switcher b { letter-spacing: -.3px; }
+  .switcher small { color: #aeb3e8; }
+  .seg { background: #2b3159; border-radius: 10px; display: inline-flex; padding: 3px; }
+  .seg button { background: none; border: 0; border-radius: 8px; color: #c9ccf2; cursor: pointer; font: inherit; font-weight: 600; padding: 6px 14px; }
+  .seg button.on { background: #fff; color: var(--primary-deep); }
+  .spacer { flex: 1; }
+
+  .app { display: grid; grid-template-columns: 220px 1fr; max-width: 1440px; margin: 20px auto; background: var(--bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); min-height: 820px; position: relative; }
+  .side { background: var(--navy); color: #c9ccf2; padding: 18px 12px; }
+  .side .brand { color: #fff; font-size: 22px; font-weight: 700; margin: 0 8px 18px; }
+  .side a { align-items: center; border-radius: 10px; display: flex; font-size: 13px; font-weight: 600; gap: 10px; margin-bottom: 2px; padding: 9px 10px; }
+  .side a.on { background: linear-gradient(90deg, #5b45e8, #3f2fc0); color: #fff; }
+  .side i { background: #3a4070; border-radius: 4px; height: 14px; width: 14px; }
+  .side a.on i { background: #cfc6fa; }
+  .side hr { border: 0; border-top: 1px solid #2b3159; margin: 10px 4px; }
+  .pill-role { background: var(--primary); border-radius: 999px; color: #fff; display: inline-block; font-size: 12px; font-weight: 700; margin: 24px 8px 0; padding: 3px 12px; }
+
+  main { padding: 22px 28px 40px; position: relative; min-width: 0; }
+  h1 { font-size: 28px; letter-spacing: -.6px; margin: 0; }
+  .lead { color: var(--muted); margin: 2px 0 14px; }
+  .tabs { background: #fff; border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow); display: inline-flex; margin-bottom: 16px; padding: 3px; }
+  .tabs span { border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; padding: 6px 14px; }
+  .tabs span.on { background: var(--lavender); color: var(--primary-deep); }
+
+  .btn { background: var(--primary); border: 0; border-radius: 10px; color: #fff; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; height: 38px; padding: 0 14px; }
+  .btn.out { background: #fff; border: 1px solid var(--border); color: var(--primary-deep); }
+  .btn.ghost { background: none; color: var(--primary-deep); }
+  .btn.sm { height: 30px; padding: 0 10px; }
+  .row { align-items: center; display: flex; gap: 10px; }
+  .head { align-items: flex-start; display: flex; justify-content: space-between; margin-bottom: 4px; }
+
+  /* canvas */
+  .canvas { background-color: #fbfbff; background-image: radial-gradient(#d9d6f5 1.2px, transparent 1.2px); background-size: 22px 22px; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 26px; }
+  .start { background: var(--navy); border-radius: 999px; color: #fff; display: inline-block; font-size: 13px; font-weight: 600; padding: 8px 16px; }
+  .flow { align-items: stretch; display: grid; gap: 0; grid-template-columns: 250px 60px 1fr 60px 300px; margin-top: 22px; }
+  .lane-gap { height: 22px; }
+
+  .node { background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 16px; position: relative; }
+  .node h4 { font-size: 14px; letter-spacing: -.2px; margin: 0 0 2px; }
+  .node p { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .node.click { cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .node.click:hover { border-color: var(--primary); box-shadow: 0 8px 22px rgb(39 32 100 / 12%); transform: translateY(-1px); }
+  .node.sel { border-color: var(--primary); box-shadow: 0 0 0 3px #5b45e824; }
+  .src { align-items: center; display: flex; gap: 12px; }
+  .ico { align-items: center; background: var(--primary); border-radius: 12px; color: #fff; display: grid; flex-shrink: 0; font-size: 18px; font-weight: 700; height: 42px; place-items: center; width: 42px; }
+  .ico.green { background: var(--green); } .ico.blue { background: var(--blue); } .ico.amber { background: #d99a1f; }
+  .wire { align-self: center; background: repeating-linear-gradient(to right, var(--primary) 0 7px, transparent 7px 12px); height: 2px; opacity: .55; position: relative; }
+  .wire::after { border-bottom: 5px solid transparent; border-left: 8px solid var(--primary); border-top: 5px solid transparent; content: ''; position: absolute; right: -2px; top: -4px; }
+  .badge { border-radius: 6px; display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 2px 8px; }
+  .b-cpl { background: var(--blue-soft); color: #1b57b8; } .b-cpa { background: #f0ebff; color: var(--primary-deep); }
+  .b-ok { background: var(--green-soft); color: #0b6b34; } .b-bad { background: #fde0e0; color: #a1181d; } .b-warn { background: var(--amber-soft); color: #7a5b00; }
+  .url { color: var(--muted); font-size: 12px; margin: 8px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; font-size: 12px; gap: 6px 10px; }
+  .dot { border-radius: 50%; display: inline-block; height: 9px; width: 9px; } .dot.g { background: #1fa95b; } .dot.r { background: #e5484d; } .dot.a { background: #f5a524; } .dot.n { background: #c9ccdf; }
+  .empty { align-items: center; background: transparent; border: 1.5px dashed var(--primary); box-shadow: none; color: var(--primary); display: flex; font-weight: 600; gap: 8px; justify-content: center; min-height: 86px; }
+  .empty:hover { background: var(--lavender); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .chip { background: var(--lavender); border-radius: 999px; color: var(--primary-deep); font-size: 11.5px; font-weight: 600; padding: 2px 9px; }
+  .chip.dep { background: var(--green-soft); color: #0b6b34; } .chip.rej { background: #fde0e0; color: #a1181d; } .chip.ign { background: #eceef8; color: var(--muted); }
+
+  /* side panel */
+  .panel { background: #fff; border-left: 1px solid var(--border); bottom: 0; box-shadow: -12px 0 40px rgb(39 32 100 / 16%); display: none; flex-direction: column; position: absolute; right: 0; top: 0; width: 560px; z-index: 20; }
+  .panel.open { display: flex; }
+  .panel header { align-items: center; border-bottom: 1px solid var(--border); display: flex; gap: 12px; padding: 16px 20px; }
+  .panel header h3 { font-size: 18px; letter-spacing: -.3px; margin: 0; }
+  .panel header small { color: var(--primary-deep); display: block; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+  .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 22px; margin-left: auto; }
+  .ptabs { border-bottom: 1px solid var(--border); display: flex; gap: 4px; padding: 0 14px; }
+  .ptabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; padding: 11px 12px 9px; }
+  .ptabs button.on { border-bottom-color: var(--primary); color: var(--primary-deep); }
+  .pbody { flex: 1; overflow: auto; padding: 18px 20px 24px; }
+  .pfoot { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 10px; padding: 14px 20px; }
+  .pane { display: none; gap: 18px; } .pane.on { display: grid; }
+  .blk { display: grid; gap: 8px; }
+  .blk h5 { font-size: 12.5px; font-weight: 700; letter-spacing: .3px; margin: 0; text-transform: uppercase; }
+  .blk h5 em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 500; letter-spacing: 0; margin-left: 6px; text-transform: none; }
+  .field { display: grid; gap: 4px; }
+  .field label { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .in { background: #fff; border: 1px solid #cdd0e6; border-radius: 9px; color: var(--fg); font: inherit; padding: 9px 12px; width: 100%; }
+  .in.mono { font-size: 12.5px; }
+  .in.secret { letter-spacing: 2px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+  .grid2 { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+
+  .adapters { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+  .adp { background: #fff; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; padding: 10px 12px; }
+  .adp:hover, .adp.on { border-color: var(--primary); box-shadow: var(--shadow); }
+  .adp.on { background: var(--lavender); }
+  .adp b { display: block; font-size: 13px; } .adp span { color: var(--muted); font-size: 11.5px; }
+
+  .code { background: #10132d; border-radius: 12px; color: #d9dcff; font-size: 12.5px; line-height: 1.6; margin: 0; overflow: auto; padding: 12px 14px; white-space: pre-wrap; }
+  .code .m { background: rgb(255 214 64 / 20%); border-radius: 4px; color: #ffe58a; padding: 0 2px; }
+  .code .s { background: rgb(143 240 182 / 16%); border-radius: 4px; color: #8ff0b6; padding: 0 2px; }
+  .code .k { color: #9fb1ff; } .code .ok { color: #8ff0b6; } .code .bad { color: #ffb3b3; } .code .dim { color: #8e93c4; }
+
+  table.t { border-collapse: collapse; width: 100%; }
+  table.t th { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .3px; padding: 6px 8px; text-align: left; text-transform: uppercase; }
+  table.t td { border-top: 1px solid #ecebfb; font-size: 13px; padding: 8px; }
+  .sel-out { border: 1px solid #cdd0e6; border-radius: 8px; display: inline-block; font-size: 12.5px; font-weight: 600; padding: 3px 10px; }
+  .sel-out.dep { background: var(--green-soft); border-color: #b5e6cb; color: #0b6b34; }
+  .sel-out.rej { background: #fde0e0; border-color: #f3c4c6; color: #a1181d; }
+  .sel-out.app { background: var(--blue-soft); border-color: #bcd6fa; color: #1b57b8; }
+  .sel-out.ign { background: #eceef8; color: var(--muted); }
+
+  .log { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+  .log li { align-items: center; border: 1px solid var(--border); border-radius: 10px; display: flex; font-size: 13px; gap: 10px; padding: 8px 12px; }
+  .log .mono { color: var(--muted); flex: 1; font-size: 12px; }
+  .log .time { color: var(--muted); font-size: 12px; }
+
+  /* admin */
+  .adm { display: grid; gap: 16px; grid-template-columns: 270px 1fr; }
+  .list { background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 10px; }
+  .list .q { margin-bottom: 8px; }
+  .li { align-items: center; border-radius: 10px; cursor: pointer; display: flex; gap: 10px; padding: 8px 10px; }
+  .li:hover { background: var(--bg); } .li.on { background: var(--lavender); }
+  .li .ico { border-radius: 9px; font-size: 13px; height: 30px; width: 30px; }
+  .li b { display: block; font-size: 13px; } .li span { color: var(--muted); font-size: 11.5px; }
+  .li .n { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .editor { background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px 22px; }
+  .stepper { display: grid; gap: 0; grid-template-columns: 1fr 40px 1fr 40px 1fr; margin: 12px 0 18px; }
+  .step { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; cursor: pointer; padding: 10px 14px; }
+  .step.on { background: var(--lavender); border-color: var(--primary); }
+  .step b { display: block; font-size: 13px; } .step span { color: var(--muted); font-size: 12px; }
+  .two { display: grid; gap: 16px; grid-template-columns: 1.15fr 1fr; }
+  .note { background: var(--amber-soft); border: 1px solid #f0d77a; border-radius: 10px; color: #6b5200; font-size: 12.5px; padding: 8px 12px; }
+  .use { align-items: center; display: flex; gap: 8px; flex-wrap: wrap; }
+  .view { display: none; } .view.on { display: block; }
+  .caption { color: var(--muted); font-size: 12.5px; margin: 10px 4px 0; }
+</style>
+</head>
+<body>
+
+<div class="switcher">
+  <b>Rider</b><small>CRM connections · mockup, nothing here is wired to the backend</small>
+  <span class="spacer"></span>
+  <div class="seg" id="roleSwitch">
+    <button class="on" data-view="partner">Partner view</button>
+    <button data-view="admin">Admin view</button>
+  </div>
+</div>
+
+<!-- ============================ PARTNER ============================ -->
+<div class="view on" id="view-partner">
+<div class="app">
+  <aside class="side">
+    <div class="brand">Rider</div>
+    <a><i></i>Dashboard</a><hr>
+    <a><i></i>Buy leads</a><a><i></i>My orders</a><a><i></i>My leads</a><hr>
+    <a><i></i>Reports</a><a class="on"><i></i>Integration</a><a><i></i>Transactions</a><a><i></i>Team</a>
+    <span class="pill-role">Partner</span>
+  </aside>
+
+  <main>
+    <div class="head">
+      <div><h1>Integration</h1><p class="lead">Tell Rider where to deliver the leads you buy, and how your CRM reports their fate back.</p></div>
+    </div>
+    <div class="tabs"><span class="on">Delivery</span><span>Subscribe</span></div>
+
+    <div class="canvas">
+      <span class="start">⚡ A lead is sold to you</span>
+
+      <!-- CPL lane -->
+      <div class="flow">
+        <div class="node">
+          <div class="src"><span class="ico blue">$</span><div><h4>Pay per lead</h4><p>Paid the moment the CRM accepts the lead</p></div></div>
+          <div class="chips"><span class="badge b-cpl">CPL</span><span class="chip">12 orders</span></div>
+        </div>
+        <div class="wire"></div>
+        <div class="node click sel" data-open="cpl">
+          <div class="row"><span class="ico">I</span><div><h4>IREV <span class="badge b-ok">connected</span></h4><p>Push by API, read the answer, autologin link</p></div></div>
+          <div class="url mono">https://api.irev-partner.com/v2/leads</div>
+          <div class="meta"><span class="dot g"></span>200 · 4 min ago <span class="badge b-ok">98% · 24h</span><span class="chip">token ••••3f9a</span></div>
+        </div>
+        <div class="wire"></div>
+        <div class="node click" data-open="cpl" data-tab="statuses">
+          <div class="row"><span class="ico green">✓</span><div><h4>Statuses</h4><p>Rider asks your CRM every 10 min</p></div></div>
+          <div class="chips"><span class="chip dep">FTD → deposit</span><span class="chip">Qualified → approved</span><span class="chip rej">Trash → rejected</span><span class="chip ign">+2 ignored</span></div>
+        </div>
+      </div>
+
+      <div class="lane-gap"></div>
+
+      <!-- CPA lane -->
+      <div class="flow">
+        <div class="node">
+          <div class="src"><span class="ico">%</span><div><h4>Pay per approval</h4><p>Paid when the CRM reports a deposit</p></div></div>
+          <div class="chips"><span class="badge b-cpa">CPA</span><span class="chip">3 orders</span></div>
+        </div>
+        <div class="wire"></div>
+        <div class="node click empty" data-open="new"><span style="font-size:22px">+</span> Connect a CRM for CPA</div>
+        <div class="wire" style="opacity:.2"></div>
+        <div class="node" style="opacity:.55;border-style:dashed;box-shadow:none">
+          <div class="row"><span class="ico" style="background:#c9ccdf">✓</span><div><h4>Statuses</h4><p>Appear after you connect a CRM</p></div></div>
+        </div>
+      </div>
+    </div>
+    <p class="caption">Click the IREV node or the dashed “Connect” node. The partner never sees templates, only the fields the adapter asks for.</p>
+
+    <!-- panel: edit -->
+    <aside class="panel" id="panel-cpl">
+      <header><span class="ico">I</span><div><small>CPL delivery</small><h3>IREV</h3></div><button class="x" data-close>×</button></header>
+      <div class="ptabs" data-tabs="cpl"><button class="on" data-pane="setup">Setup</button><button data-pane="statuses">Statuses &amp; deposit</button><button data-pane="log">Log</button></div>
+      <div class="pbody">
+        <div class="pane on" data-pane="setup">
+          <div class="blk"><h5>CRM</h5>
+            <div class="adapters">
+              <div class="adp on"><b>IREV</b><span>JSON · autologin</span></div>
+              <div class="adp"><b>Affapi</b><span>Query · autologin</span></div>
+              <div class="adp"><b>PMM</b><span>Form · redirect</span></div>
+              <div class="adp"><b>HN-CRM</b><span>JSON · nested</span></div>
+              <div class="adp"><b>Tulguard</b><span>JSON</span></div>
+              <div class="adp"><b>+ 31 more</b><span>search…</span></div>
+            </div>
+          </div>
+          <div class="blk"><h5>Address</h5>
+            <div class="field"><label>Endpoint URL</label><input class="in mono" value="https://api.irev-partner.com/v2/leads"></div>
+          </div>
+          <div class="blk"><h5>Credentials <em>asked by IREV</em></h5>
+            <div class="field"><label>API token</label><input class="in mono secret" value="••••••••••••3f9a"></div>
+            <p class="hint">Stored encrypted. Sent only in the <code>Authorization</code> header. Fields change with the chosen CRM.</p>
+          </div>
+          <div class="blk"><h5>Test <em>sends a sample lead marked as test</em></h5>
+            <div class="row"><button class="btn out">Send test lead</button><span class="badge b-ok">200</span><span class="hint">CRM id <code>lead_91c2</code> · autologin received · 312 ms</span></div>
+          </div>
+        </div>
+
+        <div class="pane" data-pane="statuses">
+          <p class="hint">Rider reads the status of every lead from your CRM. Tell it what each of your statuses means.</p>
+          <div class="blk"><h5>Their status → our outcome</h5>
+            <table class="t">
+              <tr><th>CRM status</th><th>Outcome</th><th>Seen</th></tr>
+              <tr><td class="mono">new</td><td><span class="sel-out ign">Ignore</span></td><td>412</td></tr>
+              <tr><td class="mono">qualified</td><td><span class="sel-out app">Approved</span></td><td>96</td></tr>
+              <tr><td class="mono">ftd</td><td><span class="sel-out dep">Deposit</span></td><td>38</td></tr>
+              <tr><td class="mono">trash</td><td><span class="sel-out rej">Rejected</span></td><td>51</td></tr>
+              <tr><td class="mono">callback</td><td><span class="sel-out ign">Ignore</span></td><td>17</td></tr>
+              <tr style="background:var(--amber-soft)"><td class="mono">hot_lead <span class="badge b-warn">new</span></td><td><span class="sel-out">Choose…</span></td><td>2</td></tr>
+            </table>
+            <p class="hint">A status Rider has not seen before waits here, and you get an email. Nothing is paid out on it until you choose.</p>
+          </div>
+          <div class="blk"><h5>What counts as a deposit <em>CPA only</em></h5>
+            <div class="field"><select class="in"><option>Status “ftd” (default for IREV)</option><option>Any status with a deposit flag</option></select></div>
+          </div>
+        </div>
+
+        <div class="pane" data-pane="log">
+          <ul class="log">
+            <li><span class="dot g"></span><b>200</b><span class="mono">push · lead 7d1f0c52 · crm lead_91c2</span><span class="time">4m ago</span></li>
+            <li><span class="dot g"></span><b>ftd</b><span class="mono">status · lead 3b6a7c0e → deposit</span><span class="time">11m ago</span></li>
+            <li><span class="dot r"></span><b>422</b><span class="mono">push · lead 9a02aa11 · “phone invalid”</span><span class="time">1h ago</span></li>
+            <li><span class="dot a"></span><b>queued</b><span class="mono">push · retry 2 of 4 · lead c0ffee12</span><span class="time">1h ago</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="pfoot"><button class="btn ghost" style="color:#b42318">Disconnect</button><span class="spacer"></span><button class="btn out">Close</button><button class="btn">Save</button></div>
+    </aside>
+
+    <!-- panel: new -->
+    <aside class="panel" id="panel-new">
+      <header><span class="ico" style="background:#c9ccdf">+</span><div><small>CPA delivery</small><h3>Connect a CRM</h3></div><button class="x" data-close>×</button></header>
+      <div class="pbody">
+        <div class="pane on" style="gap:18px">
+          <div class="blk"><h5>1 · Pick your CRM</h5>
+            <input class="in" placeholder="Search 37 CRMs…">
+            <div class="adapters">
+              <div class="adp"><b>IREV</b><span>already used for CPL</span></div>
+              <div class="adp on"><b>Affapi</b><span>Query · autologin</span></div>
+              <div class="adp"><b>PMM</b><span>Form · redirect</span></div>
+              <div class="adp"><b>Midas</b><span>JSON</span></div>
+              <div class="adp"><b>Crownex</b><span>JSON · batch</span></div>
+              <div class="adp"><b>Bestcliq</b><span>JSON</span></div>
+            </div>
+            <p class="hint">Your CRM is missing? <a style="color:var(--primary-deep);font-weight:600">Ask us to add it</a>. Adapters are written by the platform team.</p>
+          </div>
+          <div class="blk"><h5>2 · Address and credentials</h5>
+            <div class="field"><label>Endpoint URL</label><input class="in mono" placeholder="https://"></div>
+            <div class="grid2">
+              <div class="field"><label>Affiliate id</label><input class="in mono"></div>
+              <div class="field"><label>Hit id</label><input class="in mono"></div>
+            </div>
+            <div class="field"><label>Source</label><input class="in mono"></div>
+          </div>
+          <div class="blk"><h5>3 · Check it</h5>
+            <div class="row"><button class="btn out">Send test lead</button><span class="hint">Nothing is saved until the test passes.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pfoot"><span class="spacer"></span><button class="btn out" data-close>Cancel</button><button class="btn" style="opacity:.5">Connect</button></div>
+    </aside>
+  </main>
+</div>
+</div>
+
+<!-- ============================ ADMIN ============================ -->
+<div class="view" id="view-admin">
+<div class="app">
+  <aside class="side">
+    <div class="brand">Rider</div>
+    <a><i></i>Presets</a><a><i></i>Rotation</a><a><i></i>Orders</a><a><i></i>Offers</a><a><i></i>Users</a><hr>
+    <a><i></i>Leads</a><a><i></i>Performance</a><hr>
+    <a class="on"><i></i>Adapters</a><a><i></i>Integration</a>
+    <span class="pill-role">Admin</span>
+  </aside>
+
+  <main>
+    <div class="head">
+      <div><h1>Adapters</h1><p class="lead">Recipes for the CRMs partners connect: how to push a lead, how to read the answer, how to read statuses.</p></div>
+      <button class="btn">+ New adapter</button>
+    </div>
+
+    <div class="adm">
+      <div class="list">
+        <input class="in q" placeholder="Search adapters…">
+        <div class="li on"><span class="ico">I</span><div><b>IREV</b><span>JSON · pull</span></div><span class="n">14</span></div>
+        <div class="li"><span class="ico blue">A</span><div><b>Affapi</b><span>Query · pull</span></div><span class="n">9</span></div>
+        <div class="li"><span class="ico green">P</span><div><b>PMM</b><span>Form · pull</span></div><span class="n">6</span></div>
+        <div class="li"><span class="ico amber">H</span><div><b>HN-CRM</b><span>JSON nested · pull</span></div><span class="n">4</span></div>
+        <div class="li"><span class="ico">T</span><div><b>Tulguard</b><span>JSON · pull</span></div><span class="n">3</span></div>
+        <div class="li"><span class="ico blue">M</span><div><b>Midas</b><span>JSON · pull</span></div><span class="n">2</span></div>
+        <div class="li"><span class="ico green">C</span><div><b>Crownex</b><span>JSON batch</span></div><span class="n">1</span></div>
+        <div class="li"><span class="ico amber">…</span><div><b>+ 30 more</b><span></span></div></div>
+      </div>
+
+      <div class="editor">
+        <div class="head" style="margin:0">
+          <div class="use"><span class="ico" style="width:36px;height:36px;font-size:15px">I</span><div><b style="font-size:18px;letter-spacing:-.3px">IREV</b><br><span class="hint">slug <code>irev</code> · used by 14 partners · 23 connections</span></div></div>
+          <div class="row"><span class="badge b-ok">healthy · 97% · 24h</span><button class="btn out sm">Duplicate</button><button class="btn sm">Save</button></div>
+        </div>
+
+        <div class="stepper" id="stepper">
+          <div class="step on" data-pane="push"><b>1 · Push</b><span>What we send</span></div><div class="wire" style="align-self:center"></div>
+          <div class="step" data-pane="resp"><b>2 · Answer</b><span>What we read back</span></div><div class="wire" style="align-self:center"></div>
+          <div class="step" data-pane="pull"><b>3 · Statuses</b><span>How we ask later</span></div>
+        </div>
+
+        <div class="two">
+          <div>
+            <!-- push -->
+            <div class="pane on" data-pane="push">
+              <div class="grid2">
+                <div class="field"><label>Method · encoding</label><select class="in"><option>POST · JSON</option><option>POST · form</option><option>GET · query</option></select></div>
+                <div class="field"><label>Partner asks for <em style="font-style:normal">(static fields)</em></label><div class="chips" style="margin:0"><span class="chip" style="background:#e6f8ee;color:#0b6b34">api_token · secret</span></div></div>
+              </div>
+              <div class="blk"><h5>Headers</h5>
+<pre class="code"><span class="k">Authorization</span>: <span class="s">{{static.api_token}}</span>
+<span class="k">Content-Type</span>: application/json</pre></div>
+              <div class="blk"><h5>Body <em>click a field in the palette to insert</em></h5>
+<pre class="code">{
+  <span class="k">"first_name"</span>: "<span class="m">{{lead.first_name}}</span>",
+  <span class="k">"email"</span>:      "<span class="m">{{lead.email}}</span>",
+  <span class="k">"phone"</span>:      "<span class="m">{{lead.phone_plus}}</span>",
+  <span class="k">"ip"</span>:         "<span class="m">{{lead.ip}}</span>",
+  <span class="k">"country_code"</span>: "<span class="m">{{lead.country_code}}</span>",
+  <span class="k">"aff_sub"</span>:    "<span class="m">{{lead.aff_sub}}</span>"
+}</pre>
+                <div class="chips"><span class="chip" style="background:#fff7d6;color:#6b5200">lead.email</span><span class="chip" style="background:#fff7d6;color:#6b5200">lead.phone_plus</span><span class="chip" style="background:#fff7d6;color:#6b5200">lead.language</span><span class="chip" style="background:#fff7d6;color:#6b5200">lead.funnel_name</span><span class="chip" style="background:#fff7d6;color:#6b5200">lead.aff_sub1…20</span><span class="chip" style="background:#e6f8ee;color:#0b6b34">static.*</span></div>
+              </div>
+            </div>
+            <!-- answer -->
+            <div class="pane" data-pane="resp">
+              <p class="hint">Point at the places in the CRM answer. The sample on the right shows what each path finds.</p>
+              <div class="grid2">
+                <div class="field"><label>Success when</label><input class="in mono" value="HTTP 2xx"></div>
+                <div class="field"><label>CRM lead id</label><input class="in mono" value="lead_uuid"></div>
+                <div class="field"><label>Autologin link</label><input class="in mono" value="auto_login_url"></div>
+                <div class="field"><label>Error text</label><input class="in mono" value="message"></div>
+              </div>
+              <div class="note">The CRM lead id is stored on the delivery. Later statuses find the lead by it.</div>
+            </div>
+            <!-- pull -->
+            <div class="pane" data-pane="pull">
+              <div class="grid2">
+                <div class="field"><label>Status endpoint</label><input class="in mono" value="GET {url}/leads?updated_since={watermark}"></div>
+                <div class="field"><label>Every</label><select class="in"><option>10 minutes</option></select></div>
+                <div class="field"><label>Lead id in rows</label><input class="in mono" value="lead_uuid"></div>
+                <div class="field"><label>Status in rows</label><input class="in mono" value="status"></div>
+              </div>
+              <div class="blk"><h5>Known statuses <em>partners map them; this is the default</em></h5>
+                <table class="t">
+                  <tr><th>Status</th><th>Default outcome</th></tr>
+                  <tr><td class="mono">qualified</td><td><span class="sel-out app">Approved</span></td></tr>
+                  <tr><td class="mono">ftd</td><td><span class="sel-out dep">Deposit</span></td></tr>
+                  <tr><td class="mono">trash</td><td><span class="sel-out rej">Rejected</span></td></tr>
+                </table>
+              </div>
+              <div class="field"><label>Deposit rule</label><select class="in"><option>Status “ftd”</option><option>Deposit flag in row</option></select></div>
+            </div>
+          </div>
+
+          <div class="blk">
+            <h5>Try it <em>with a sample lead, nothing is sent</em></h5>
+            <pre class="code"><span class="k">POST</span> https://{partner url}/v2/leads
+<span class="k">Authorization</span>: <span class="s">••••••</span>
+
+{"first_name":"<span class="m">Ada</span>","email":"<span class="m">ada@example.com</span>",
+ "phone":"<span class="m">+4915112345678</span>","ip":"<span class="m">192.0.2.10</span>",
+ "country_code":"<span class="m">DE</span>","aff_sub":"<span class="m">d4e5f6</span>"}</pre>
+            <h5 style="margin-top:6px">Paste a CRM answer</h5>
+            <pre class="code">{ "success": true,
+  "<span class="ok">lead_uuid</span>": "lead_91c2",
+  "<span class="ok">auto_login_url</span>": "https://crm/login/x7" }
+<span class="dim">→ id = lead_91c2 · autologin found · success</span></pre>
+            <div class="note" style="background:var(--bg);border-color:var(--border);color:var(--muted)">Changing an adapter affects 23 live connections. Old ones keep their version until you publish.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="caption">Same panel language as postbacks: palette, live preview, test. The three steps match what the ЛМ adapter stores (<code>body_template</code>, <code>response_spec</code>, <code>pull_spec</code>).</p>
+  </main>
+</div>
+</div>
+
+<script>
+  const views = {partner: document.getElementById('view-partner'), admin: document.getElementById('view-admin')};
+  document.querySelectorAll('#roleSwitch button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#roleSwitch button').forEach(x => x.classList.toggle('on', x === b));
+    Object.entries(views).forEach(([k, v]) => v.classList.toggle('on', k === b.dataset.view));
+    location.hash = b.dataset.view;
+  }));
+  if (location.hash === '#admin') document.querySelector('[data-view=admin]').click();
+
+  function openPanel(name, tab) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
+    document.querySelectorAll('.node.click').forEach(n => n.classList.remove('sel'));
+    const panel = document.getElementById('panel-' + name);
+    if (!panel) return;
+    panel.classList.add('open');
+    if (tab) switchTab(panel, tab);
+  }
+  function switchTab(panel, pane) {
+    panel.querySelectorAll('.ptabs button').forEach(b => b.classList.toggle('on', b.dataset.pane === pane));
+    panel.querySelectorAll('.pane[data-pane]').forEach(p => p.classList.toggle('on', p.dataset.pane === pane));
+  }
+  document.querySelectorAll('[data-open]').forEach(n => n.addEventListener('click', () => {
+    openPanel(n.dataset.open, n.dataset.tab);
+    if (n.classList.contains('node')) n.classList.add('sel');
+  }));
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'))));
+  document.querySelectorAll('.ptabs button').forEach(b => b.addEventListener('click', () => switchTab(b.closest('.panel'), b.dataset.pane)));
+
+  document.querySelectorAll('#stepper .step').forEach(s => s.addEventListener('click', () => {
+    document.querySelectorAll('#stepper .step').forEach(x => x.classList.toggle('on', x === s));
+    document.querySelectorAll('#view-admin .two .pane').forEach(p => p.classList.toggle('on', p.dataset.pane === s.dataset.pane));
+  }));
+  document.querySelectorAll('.li').forEach(l => l.addEventListener('click', () => { document.querySelectorAll('.li').forEach(x => x.classList.toggle('on', x === l)); }));
+  document.querySelectorAll('.adp').forEach(a => a.addEventListener('click', () => { a.parentElement.querySelectorAll('.adp').forEach(x => x.classList.toggle('on', x === a)); }));
+</script>
+</body>
+</html>

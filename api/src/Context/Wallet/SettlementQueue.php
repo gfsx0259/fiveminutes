@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Context\Wallet;
 
-use longlang\phpkafka\Producer\Producer;
+use App\Kafka\KafkaProducer;
 
 final readonly class SettlementQueue
 {
     public function __construct(
-        private Producer $producer,
+        private KafkaProducer $producer,
         private string $topic,
     ) {}
 
