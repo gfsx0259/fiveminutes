@@ -46,6 +46,25 @@ final readonly class LeadSettlementMessage
         );
     }
 
+    public static function approved(Lead $lead): self
+    {
+        $sellerId = $lead->getSellerId();
+        $orderId = $lead->getOrderId();
+        if ($sellerId === null || $orderId === null) {
+            throw new InvalidArgumentException('Approved lead is missing sale metadata');
+        }
+
+        return new self(
+            $lead->getUuid(),
+            $orderId,
+            SettlementEvent::CpaApproved,
+            $lead->getPriceCents(),
+            $sellerId,
+            $lead->getBuyerId(),
+            $lead->getOrganizationId(),
+        );
+    }
+
     /**
      * @param array<string, mixed> $body
      */

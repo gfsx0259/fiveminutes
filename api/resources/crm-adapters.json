@@ -3989,6 +3989,7 @@
       "rows": "data",
       "id": "tracking.MPC_1",
       "match": "lead_id",
+      "status": "customerData.call_status",
       "deposit": {
         "rules": [
           {

@@ -1,0 +1,48 @@
+name: rider-dummy
+
+services:
+  tracking-dummy:
+    build:
+      dockerfile: Dockerfile
+      context: .
+      target: dev
+      args:
+        USER_ID: ${UID-1000}
+        GROUP_ID: ${GID-1000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dev-leadmarket-network
+      - traefik.http.routers.rider-dummy.rule=Host(`dummy.rider.io`)
+      - traefik.http.routers.rider-dummy.tls=true
+      - traefik.http.routers.rider-dummy.entrypoints=https
+      - traefik.http.services.rider-dummy.loadbalancer.server.port=80
+    environment:
+      - PHP_IDE_CONFIG=serverName=tracking-dummy
+    env_file:
+      - path: .env
+        required: true
+    restart: unless-stopped
+    expose:
+      - 80
+    ports:
+      - "8099:80"
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+      - ./runtime:/app/runtime
+      - ./etc/frankenphp/Caddyfile.dev:/etc/frankenphp/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    tty: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  dev-leadmarket-network:
+    name: dev-leadmarket-network
+    external: true

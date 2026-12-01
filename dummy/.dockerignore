@@ -1,0 +1,16 @@
+# Ignore everything
+*
+
+# except:
+
+!/config
+!/public
+!/src
+!/vendor
+!autoload.php
+!configuration.php
+!yii
+!composer.json
+!composer.lock
+!.env*
+!worker.php

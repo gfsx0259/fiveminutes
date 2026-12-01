@@ -6,18 +6,23 @@ namespace App\Context\Crm;
 
 use App\Clock;
 use App\Context\Lead\LeadConversionDesk;
+use App\Context\Lead\LeadStatus;
 use App\Context\Postback\PostbackProbe;
 use App\Context\Postback\PostbackRequest;
 use App\Context\Postback\PostbackSender;
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use InvalidArgumentException;
 use Ramsey\Uuid\UuidFactoryInterface;
 use Throwable;
 
 /**
- * Asks the CRM of a connection which of the leads it received have deposited, and approves them: a deposit is the
- * conversion of a CPA lead, exactly as if the partner pressed Approve.
+ * Asks the CRM of a connection what happened to the leads it received.
+ *
+ * Every matched row writes the CRM label onto the lead. A deposit, by the schema rules or by the
+ * separate deposit request, also marks the lead and, for a sold CPA lead, approves it. Once a lead
+ * is approved or already has a deposit, later polls leave it alone.
  *
  * The poll sees only leads this connection pushed (the push journal knows them), so a CRM shared with other sources is safe.
  */
@@ -71,21 +76,25 @@ final readonly class CrmPuller
 
         $secrets = $this->kit->secrets($adapter, $connection);
         $progress = new CrmPullProgress();
-        $deposits = [];
+        /** @var array<string, array{status: string, deposit: bool}> $reports */
+        $reports = [];
         try {
             $rules = $this->rules($schema);
-            $this->fetch($connection, $adapter, $schema, $now, $progress, function (array $row, string $id) use ($rules, &$deposits): void {
+            $statusPath = $this->statusPath($schema);
+            $this->fetch($connection, $adapter, $schema, $now, $progress, function (array $row, string $id) use ($rules, $statusPath, &$reports): void {
+                $deposit = false;
                 foreach ($rules as $rule) {
                     if (CrmPath::holds($row, $rule)) {
-                        $deposits[$id] = true;
+                        $deposit = true;
                         break;
                     }
                 }
+                $this->remember($reports, $id, $this->label($row, $statusPath), $deposit);
             });
             $override = $schema['deposit']['request'] ?? null;
             if (is_array($override) && $override !== []) {
-                $this->fetch($connection, $adapter, $this->overridden($schema, $override), $now, $progress, function (array $row, string $id) use (&$deposits): void {
-                    $deposits[$id] = true;
+                $this->fetch($connection, $adapter, $this->overridden($schema, $override), $now, $progress, function (array $row, string $id) use ($statusPath, &$reports): void {
+                    $this->remember($reports, $id, $this->label($row, $statusPath), true);
                 });
             }
         } catch (CrmPullFailure $failure) {
@@ -100,17 +109,25 @@ final readonly class CrmPuller
             return $result;
         }
 
-        $matched = $this->matched(array_keys($deposits), (string) ($schema['match'] ?? 'external_id'), $pushed);
+        $matched = $this->matched(array_keys($reports), (string) ($schema['match'] ?? 'external_id'), $pushed);
+        $deposits = 0;
         $approved = 0;
         $error = '';
         foreach ($matched as $externalId => $leadUuid) {
-            try {
-                $lead = $this->conversions->approveFromCrm($leadUuid);
-            } catch (Throwable $exception) {
-                $error = 'Lead ' . $leadUuid . ' was not approved: ' . $exception->getMessage();
+            $report = $reports[$externalId];
+            if ($report['deposit']) {
+                ++$deposits;
+            }
+            if ($report['status'] === '' && !$report['deposit']) {
                 continue;
             }
-            if ($lead === null) {
+            try {
+                $lead = $this->conversions->applyCrm($leadUuid, $report['status'], $report['deposit']);
+            } catch (Throwable $exception) {
+                $error = 'Lead ' . $leadUuid . ' was not updated: ' . $exception->getMessage();
+                continue;
+            }
+            if ($lead === null || !$report['deposit'] || $lead->getStatus() !== LeadStatus::Approved) {
                 continue;
             }
             ++$approved;
@@ -132,7 +149,7 @@ final readonly class CrmPuller
                 $secrets,
             );
         }
-        $result = new CrmPullResult($progress->requests, $progress->rows, count($matched), $approved, $error);
+        $result = new CrmPullResult($progress->requests, $progress->rows, $deposits, $approved, $error);
         $this->record($connection, $adapter, $progress->first ?? new PostbackRequest('', '', [], ''), $progress->last, $result);
 
         return $result;
@@ -195,7 +212,7 @@ final readonly class CrmPuller
                 if ($rows === [] || $token === null) {
                     return;
                 }
-                $value = is_numeric($token) && strlen($token) >= 9 ? date((string) ($cursor['format'] ?? $format), (int) $token) : $token;
+                $value = $this->cursorValue($token, (string) ($cursor['format'] ?? $format));
                 if (($cursor['apply_to'] ?? 'from') === 'to') {
                     if ($value === $toText) {
                         return;
@@ -262,6 +279,51 @@ final readonly class CrmPuller
     }
 
     /**
+     * The CRM label lives at `status`, or, when the adapter does not name it, at the first deposit
+     * rule that matches a list of labels.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private function statusPath(array $schema): string
+    {
+        $status = $schema['status'] ?? null;
+        if (is_string($status) && $status !== '') {
+            return $status;
+        }
+        foreach ($this->rules($schema) as $rule) {
+            if (isset($rule['in']) && is_string($rule['path'] ?? null) && $rule['path'] !== '') {
+                return $rule['path'];
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param array<mixed, mixed> $row
+     */
+    private function label(array $row, string $path): string
+    {
+        if ($path === '') {
+            return '';
+        }
+
+        return CrmPath::text($row, $path) ?? '';
+    }
+
+    /**
+     * @param array<string, array{status: string, deposit: bool}> $reports
+     */
+    private function remember(array &$reports, string $id, string $status, bool $deposit): void
+    {
+        $current = $reports[$id] ?? ['status' => '', 'deposit' => false];
+        $reports[$id] = [
+            'status' => $status !== '' ? $status : $current['status'],
+            'deposit' => $current['deposit'] || $deposit,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $schema
      * @return list<array<string, mixed>>
      */
@@ -301,6 +363,20 @@ final readonly class CrmPuller
     private function date(DateTimeInterface $at, string $format): string
     {
         return $format === 'unix' ? (string) $at->getTimestamp() : $at->format($format);
+    }
+
+    /**
+     * A Trackbox nextToken is a unix second in the first 10 digits plus an opaque suffix.
+     * The whole number is not a timestamp.
+     */
+    private function cursorValue(string $token, string $format): string
+    {
+        if (preg_match('/^\d{10,}$/', $token) !== 1) {
+            return $token;
+        }
+        $instant = (new DateTimeImmutable('@' . substr($token, 0, 10)))->setTimezone(new DateTimeZone('UTC'));
+
+        return $this->date($instant, $format);
     }
 
     private function record(CrmConnection $connection, CrmAdapter $adapter, ?PostbackRequest $request, ?PostbackProbe $probe, CrmPullResult $result): void

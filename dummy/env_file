@@ -1,0 +1,10 @@
+{{ lookup('ansible.builtin.env', 'APP') }}
+
+TRACKING_DUMMY_POSTGRES_HOST={{ lookup('ansible.builtin.env', 'TRACKING_DUMMY_POSTGRES_HOST') }}
+TRACKING_DUMMY_POSTGRES_PORT={{ lookup('ansible.builtin.env', 'TRACKING_DUMMY_POSTGRES_PORT') }}
+TRACKING_DUMMY_POSTGRES_USER={{ lookup('ansible.builtin.env', 'TRACKING_DUMMY_POSTGRES_USER') }}
+TRACKING_DUMMY_POSTGRES_PASSWORD={{ lookup('ansible.builtin.env', 'TRACKING_DUMMY_POSTGRES_PASSWORD') }}
+TRACKING_DUMMY_POSTGRES_DB={{ lookup('ansible.builtin.env', 'TRACKING_DUMMY_POSTGRES_DB') }}
+
+{{ lookup('ansible.builtin.env', 'OTEL') }}
+

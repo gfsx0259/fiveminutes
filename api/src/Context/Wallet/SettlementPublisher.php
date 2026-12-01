@@ -15,4 +15,9 @@ final readonly class SettlementPublisher
     {
         $this->queue->publish(LeadSettlementMessage::fromSoldLead($sold, $order));
     }
+
+    public function publishApproved(Lead $approved): void
+    {
+        $this->queue->publish(LeadSettlementMessage::approved($approved));
+    }
 }

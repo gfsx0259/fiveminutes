@@ -1,0 +1,38 @@
+:80 {
+    root /app/public
+
+    header {
+        Access-Control-Allow-Origin *
+        Access-Control-Allow-Methods *
+        Access-Control-Allow-Headers *
+        Access-Control-Max-Age 86400
+    }
+
+    @cors_preflight method OPTIONS
+    handle @cors_preflight {
+        respond 204
+    }
+
+    @static {
+        path /assets/*
+        path /favicon.ico
+        path /robots.txt
+    }
+    handle @static {
+        file_server
+    }
+
+    php_server {
+        worker {
+             file /app/worker.php
+             match *
+             num 1
+             watch
+        }
+    }
+
+    log {
+        output stdout
+        format console
+    }
+}

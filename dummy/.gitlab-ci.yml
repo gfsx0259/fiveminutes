@@ -1,0 +1,126 @@
+stages:
+  - build
+  - deploy
+
+default:
+  image: docker:28.5.1
+  services:
+    - docker:28.5.1-dind
+
+.default_rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+
+variables:
+    PROJECT_NAME: tracking-dummy
+    IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+    IMAGE_INSTALLER: $CI_REGISTRY/automation/ansible/docker-compose-install/ansible:templated-allinone
+
+build-python: 
+  stage: build
+  tags:
+    - asia
+    - docker
+  rules:
+    -  !reference [.default_rules, rules]
+  before_script:
+    - echo "Login in registry..."
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - echo "Build image..."
+    - docker build -f ./Dockerfile -t "$IMAGE_TAG" .
+    - echo "List image..."
+    - docker image ls
+    - echo "Pushing..."
+    - docker push $IMAGE_TAG
+
+install:
+  stage: deploy
+  environment:
+    name: ${CI_COMMIT_REF_SLUG}
+    url: http://$PROJECT_NAME-$CI_COMMIT_REF_NAME.$DEPLOY_DOMAIN_NAME/
+    on_stop: uninstall
+  rules:
+    -  !reference [.default_rules, rules]
+  image:
+    name:  $IMAGE_INSTALLER
+    pull_policy: if-not-present
+  tags:
+    - europe
+    - docker
+  variables:
+      INSTALL_TAGS: "precheck,deploy,nginx"
+      INSTALL_IMAGE1: $IMAGE_TAG
+      INSTALL_PROJECT_NAME: ${PROJECT_NAME}
+      INSTALL_COMPOSE_DIR: ""
+      INSTALL_COPY_FILES: ""
+      INSTALL_COPY_TEMPLATE_FILES: "docker-compose.yml;env_file;/etc/frankenphp/Caddyfile"
+      SSH_USER: root
+  id_tokens:
+    BAO_ID_TOKEN:
+      aud: openbao-leadmarket
+  before_script:
+    - openbao_ns="leadmarket/prod"
+  script:
+    - >
+      eval $(python3 ${INSTALLER_HOME_BAO}/login.py
+      --ca ${GROSCLOUD_CA}
+      --namespace ${openbao_ns}
+      --authtype jwt
+      --authmount jwtgitlab
+      --jwt-role tracking-dummy
+      --jwt-token ${BAO_ID_TOKEN})
+    - >
+      eval $(python3 ${INSTALLER_HOME_BAO}/gitlabssh.py
+      --sshuser $SSH_USER
+      --sshmount ssh-gitlab
+      --sshttl 3m
+      --sshrole ci-deploy)
+    - >
+      eval "$(python3 ${INSTALLER_HOME_BAO}/kv.py
+      --kvmount leadmarket
+      --kvpath db/tracking-dummy_db)"
+    - /installer/start.sh install "${SSH_KEY}" ${SSH_USER}
+  needs:
+    - job: build-python
+      artifacts: false
+
+uninstall:
+  stage: deploy
+  image:
+    name:  $IMAGE_INSTALLER
+    pull_policy: if-not-present
+  tags:
+    - europe
+    - docker
+  variables:
+    INSTALL_PROJECT_NAME: ${PROJECT_NAME}
+    INSTALL_COMPOSE_DIR: ""
+    INSTALL_COPY_FILES: ""
+    INSTALL_COPY_TEMPLATE_FILES: "docker-compose.yml"
+    SSH_USER: root
+  id_tokens:
+    BAO_ID_TOKEN:
+      aud: openbao-leadmarket
+  before_script:
+    - openbao_ns="leadmarket/prod"
+  script:
+    - >
+      eval $(python3 ${INSTALLER_HOME_BAO}/login.py
+      --ca ${GROSCLOUD_CA}
+      --namespace ${openbao_ns}
+      --authtype jwt
+      --authmount jwtgitlab
+      --jwt-role ssh
+      --jwt-token ${BAO_ID_TOKEN})
+    - >
+      eval $(python3 ${INSTALLER_HOME_BAO}/gitlabssh.py
+      --sshuser $SSH_USER
+      --sshmount ssh-gitlab
+      --sshrole ci-deploy)
+    - /installer/start.sh uninstall "${SSH_KEY}" ${SSH_USER}
+  when: manual
+  environment:
+    name: ${CI_COMMIT_REF_SLUG}
+    action: stop

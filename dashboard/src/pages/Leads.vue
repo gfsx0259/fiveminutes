@@ -306,12 +306,12 @@
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.clientStatus="{ item }">
-          <span v-if="item.isDelivered && item.clientStatus" class="lead-client-status">{{ item.clientStatus }}</span>
+          <span v-if="item.clientStatus" class="lead-client-status">{{ item.clientStatus }}</span>
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.clientDeposit="{ item }">
           <StatusChip
-            v-if="item.isDelivered"
+            v-if="item.clientDeposit || item.clientStatus"
             :status="item.clientDeposit ? 'success' : 'default'"
             :tone="item.clientDeposit ? 'success' : 'default'"
             :label="item.clientDeposit ? 'Yes' : 'No'"
@@ -378,16 +378,6 @@
                 >
                   <v-icon icon="mdi-close-circle-outline" size="18" class="lead-row-menu__icon" />
                   Reject…
-                </button>
-                <button
-                  v-if="leadCanMockDeliver(item)"
-                  type="button"
-                  class="lead-row-menu__item"
-                  :disabled="acting === item.uuid"
-                  @click="deliverLeadRow(item)"
-                >
-                  <v-icon icon="mdi-truck-delivery-outline" size="18" class="lead-row-menu__icon" />
-                  Deliver (mock)
                 </button>
               </div>
               </v-menu>
@@ -890,7 +880,7 @@ function leadTableCellCopy(key: string, item: Record<string, unknown>): string |
     case 'sellerEmail':
       return copyTextFromExportCell(String(lead[key as keyof LeadTableRow] ?? ''))
     case 'clientStatus':
-      return lead.isDelivered && lead.clientStatus ? lead.clientStatus : null
+      return lead.clientStatus || null
     default:
       return null
   }
@@ -908,32 +898,6 @@ function leadCanConvert(lead: CabinetLead): boolean {
   }
   const role = session.payload?.user?.role
   return role === 'partner' || role === 'buyer' || role === 'admin'
-}
-
-function leadCanMockDeliver(lead: CabinetLead): boolean {
-  if (lead.isDelivered || lead.deliveryError || !session.can('leads.manage')) {
-    return false
-  }
-  const role = session.payload?.user?.role
-  if (role === 'partner') {
-    return true
-  }
-  if (role === 'admin') {
-    return Boolean(lead.sellerId)
-  }
-  return false
-}
-
-async function deliverLeadRow(item: CabinetLead): Promise<void> {
-  acting.value = item.uuid
-  try {
-    await apiPost<{ lead: CabinetLead }>(`/leads/${item.uuid}/deliver`, {})
-    void leadStore.load()
-  } catch {
-    showToast('Delivery mock failed')
-  } finally {
-    acting.value = ''
-  }
 }
 
 async function copyWithLabel(value: string | null | undefined, label: string): Promise<void> {

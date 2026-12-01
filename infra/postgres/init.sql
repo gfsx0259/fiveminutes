@@ -1,2 +1,4 @@
 CREATE DATABASE kratos;
 CREATE DATABASE svix;
+CREATE USER tracking WITH PASSWORD 'tracking';
+CREATE DATABASE tracking OWNER tracking;

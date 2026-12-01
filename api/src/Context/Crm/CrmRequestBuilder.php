@@ -5,25 +5,32 @@ declare(strict_types=1);
 namespace App\Context\Crm;
 
 use App\Context\Postback\PostbackRequest;
+use Yiisoft\Hydrator\HydratorInterface;
 
 /**
  * Turns the request part of a push or pull schema into the HTTP request to send.
  */
 final readonly class CrmRequestBuilder
 {
+    public function __construct(private HydratorInterface $hydrator) {}
+
     /**
-     * @param array<string, mixed> $schema `method`, `url`, `encoding`, `headers`, `body`
+     * @param array<string, mixed> $schema
      */
     public function build(array $schema, CrmContext $context): PostbackRequest
     {
-        $method = strtoupper((string) ($schema['method'] ?? 'POST'));
-        $encoding = $method === 'GET' ? 'query' : (string) ($schema['encoding'] ?? 'json');
-        $url = $context->render((string) ($schema['url'] ?? ''), CrmTarget::Url);
+        $request = $this->hydrator->create(CrmRequest::class, $schema);
+
+        $method = strtoupper($request->method);
+        $encoding = $method === 'GET' ? 'query' : $request->encoding;
+        $url = $context->render($request->url, CrmTarget::Url);
+
         $headers = [];
-        foreach ((array) ($schema['headers'] ?? []) as $name => $value) {
+        foreach ($request->headers as $name => $value) {
             $headers[(string) $name] = $context->render((string) $value, CrmTarget::Header);
         }
-        $body = $context->tree($schema['body'] ?? []);
+
+        $body = $context->tree($request->body);
         $body = is_array($body) ? $body : [];
         $content = '';
         if ($encoding === 'query') {

@@ -8,4 +8,5 @@ enum SettlementEvent: string
 {
     case CplDelivered = 'cpl_delivered';
     case CpaSold = 'cpa_sold';
+    case CpaApproved = 'cpa_approved';
 }

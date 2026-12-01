@@ -139,6 +139,10 @@ final readonly class CrmAdapterSchema
         if (!in_array($match, self::MATCHES, true)) {
             throw new InvalidArgumentException('pull_schema.match must be external_id or lead_id');
         }
+        $status = $pull['status'] ?? null;
+        if ($status !== null && (!is_string($status) || trim($status) === '')) {
+            throw new InvalidArgumentException('pull_schema.status must be a path or omitted');
+        }
         $schema += [
             'window_days' => $window,
             'date_format' => $format,
@@ -148,6 +152,9 @@ final readonly class CrmAdapterSchema
             'match' => $match,
             'deposit' => $this->deposit($pull['deposit'] ?? [], $names),
         ];
+        if (is_string($status) && trim($status) !== '') {
+            $schema['status'] = trim($status);
+        }
 
         return $schema;
     }

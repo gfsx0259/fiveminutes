@@ -41,7 +41,7 @@
 | **CPL — продажа лида (day/tomorrow)** | После матча в Kafka → async settle → **полный** CPL settle (см. ниже). В CH для CPL статус переводится в `delivered`. |
 | **CPL — stock** | **Синхронно** в API при каждом лиде (`StockFulfillment` → `settleStockLead` → `settleCplDelivered`). |
 | **CPA — продажа** | Партнёр **−catalog** сразу (`settleCpaSold`), байеру и платформе **пока ничего**. |
-| **CPA — approve** | Байер **+net**, орг **+fee** (`LeadConversionDesk` → `settleCpaApproved`). Триггер: `POST /leads/{uuid}/approve` или постбек (позже). |
+| **CPA — approve** | Байер **+net**, орг **+fee** (`wallet:settle` → `settleCpaApproved`). Триггер: `POST /leads/{uuid}/approve` или депозит из CRM-пула. Оба публикуют `cpa_approved`. |
 | **CPA — reject** | Байер/орг **не** получают; причина в `lead_conversion_notes`. **Возврат** партнёру за отклонённый CPA **не описан и не реализован**. |
 
 #### CPL settle (один атомарный шаг)
@@ -55,7 +55,7 @@
 #### CPA — два шага
 
 1. `cpa_sold` — только charge партнёра.
-2. `cpa_approved_payout` — payout байеру + fee оргу (только если был charge).
+2. `cpa_approved` — сообщение в ту же очередь; воркер делает `cpa_approved_payout` (байер + fee оргу, только если был charge). Повтор сообщения не платит второй раз.
 
 ### Синхронно vs Kafka
 
@@ -63,14 +63,14 @@
 | --- | --- |
 | **Stock order** | Синхронно в API |
 | **Day / tomorrow** (matcher → `Sale::place`) | Matcher публикует envelope → consumer **`wallet:settle`** |
-| **CPA approve** | Синхронно в API |
+| **CPA approve** (кнопка и депозит из CRM) | Kafka → `wallet:settle`, как CPL |
 
 **Kafka**
 
 - Топик: `RIDER_KAFKA_SETTLEMENT_TOPIC` (default `rider.lead.settlement`).
 - Consumer group: `RIDER_KAFKA_SETTLEMENT_GROUP` (`rider-balance`).
-- Envelope: `event: lead.settlement`, payload: `leadUuid`, `orderId`, `kind` (`cpl_delivered` \| `cpa_sold`), `catalogCents`, `partnerId`, `buyerId`, `organizationId`.
-- Публикация: `Sale` после успешного match → `SettlementPublisher`.
+- Envelope: `event: lead.settlement`, payload: `leadUuid`, `orderId`, `kind` (`cpl_delivered` \| `cpa_sold` \| `cpa_approved`), `catalogCents`, `partnerId`, `buyerId`, `organizationId`.
+- Публикация: `Sale` после успешного match → `SettlementPublisher` (`cpl_delivered` или `cpa_sold`). Approve партнёра и депозит из CRM → тот же publisher, `cpa_approved`.
 - Обработка: `SettleLeadsCommand` + `SettlementAccumulator` — буфер до **200** сообщений или **~30 с**, затем `SettlementApply` → `SettlementDesk`.
 
 Процесс в compose: сервис **`balance`** (`php yii wallet:settle`), обёртка `meta/projects/worker-rider-balance`.

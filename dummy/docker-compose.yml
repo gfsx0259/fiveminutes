@@ -1,0 +1,32 @@
+services:
+  app:
+    image: {{ INSTALL_IMAGE1 }}
+    build:
+      dockerfile: ./Dockerfile
+      context: .
+      target: prod
+      args:
+        USER_ID: ${UID-1000}
+        GROUP_ID: ${GID-125}
+    env_file:
+      - path: env_file
+        required: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ INSTALL_DEPLOY_PORT }}:80"
+    volumes:
+      - ./etc/frankenphp/Caddyfile:/etc/frankenphp/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    tty: true
+    deploy:
+      resources:
+        limits:
+          cpus: 1
+          memory: 128M
+
+
+volumes:
+  caddy_data:
+  caddy_config:
+

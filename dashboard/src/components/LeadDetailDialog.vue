@@ -53,7 +53,7 @@
                     </template>
                     <template v-else-if="row.kind === 'clientDeposit'">
                       <StatusChip
-                        v-if="lead.isDelivered"
+                        v-if="lead.clientDeposit || lead.clientStatus"
                         :status="lead.clientDeposit ? 'success' : 'default'"
                         :tone="lead.clientDeposit ? 'success' : 'default'"
                         :label="lead.clientDeposit ? 'Yes' : 'No'"
@@ -376,7 +376,6 @@ function rowValue(row: DetailRow): string {
   if (row.source === 'ops' && row.field) {
     if (row.field === 'priceCents') return dollars(lead.priceCents / 100)
     if (row.field === 'clientStatus') {
-      if (!lead.isDelivered) return '—'
       return lead.clientStatus?.trim() || '—'
     }
     if (row.field === 'orderId') {

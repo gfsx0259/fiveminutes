@@ -12,7 +12,7 @@ use App\Context\Postback\PostbackDispatcher;
 use App\Context\Postback\PostbackEvent;
 use App\Context\User\User;
 use App\Context\User\UserRole;
-use App\Context\Wallet\SettlementDesk;
+use App\Context\Wallet\SettlementPublisher;
 use Cycle\ORM\EntityManagerInterface;
 use DomainException;
 use InvalidArgumentException;
@@ -22,7 +22,7 @@ final readonly class LeadConversionDesk
     public function __construct(
         private LeadRepository $leads,
         private OrderRepository $orders,
-        private SettlementDesk $settlement,
+        private SettlementPublisher $settlements,
         private EntityManagerInterface $entityManager,
         private Clock $clock,
         private PostbackDispatcher $postbacks,
@@ -37,23 +37,56 @@ final readonly class LeadConversionDesk
     }
 
     /**
+     * The CRM reported a label, a deposit, or both.
+     *
+     * A lead that is already approved, or already has a deposit, is left alone: later polls do not
+     * change the label and do not pay again. A deposit on a sold CPA lead approves it. Any other
+     * deposit is only remembered. Returns null when nothing was written.
+     */
+    public function applyCrm(string $uuid, string $status, bool $deposit): ?Lead
+    {
+        $lead = $this->leads->findByUuid($uuid);
+        if ($lead === null || $this->crmClosed($lead)) {
+            return null;
+        }
+        $status = trim($status);
+        $nextStatus = $status !== '' ? $status : $lead->getClientStatus();
+        $nextDeposit = $deposit || $lead->hasClientDeposit();
+        if ($nextStatus === $lead->getClientStatus() && $nextDeposit === $lead->hasClientDeposit()) {
+            return null;
+        }
+        $reported = $lead->withClientReport($nextStatus, $nextDeposit, $this->clock);
+        $sellerId = $lead->getSellerId();
+        if (!$deposit || $sellerId === null) {
+            $this->leads->add($reported);
+            $this->entityManager->run();
+
+            return $reported;
+        }
+        try {
+            $this->requireCpaSold($lead);
+        } catch (DomainException) {
+            $this->leads->add($reported);
+            $this->entityManager->run();
+
+            return $reported;
+        }
+
+        return $this->settleApproved($reported, $sellerId);
+    }
+
+    /**
      * The CRM of the seller reported a deposit. Same as the seller approving the lead, except nobody pressed the button.
      * A lead that is no longer sold, or is not CPA, is left alone: returns null.
      */
     public function approveFromCrm(string $uuid): ?Lead
     {
-        $lead = $this->leads->findByUuid($uuid);
-        $sellerId = $lead?->getSellerId();
-        if ($lead === null || $sellerId === null) {
-            return null;
-        }
-        try {
-            $this->requireCpaSold($lead);
-        } catch (DomainException) {
+        $lead = $this->applyCrm($uuid, '', true);
+        if ($lead === null || $lead->getStatus() !== LeadStatus::Approved) {
             return null;
         }
 
-        return $this->settleApproved($lead, $sellerId);
+        return $lead;
     }
 
     public function reject(User $actor, string $uuid, string $reason): Lead
@@ -82,7 +115,10 @@ final readonly class LeadConversionDesk
     private function settleApproved(Lead $lead, string $actorId): Lead
     {
         $updated = $lead->withStatus(LeadStatus::Approved, $this->clock);
-        $this->settlement->settleCpaApproved($updated);
+        if (!$updated->hasClientDeposit()) {
+            $updated = $updated->withClientReport('', true, $this->clock);
+        }
+        $this->settlements->publishApproved($updated);
         $this->leads->add($updated);
         $this->entityManager->persist(new LeadConversionNote(
             $lead->getUuid(),
@@ -114,6 +150,11 @@ final readonly class LeadConversionDesk
         }
 
         throw new DomainException('You cannot change this lead');
+    }
+
+    private function crmClosed(Lead $lead): bool
+    {
+        return $lead->getStatus() === LeadStatus::Approved || $lead->hasClientDeposit();
     }
 
     private function requireCpaSold(Lead $lead): void

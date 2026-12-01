@@ -8,7 +8,7 @@
 
 У Rider свой прокси: `traefik/compose.yaml`, образ `traefik:v3.6.25`. Провайдер Docker смотрит сокет и сеть `dev-leadmarket-network`, файловый провайдер читает `traefik/dynamic`. Вход `http` слушает 80, вход `https` слушает 443. К `meta` он не привязан.
 
-Порты 80 и 443 у машины одни. Прокси Lead Market (`leadmarket-proxy` в `meta`) и этот прокси вместе не живут: перед запуском Rider остановите чужой, `make local` проверит это и скажет, кто держит порт. Сеть `dev-leadmarket-network` общая, поэтому `tracking-dummy` из `meta/projects` и остальные контейнеры Lead Market остаются на ней как были. Кабинет ходит на мок по адресу, который тот публикует на машине (`http://localhost:8099`), через прокси он не идёт.
+Порты 80 и 443 у машины одни. Прокси Lead Market (`leadmarket-proxy` в `meta`) и этот прокси вместе не живут: перед запуском Rider остановите чужой, `make local` проверит это и скажет, кто держит порт. Сеть `dev-leadmarket-network` общая. Мок CRM — свой, в `dummy/`: база `tracking` в Postgres из `infra`, кабинет ходит на `http://localhost:8099`, с других контейнеров он же доступен как `http://tracking-dummy`. Через Traefik он открывается как `https://dummy.rider.io`.
 
 Сеть одна на все локальные compose Rider. Если её ещё нет:
 
@@ -43,5 +43,6 @@ make -C traefik local
 docker compose -f infra/compose.yaml up -d
 docker compose -f kratos/compose.yaml up -d
 docker compose -f api/compose.yaml up -d
+make -C dummy start
 docker compose -f dashboard/compose.yaml up -d
 ```

@@ -7,6 +7,7 @@
 | Сервис | Откуда |
 | --- | --- |
 | Postgres `app`, `kratos`, `svix` | `localhost:5432`, пользователь `rider` |
+| Postgres `tracking` (мок CRM) | `localhost:5432`, пользователь `tracking` |
 | Redis | `localhost:6379` |
 | ClickHouse, база `rider` | HTTP `localhost:8124`, native `localhost:9001` |
 | Kafka | `localhost:9092`, из контейнеров `kafka:29092` |

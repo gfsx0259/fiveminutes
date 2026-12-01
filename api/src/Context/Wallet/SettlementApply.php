@@ -29,6 +29,7 @@ final readonly class SettlementApply
         match ($payload->kind) {
             SettlementEvent::CplDelivered => $this->applyCpl($lead),
             SettlementEvent::CpaSold => $this->desk->settleCpaSold($lead),
+            SettlementEvent::CpaApproved => $this->desk->settleCpaApproved($lead),
         };
     }
 

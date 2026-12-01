@@ -304,6 +304,46 @@ final readonly class Lead
         );
     }
 
+    /**
+     * What the CRM last said about the client. An empty status keeps the previous label.
+     * A deposit, once seen, stays.
+     */
+    public function withClientReport(string $clientStatus, bool $clientDeposit, Clock $clock): self
+    {
+        $clientStatus = trim($clientStatus);
+
+        return new self(
+            $this->uuid,
+            $this->organizationId,
+            $this->buyerId,
+            $this->sellerId,
+            $this->orderId,
+            $this->email,
+            $this->phone,
+            $this->firstName,
+            $this->lastName,
+            $this->country,
+            $this->trafficSource,
+            $this->age,
+            $this->gender,
+            $this->ip,
+            $this->vertical,
+            $this->uniqId,
+            $this->getStatus(),
+            $this->priceCents,
+            $this->createdAt,
+            $clock->now(),
+            $this->soldAt,
+            $this->isDelivered,
+            $this->deliveryError,
+            $clientStatus !== '' ? $clientStatus : $this->clientStatus,
+            $this->clientDeposit || $clientDeposit,
+            $this->presetId,
+            $this->meta,
+            $this->isTest,
+        );
+    }
+
     public function withPartnerDelivery(
         bool $isDelivered,
         bool $deliveryError,
