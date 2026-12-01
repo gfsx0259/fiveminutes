@@ -7,7 +7,7 @@ namespace App\Command;
 use App\Context\Crm\CrmAdapterRepository;
 use App\Context\Crm\CrmConnectionRepository;
 use App\Context\Crm\CrmPuller;
-use App\Kafka\AfterMessage;
+use App\Infrastructure\Kafka\AfterMessage;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

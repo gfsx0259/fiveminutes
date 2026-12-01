@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Orm;
+namespace App\Infrastructure\Orm;
 
 use Cycle\ORM\Select\Repository as SelectRepository;
 use Doctrine\Common\Collections\ArrayCollection;

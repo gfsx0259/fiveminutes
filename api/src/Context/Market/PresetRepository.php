@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
-use App\Orm\Repository;
+use App\Infrastructure\Orm\Repository;
 use Doctrine\Common\Collections\Collection;
 
 /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use App\Kafka\KafkaProducer;
+use App\Infrastructure\Kafka\KafkaProducer;
 
 final readonly class LeadQueue
 {

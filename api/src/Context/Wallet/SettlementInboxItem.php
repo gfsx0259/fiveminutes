@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Context\Wallet;
 
-use App\Kafka\KafkaConsumer;
-use App\Kafka\KafkaMessage;
+use App\Infrastructure\Kafka\KafkaConsumer;
+use App\Infrastructure\Kafka\KafkaMessage;
 
 final readonly class SettlementInboxItem
 {

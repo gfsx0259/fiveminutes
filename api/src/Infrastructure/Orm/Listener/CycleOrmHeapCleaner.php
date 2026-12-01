@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Listener;
+namespace App\Infrastructure\Orm\Listener;
 
-use App\Kafka\AfterMessage;
+use App\Infrastructure\Kafka\AfterMessage;
 use Cycle\ORM\ORMInterface;
 use Yiisoft\Yii\Http\Event\AfterRequest;
 

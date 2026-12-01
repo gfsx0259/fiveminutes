@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Kafka\AfterMessage;
-use App\Listener\CycleOrmHeapCleaner;
+use App\Infrastructure\Kafka\AfterMessage;
+use App\Infrastructure\Orm\Listener\CycleOrmHeapCleaner;
 
 return [
     AfterMessage::class => [

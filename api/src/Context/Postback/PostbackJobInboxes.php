@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Postback;
 
-use App\Kafka\KafkaConnection;
+use App\Infrastructure\Kafka\KafkaConnection;
 
 /**
  * Opens a consumer on the topic of one stage. Each stage has its own consumer group, so the stages never share offsets.

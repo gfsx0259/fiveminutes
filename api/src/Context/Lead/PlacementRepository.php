@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use App\Orm\Repository;
+use App\Infrastructure\Orm\Repository;
 
 /**
  * @extends Repository<Placement>

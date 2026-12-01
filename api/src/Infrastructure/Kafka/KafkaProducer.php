@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Kafka;
+namespace App\Infrastructure\Kafka;
 
 use RdKafka\Conf;
 use RdKafka\Message;

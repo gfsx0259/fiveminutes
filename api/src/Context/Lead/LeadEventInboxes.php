@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use App\Kafka\KafkaConnection;
+use App\Infrastructure\Kafka\KafkaConnection;
 
 /**
  * Opens a consumer of the events topic for a consumer group, so every subscriber reads all events on its own offsets.

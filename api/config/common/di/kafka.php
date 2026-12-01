@@ -17,8 +17,8 @@ use App\Context\Postback\PostbackJobInboxes;
 use App\Context\Postback\PostbackJobQueue;
 use App\Context\Wallet\SettlementInbox;
 use App\Context\Wallet\SettlementQueue;
-use App\Kafka\KafkaConnection;
-use App\Kafka\KafkaProducer;
+use App\Infrastructure\Kafka\KafkaConnection;
+use App\Infrastructure\Kafka\KafkaProducer;
 
 return [
     KafkaConnection::class => static fn (): KafkaConnection => KafkaConnection::fromEnv($_ENV),

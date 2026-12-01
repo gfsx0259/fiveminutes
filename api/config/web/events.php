@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Listener\CycleOrmHeapCleaner;
+use App\Infrastructure\Orm\Listener\CycleOrmHeapCleaner;
 use Yiisoft\Yii\Http\Event\AfterRequest;
 
 return [

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Wallet;
 
-use App\Kafka\KafkaConsumer;
+use App\Infrastructure\Kafka\KafkaConsumer;
 use InvalidArgumentException;
 use JsonException;
 

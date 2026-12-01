@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Context\Postback;
 
-use App\Kafka\KafkaConsumer;
-use App\Kafka\KafkaMessage;
+use App\Infrastructure\Kafka\KafkaConsumer;
+use App\Infrastructure\Kafka\KafkaMessage;
 use InvalidArgumentException;
 use JsonException;
 

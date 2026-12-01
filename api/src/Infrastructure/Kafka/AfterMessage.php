@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Kafka;
+namespace App\Infrastructure\Kafka;
 
 /**
  * A queue consumer is done with one message, successfully or not. It is the worker's counterpart of the end of an HTTP request:

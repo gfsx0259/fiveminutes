@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\User;
 
-use App\Orm\Repository;
+use App\Infrastructure\Orm\Repository;
 use Cycle\Database\Injection\Fragment;
 use Doctrine\Common\Collections\Collection;
 
