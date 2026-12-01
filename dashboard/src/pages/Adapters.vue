@@ -38,7 +38,9 @@
             <UiLabeledField label="Name"><UiInput v-model="draft.name" placeholder="Trackbox" aria-label="Name" /></UiLabeledField>
             <UiLabeledField label="Slug"><UiInput v-model="draft.slug" placeholder="trackbox" aria-label="Slug" /></UiLabeledField>
           </div>
-          <label class="editor__active"><v-switch v-model="draft.active" density="compact" hide-details color="primary" /> Active</label>
+          <UiLabeledField label="Active" class="editor__active">
+            <v-switch v-model="draft.active" density="compact" hide-details color="primary" aria-label="Active" />
+          </UiLabeledField>
           <UiButton v-if="draft.id" variant="outline" icon="mdi-trash-can-outline" @click="remove">Delete</UiButton>
           <UiButton icon="mdi-content-save-outline" :loading="saving" :disabled="Boolean(problem)" @click="save">Save</UiButton>
         </header>
@@ -386,10 +388,16 @@ onMounted(() => store.load())
 }
 
 .editor__active {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-  gap: 4px;
+  align-items: flex-start;
+}
+
+.editor__active :deep(.v-switch) {
+  flex: none;
+  margin-inline: 4px;
+}
+
+.editor__active :deep(.v-selection-control) {
+  min-height: 40px;
 }
 
 .editor__tabs {
