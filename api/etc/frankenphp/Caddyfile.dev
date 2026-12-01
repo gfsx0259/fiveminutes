@@ -40,6 +40,10 @@
     import cors https://buyer.marshall.io
     import cors https://partner.marshall.io
     import cors https://admin.marshall.io
+    import cors https://id.e2e.io
+    import cors https://buyer.e2e.io
+    import cors https://partner.e2e.io
+    import cors https://admin.e2e.io
     import cors https://owner.rider.io
 
     root /app/public

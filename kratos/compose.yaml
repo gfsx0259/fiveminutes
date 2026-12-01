@@ -126,7 +126,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=dev-leadmarket-network
-      - traefik.http.routers.rider-id.rule=Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`)
+      - traefik.http.routers.rider-id.rule=Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`) || Host(`id.e2e.io`)
       - traefik.http.routers.rider-id.entrypoints=https
       - traefik.http.routers.rider-id.tls=true
       - traefik.http.services.rider-id.loadbalancer.server.port=3000

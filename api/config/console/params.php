@@ -12,6 +12,7 @@ use App\Command\CrmImportAdaptersCommand;
 use App\Command\CrmPullCommand;
 use App\Command\CrmPushCommand;
 use App\Command\SettleLeadsCommand;
+use App\Command\DevOrgCommand;
 use App\Command\DevSeedCommand;
 use App\Command\DevShiftLeadShelfAgeCommand;
 use App\Command\DevStockCommand;
@@ -32,6 +33,7 @@ return [
             'postback:deliver' => PostbackDeliverCommand::class,
             'live-day:inject' => LiveDayInjectCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
+            'dev:org' => DevOrgCommand::class,
             'dev:seed' => DevSeedCommand::class,
             'dev:shift-shelf-age' => DevShiftLeadShelfAgeCommand::class,
             'dev:stock' => DevStockCommand::class,

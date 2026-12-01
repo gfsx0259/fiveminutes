@@ -10,12 +10,16 @@ serve:
         - https://id.rider.io
         - https://id.chase.io
         - https://id.marshall.io
+        - https://id.e2e.io
         - https://buyer.chase.io
         - https://partner.chase.io
         - https://admin.chase.io
         - https://buyer.marshall.io
         - https://partner.marshall.io
         - https://admin.marshall.io
+        - https://buyer.e2e.io
+        - https://partner.e2e.io
+        - https://admin.e2e.io
         - https://owner.rider.io
       allowed_methods:
         - GET
@@ -38,12 +42,16 @@ selfservice:
     - https://id.rider.io
     - https://id.chase.io
     - https://id.marshall.io
+    - https://id.e2e.io
     - https://buyer.chase.io
     - https://partner.chase.io
     - https://admin.chase.io
     - https://buyer.marshall.io
     - https://partner.marshall.io
     - https://admin.marshall.io
+    - https://buyer.e2e.io
+    - https://partner.e2e.io
+    - https://admin.e2e.io
     - https://owner.rider.io
 
   methods:

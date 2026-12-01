@@ -24,7 +24,7 @@
           <span class="route__wire" :class="{ 'route__wire--live': item.postbacks.some((postback) => postback.active) }" aria-hidden="true" />
           <div class="route__targets">
             <button v-for="postback in item.postbacks" :key="postback.id" type="button" class="route__to" :class="{ 'route__to--off': !postback.active }" @click="edit(postback)">
-              <v-icon icon="mdi-webhook" size="16" />
+              <v-icon :icon="item.style.icon" size="16" />
               {{ postback.name }}
             </button>
             <button type="button" class="route__to route__to--none" @click="startNew(item.info.event)">

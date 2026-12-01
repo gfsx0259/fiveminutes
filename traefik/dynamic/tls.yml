@@ -6,3 +6,5 @@ tls:
       keyFile: /tools/certs/_wildcard.chase.io-key.pem
     - certFile: /tools/certs/_wildcard.marshall.io.pem
       keyFile: /tools/certs/_wildcard.marshall.io-key.pem
+    - certFile: /tools/certs/_wildcard.e2e.io.pem
+      keyFile: /tools/certs/_wildcard.e2e.io-key.pem

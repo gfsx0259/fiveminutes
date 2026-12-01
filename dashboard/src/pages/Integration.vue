@@ -9,11 +9,11 @@
     </div>
 
     <template v-if="stacked">
-      <section class="integration-section" aria-label="CRM">
+      <section class="integration-section" aria-label="Lead distribution">
         <header class="section-head">
           <div>
-            <h2>CRM</h2>
-            <p>Every lead you buy is pushed there, and deposits come back to charge CPA orders.</p>
+            <h2>Lead distribution</h2>
+            <p>Transfer purchased leads to your CRM system for lead management and receive information about client statuses and deposits.</p>
           </div>
           <div id="integration-actions-crm" />
         </header>
@@ -24,7 +24,7 @@
         <header class="section-head">
           <div>
             <h2>Postbacks</h2>
-            <p>Get a call to your tracker when something happens to a lead.</p>
+            <p>Subscribe your trackers to lead events.</p>
           </div>
           <div id="integration-actions-postbacks" />
         </header>
@@ -79,7 +79,7 @@ const tab = computed<TabId>({
 
 const intro = computed(() => {
   if (stacked.value) {
-    return 'Connect your lead CRM and trackers'
+    return 'Connect external platforms'
   }
   if (tab.value === 'subscribe') {
     return 'Get a call to your tracker or CRM when something happens to a lead.'

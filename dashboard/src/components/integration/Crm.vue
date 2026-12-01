@@ -9,12 +9,12 @@
     <section class="routes" aria-label="Where your leads go">
       <h2>Where your leads go</h2>
       <p class="routes__hint">
-        A lead you buy is pushed to your CRM right after the purchase. It goes to the active connection whose orders match, or nowhere when there is none.
+        The acquired lead is transferred to your CRM system immediately after the purchase. The connection is selected based on the order type. You can use one for all or different ones.
       </p>
       <div class="routes__rows">
         <div v-for="route in routes" :key="route.model" class="route" :class="{ 'route--none': !route.connection }">
           <span class="route__from">{{ route.model.toUpperCase() }} orders</span>
-          <span class="route__wire" aria-hidden="true" />
+          <span class="route__wire" :class="{ 'route__wire--live': route.connection?.active }" aria-hidden="true" />
           <button v-if="route.connection" type="button" class="route__to" @click="edit(route.connection)">
             <v-icon icon="mdi-lan-connect" size="16" />
             {{ route.connection.name }}
@@ -300,7 +300,18 @@ onMounted(() => {
   top: -4px;
 }
 
+.route__wire--live {
+  animation: flow 0.9s linear infinite;
+  background-size: 12px 2px;
+  opacity: 1;
+}
+
+@keyframes flow {
+  to { background-position: 12px 0; }
+}
+
 .route--none .route__wire {
+  animation: none;
   background: repeating-linear-gradient(to right, #c9ccdf 0 7px, transparent 7px 12px);
 }
 

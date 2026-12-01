@@ -14,7 +14,7 @@ services:
       - "host.docker.internal:host-gateway"
     labels:
       - traefik.enable=true
-      - traefik.http.routers.rider-api.rule=Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`)
+      - traefik.http.routers.rider-api.rule=Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)
       - traefik.http.routers.rider-api.tls=true
       - traefik.http.routers.rider-api.entrypoints=https
       - traefik.http.services.rider-api.loadbalancer.server.port=80
