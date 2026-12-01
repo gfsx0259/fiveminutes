@@ -20,7 +20,7 @@ use ValueError;
 /**
  * @extends ConsumerCommand<PostbackJob>
  */
-#[AsCommand('postback:deliver', 'Sends the postback jobs of one stage: the first try or a retry')]
+#[AsCommand('postback:deliver', 'Sends the postback jobs of one stage: the first try or the retry')]
 final class PostbackDeliverCommand extends ConsumerCommand
 {
     private PostbackStage $stage = PostbackStage::First;
@@ -39,7 +39,7 @@ final class PostbackDeliverCommand extends ConsumerCommand
         $this->addArgument(
             'stage',
             InputArgument::OPTIONAL,
-            'deliveries, retry.30s or retry.5m',
+            'deliveries or retry.1m',
             PostbackStage::First->value,
         );
     }
@@ -49,7 +49,7 @@ final class PostbackDeliverCommand extends ConsumerCommand
         try {
             $this->stage = PostbackStage::from((string) $input->getArgument('stage'));
         } catch (ValueError) {
-            $output->writeln('Stage must be deliveries, retry.30s or retry.5m');
+            $output->writeln('Stage must be deliveries or retry.1m');
 
             return Command::INVALID;
         }

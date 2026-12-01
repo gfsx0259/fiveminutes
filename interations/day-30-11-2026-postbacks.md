@@ -10,7 +10,7 @@
 - На каждое событие пользователь заводит сколько угодно постбеков: метод, URL, заголовки, тело, фильтры.
 - В URL, заголовках и теле работают макросы в двойных скобках: `{{lead.email}}`.
 - Событие уходит в Kafka, дальше его обрабатывают отдельные воркеры, а не запрос API. Приём лида от постбеков не зависит.
-- Три попытки: сразу, через 30 секунд, через 5 минут. Каждая попытка пишется в журнал (ClickHouse).
+- Две попытки: сразу и через минуту, как у пуша в CRM. Каждая попытка пишется в журнал (ClickHouse).
 - Доставка at-least-once: дубль возможен, потеря при живой Kafka нет.
 
 ## 2. События
@@ -152,9 +152,7 @@
             │  PostbackCourier: render → send → журнал
             │        └─ ошибка, которая может пройти → следующая ступень
             ▼
-   топик  rider.postback.retry.30s   ── postback:deliver retry.30s  (группа rider-postback.retry.30s)
-            ▼
-   топик  rider.postback.retry.5m    ── postback:deliver retry.5m   (группа rider-postback.retry.5m)
+   топик  rider.postback.retry.1m    ── postback:deliver retry.1m   (группа rider-postback.retry.1m)
             ▼
           сдаёмся (status = failed)
 ```
@@ -171,12 +169,11 @@
 | Ступень | Топик | Попытка | Задержка до попытки |
 | --- | --- | :-: | --- |
 | `deliveries` | `rider.postback.deliveries` | 1 | сразу |
-| `retry.30s` | `rider.postback.retry.30s` | 2 | 30 секунд |
-| `retry.5m` | `rider.postback.retry.5m` | 3 | 300 секунд |
+| `retry.1m` | `rider.postback.retry.1m` | 2 | 60 секунд |
 
 В каждом топике ровно одна задержка, поэтому самая старая задача всегда наступает первой, и ожидание ближайшей ничего не задерживает. Для этого у консьюмеров повтора увеличены `sessionTimeout` и `rebalanceTimeout`: `max(60, задержка + 90)` секунд, иначе брокер выкинул бы спящего консьюмера из группы.
 
-После третьей попытки доставка закрывается как `failed`.
+После второй попытки доставка закрывается как `failed`.
 
 ### Что считается успехом и что повторяется
 
@@ -232,7 +229,7 @@
 | Колонка | Смысл |
 | --- | --- |
 | `id` | id доставки: общий для всех попыток одной задачи |
-| `attempt` | номер попытки, 1–3 |
+| `attempt` | номер попытки, 1–2 |
 | `postback_id`, `organization_id`, `lead_uuid` | чьё и по какому лиду (`lead_uuid` пуст для примера и для отклонённого лида) |
 | `event`, `is_test` | событие и признак теста |
 | `status` | `sent`, `retry` или `failed` |
@@ -297,10 +294,9 @@
 | --- | --- | --- |
 | `postbacks-dispatch` | `postback:dispatch` | события → задачи |
 | `postbacks` | `postback:deliver deliveries` | первая попытка |
-| `postbacks-retry-30s` | `postback:deliver retry.30s` | вторая попытка |
-| `postbacks-retry-5m` | `postback:deliver retry.5m` | третья попытка |
+| `postbacks-retry` | `postback:deliver retry.1m` | вторая попытка |
 
-Все четыре перезапускаются Docker, пока не остановлены. После правок PHP: `docker compose restart postbacks-dispatch postbacks postbacks-retry-30s postbacks-retry-5m`. После правок DI-конфига: `docker compose exec -T api composer yii-config-rebuild`.
+Все три перезапускаются Docker, пока не остановлены. После правок PHP: `docker compose restart postbacks-dispatch postbacks postbacks-retry`. После правок DI-конфига: `docker compose exec -T api composer yii-config-rebuild`.
 
 ### Переменные окружения
 
@@ -308,7 +304,7 @@
 | --- | --- | --- |
 | `RIDER_KAFKA_EVENTS_TOPIC` | `rider.lead.events` | топик событий лидов |
 | `RIDER_KAFKA_POSTBACK_DISPATCH_GROUP` | `rider-postback-dispatch` | группа маршрутизатора |
-| `RIDER_KAFKA_POSTBACK_TOPIC` | `rider.postback` | база топиков доставки (к ней добавляются `.deliveries`, `.retry.30s`, `.retry.5m`) |
+| `RIDER_KAFKA_POSTBACK_TOPIC` | `rider.postback` | база топиков доставки (к ней добавляются `.deliveries`, `.retry.1m`) |
 | `RIDER_KAFKA_POSTBACK_GROUP` | `rider-postback` | база групп доставки (суффикс — ступень) |
 | `RIDER_POSTBACK_ALLOW_PRIVATE` | не задана | `1` разрешает закрытые адреса, только dev |
 
@@ -334,7 +330,7 @@
 
 ## 13. Вопросы и ответы
 
-**Если получатель лежит сутки, что будет?** Три попытки за ~5,5 минуты, затем `failed`. Дальше только ручной **Resend** из журнала.
+**Если получатель лежит сутки, что будет?** Две попытки за минуту, затем `failed`. Дальше только ручной **Resend** из журнала.
 
 **Выключил постбек, а задачи уже в очереди?** Они пропустятся без записи в журнал (в пределах 10 секунд кэша воркера).
 

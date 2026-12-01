@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace App\Context\Postback;
 
 /**
- * A step of one delivery. The first try goes through the main topic, a failed one waits in a retry topic.
- * Every retry topic holds a single delay, so the oldest message is always the first to fall due.
+ * A step of one delivery. The first try goes through the main topic; a failed one waits a minute in the retry topic
+ * and is tried once more. The topic holds a single delay, so its oldest message is always the first to fall due.
  */
 enum PostbackStage: string
 {
     case First = 'deliveries';
-    case After30Seconds = 'retry.30s';
-    case After5Minutes = 'retry.5m';
+    case After1Minute = 'retry.1m';
 
     public function topic(string $base): string
     {
@@ -26,8 +25,7 @@ enum PostbackStage: string
     {
         return match ($this) {
             self::First => 0,
-            self::After30Seconds => 30,
-            self::After5Minutes => 300,
+            self::After1Minute => 60,
         };
     }
 
@@ -35,8 +33,7 @@ enum PostbackStage: string
     {
         return match ($this) {
             self::First => 1,
-            self::After30Seconds => 2,
-            self::After5Minutes => 3,
+            self::After1Minute => 2,
         };
     }
 
@@ -46,9 +43,8 @@ enum PostbackStage: string
     public function onFailure(): ?self
     {
         return match ($this) {
-            self::First => self::After30Seconds,
-            self::After30Seconds => self::After5Minutes,
-            self::After5Minutes => null,
+            self::First => self::After1Minute,
+            self::After1Minute => null,
         };
     }
 }

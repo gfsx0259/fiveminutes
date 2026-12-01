@@ -116,27 +116,11 @@ services:
       test: ["NONE"]
     tty: true
 
-  postbacks-retry-30s:
+  postbacks-retry:
     image: rider-api-api
     pull_policy: never
-    hostname: rider-postbacks-retry-30s
-    entrypoint: ["php", "yii", "postback:deliver", "retry.30s"]
-    env_file:
-      - .env
-    restart: unless-stopped
-    networks:
-      - dev-leadmarket-network
-    volumes:
-      - ./:/app
-    healthcheck:
-      test: ["NONE"]
-    tty: true
-
-  postbacks-retry-5m:
-    image: rider-api-api
-    pull_policy: never
-    hostname: rider-postbacks-retry-5m
-    entrypoint: ["php", "yii", "postback:deliver", "retry.5m"]
+    hostname: rider-postbacks-retry
+    entrypoint: ["php", "yii", "postback:deliver", "retry.1m"]
     env_file:
       - .env
     restart: unless-stopped

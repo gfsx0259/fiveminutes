@@ -34,6 +34,9 @@ final class KafkaConsumer
             case \RD_KAFKA_RESP_ERR__TIMED_OUT:
             case \RD_KAFKA_RESP_ERR__TRANSPORT:
                 return null;
+            case \RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART:
+                // A retry topic is created with the first message that fails, so a consumer may start before it exists.
+                return null;
             default:
                 throw new KafkaException($message->errstr(), $message->err);
         }
