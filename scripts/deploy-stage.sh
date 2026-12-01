@@ -5,16 +5,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE_HOST="${RIDER_STAGE_HOST:-root@2.29.205.3}"
 STAGE_DIR="${RIDER_STAGE_DIR:-/opt/rider}"
-CERT_SRC="${RIDER_CERT_DIR:-$ROOT/../cert}"
+CERT_SRC="${RIDER_CERT_DIR:-$ROOT/traefik/cert}"
 USE_RSYNC="${RIDER_DEPLOY_RSYNC:-}"
 
 sync_tls_certs() {
-  if ssh -o BatchMode=yes "$STAGE_HOST" "test -f ${STAGE_DIR}/traefik/cert/_wildcard.chase.io.pem"; then
+  if ssh -o BatchMode=yes "$STAGE_HOST" "test -f ${STAGE_DIR}/traefik/cert/_wildcard.e2e.io.pem"; then
     return 0
   fi
   echo "Syncing mkcert wildcards to stage (one-time or after cert wipe)…"
-  scp "$CERT_SRC"/_wildcard.{rider,chase,marshall}.io.pem \
-      "$CERT_SRC"/_wildcard.{rider,chase,marshall}.io-key.pem \
+  scp "$CERT_SRC"/_wildcard.{rider,chase,marshall,e2e}.io.pem \
+      "$CERT_SRC"/_wildcard.{rider,chase,marshall,e2e}.io-key.pem \
       "$STAGE_HOST:${STAGE_DIR}/traefik/cert/"
 }
 

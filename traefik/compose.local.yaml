@@ -1,0 +1,11 @@
+# Local addition to compose.yaml: wildcard DNS for the Rider apexes.
+# Used by `make local`, the stage runs compose.yaml alone.
+services:
+  # resolv.conf asks 127.0.0.1 first, so the names of every apex and subdomain end up on this machine.
+  dns:
+    build: ./dns
+    restart: unless-stopped
+    network_mode: host
+    command: ["-k", "-C", "/etc/dnsmasq.conf"]
+    volumes:
+      - ./dns/rider.conf:/etc/dnsmasq.conf:ro

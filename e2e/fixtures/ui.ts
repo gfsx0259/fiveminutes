@@ -24,9 +24,7 @@ async function attemptSignIn(page: Page, role: Role, email: string): Promise<voi
   await page.goto(host(role))
   const enter = page.getByText('Войти', { exact: true })
   // The cabinet dev server sometimes serves a blank page on a cold start. A reload fixes it.
-  if (!(await enter.isVisible({ timeout: 20_000 }).catch(() => false))) {
-    await page.reload()
-  }
+  await reloadIfBlank(page, enter)
   await enter.click({ timeout: 40_000 })
   // The form must hydrate before it is sent, or the browser posts it without the CSRF token.
   await page.locator('input[name=identifier]').waitFor({ timeout: 60_000 })
@@ -67,7 +65,10 @@ async function signOut(page: Page): Promise<void> {
   const logout = page.getByText('Logout', { exact: true })
   if (await logout.isVisible().catch(() => false)) {
     await logout.click()
-    await page.getByText('Войти', { exact: true }).waitFor({ timeout: 60_000 })
+    // The cabinet dev server sometimes serves a blank page after the redirect. A reload fixes it.
+    const enter = page.getByText('Войти', { exact: true })
+    await reloadIfBlank(page, enter)
+    await enter.waitFor({ timeout: 60_000 })
   }
   await page.context().clearCookies()
 }
@@ -75,4 +76,12 @@ async function signOut(page: Page): Promise<void> {
 /** Puts a screenshot of the moment into the report, under the step that is running. */
 export async function snap(page: Page, title: string): Promise<void> {
   await test.info().attach(title, { body: await page.screenshot(), contentType: 'image/png' })
+}
+
+/** Waits a while for the element and reloads once when the page stays blank. */
+async function reloadIfBlank(page: Page, element: Locator): Promise<void> {
+  const shown = await element.waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  if (!shown) {
+    await page.reload()
+  }
 }
