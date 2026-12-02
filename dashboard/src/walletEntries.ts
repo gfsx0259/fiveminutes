@@ -35,6 +35,7 @@ export function entryTypesFor(role: string | undefined): EntryTypeView[] {
 export function entryTypeOf(transaction: WalletTransaction): EntryType {
   if (transaction.kind === 'partner_lead_charge') return 'charge'
   if (transaction.kind === 'buyer_lead_credit') return 'payout'
+  if (transaction.kind === 'withdrawal_return') return 'withdrawal'
   return transaction.direction === 'credit' ? 'deposit' : 'withdrawal'
 }
 
@@ -44,6 +45,7 @@ export interface WalletEntry {
   type: EntryType
   amount: number
   signed: number
+  returned: boolean
   balanceAfter: number
   leadUuid: string
   orderId: string
@@ -60,6 +62,7 @@ export function walletEntriesOf(transactions: WalletTransaction[], leads: Cabine
     .map((transaction) => {
       const type = entryTypeOf(transaction)
       const amount = transaction.amountCents / 100
+      const returned = transaction.kind === 'withdrawal_return'
       const lead = transaction.leadUuid ? leadByUuid.get(transaction.leadUuid) ?? null : null
       const orderId = transaction.orderId ?? lead?.orderId ?? ''
       const order = orderId ? orderById.get(orderId) : undefined
@@ -67,8 +70,9 @@ export function walletEntriesOf(transactions: WalletTransaction[], leads: Cabine
         id: transaction.id,
         at: Date.parse(transaction.createdAt),
         type,
-        amount,
-        signed: entryTypeView(type).incoming ? amount : -amount,
+        amount: returned ? -amount : amount,
+        signed: transaction.direction === 'credit' ? amount : -amount,
+        returned,
         balanceAfter: (transaction.balanceAfterCents ?? 0) / 100,
         leadUuid: transaction.leadUuid ?? '',
         orderId,

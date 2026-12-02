@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>Team</h1>
-        <p>Teams, people and who sees what. Every team sees only its own orders, leads and spend, and everything below it.</p>
+        <p>Teams, people and who sees what. Every team sees only its own {{ profile === 'buyer' ? 'leads, demands and earnings' : 'orders, leads and spend' }}, and everything below it.</p>
       </div>
       <div class="team-page__actions">
         <PeriodPicker v-if="showStats && tab === 'structure'" v-model="choice" :now="now" />
@@ -54,11 +54,11 @@
           <span>Role</span>
           <template v-if="showStats">
             <span class="team-tree__num">Leads</span>
-            <span class="team-tree__num">Spent</span>
-            <span class="team-tree__num">Approved</span>
-            <span class="team-tree__num">CR</span>
+            <span class="team-tree__num">{{ statLabels.money }}</span>
+            <span class="team-tree__num team-tree__num--approved">{{ statLabels.wins }}</span>
+            <span class="team-tree__num">{{ statLabels.rate }}</span>
           </template>
-          <span>Budget</span>
+          <span class="team-tree__budget">{{ roster?.hasBudget ? 'Budget' : 'Balance' }}</span>
           <span />
         </div>
 
@@ -93,23 +93,26 @@
           <span class="team-tree__role" :title="row.rights">{{ row.role }}</span>
           <template v-if="showStats">
             <span class="team-tree__num" data-label="Leads">{{ row.stats ? row.stats.leads.toLocaleString('en-US') : '—' }}</span>
-            <span class="team-tree__num" data-label="Spent">{{ row.stats ? dollars(row.stats.spent) : '—' }}</span>
-            <span class="team-tree__num" data-label="Approved">{{ row.stats ? row.stats.approved.toLocaleString('en-US') : '—' }}</span>
-            <span class="team-tree__num" data-label="CR">{{ row.stats && row.stats.leads ? percent(row.stats.approvalRate) : '—' }}</span>
+            <span class="team-tree__num" :data-label="statLabels.money" :title="row.stats ? dollars(row.stats.money) : undefined">{{ row.stats ? wholeDollars(row.stats.money) : '—' }}</span>
+            <span class="team-tree__num team-tree__num--approved" :data-label="statLabels.wins">{{ row.stats ? row.stats.wins.toLocaleString('en-US') : '—' }}</span>
+            <span class="team-tree__num" :data-label="statLabels.rate">{{ row.stats && row.stats.rate !== null ? percent(row.stats.rate) : '—' }}</span>
           </template>
           <span class="team-tree__budget">
             <template v-if="row.team?.budget">
               <template v-if="row.team.budget.budgetCents !== null">
-                <span class="team-budget-bar">
-                  <span class="team-budget-bar__fill" :class="`team-budget-bar__fill--${budgetTone(row.team.budget)}`" :style="{ width: `${Math.min(100, row.team.budget.usedPercent ?? 0)}%` }" />
+                <span class="team-tree__budget-top">
+                  <span class="team-budget-bar">
+                    <span class="team-budget-bar__fill" :class="`team-budget-bar__fill--${budgetTone(row.team.budget)}`" :style="{ width: `${Math.min(100, row.team.budget.usedPercent ?? 0)}%` }" />
+                  </span>
+                  <b :class="`team-tree__tone--${budgetTone(row.team.budget)}`">{{ row.team.budget.usedPercent ?? 0 }}%</b>
                 </span>
-                <small :class="`team-tree__tone--${budgetTone(row.team.budget)}`">
-                  {{ cents(row.team.budget.leftCents) }} left of {{ cents(row.team.budget.budgetCents) }}{{ periodSuffix(row.team.budget.period) }}
+                <small :title="`${cents(row.team.budget.leftCents)} left of ${cents(row.team.budget.budgetCents)}${periodSuffix(row.team.budget.period)}`">
+                  {{ whole(row.team.budget.leftCents) }} left of {{ compact(row.team.budget.budgetCents) }}{{ periodShort(row.team.budget.period) }}
                 </small>
               </template>
-              <small v-else>No limit · {{ cents(row.team.budget.spentCents + row.team.budget.reservedCents) }} used</small>
+              <small v-else>No limit · {{ whole(row.team.budget.spentCents + row.team.budget.reservedCents) }} used</small>
             </template>
-            <small v-else-if="row.kind === 'account' && balance !== null">Balance {{ cents(balance) }}</small>
+            <small v-else-if="row.kind === 'account' && balance !== null">Balance {{ whole(balance) }}</small>
           </span>
           <span class="team-tree__actions">
             <UiActionMenu v-if="actionsOf(row).length" :items="actionsOf(row)" :menu-min-width="220" @select="act(row, $event)">
@@ -161,8 +164,10 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { askConfirm, confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { copyText } from '@/copyText'
-import { dollars } from '@/money'
-import { between, choicePeriodOf, percent, purchasesOf, totalsOf, type PeriodChoice, type Purchase, type PurchaseTotals } from '@/purchases'
+import { compactDollars, dollars, wholeDollars } from '@/money'
+import { between, choicePeriodOf, percent, purchasesOf, totalsOf, type PeriodChoice, type Purchase } from '@/purchases'
+import { supplyTotalsOf } from '@/supply'
+import { purchaseStats, supplyStats, TEAM_STAT_LABELS, type TeamRowStats } from '@/teamStats'
 import { useLeadStore } from '@/stores/leads'
 import { useMarketStore } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
@@ -180,7 +185,7 @@ interface TreeRow {
   self: boolean
   team: TeamUnit | null
   member: TeamMember | null
-  stats: PurchaseTotals | null
+  stats: TeamRowStats | null
   expandable: boolean
   parents: string[]
 }
@@ -225,6 +230,13 @@ const purchases = computed((): Purchase[] => between(
   period.value.from,
   period.value.to,
 ))
+const profile = computed(() => roster.value?.profile ?? (session.payload?.user?.role === 'buyer' ? 'buyer' : 'partner'))
+const statLabels = computed(() => TEAM_STAT_LABELS[profile.value])
+const markup = computed(() => session.payload?.user?.organization?.markupPercent ?? 10)
+const supplied = computed(() => leadStore.counted.filter((lead) => {
+  const at = Date.parse(lead.createdAt)
+  return at >= period.value.from && at < period.value.to
+}))
 const orderTeam = computed(() => new Map(market.orders.map((order) => [order.id, order.teamId ?? null])))
 const orderOpener = computed(() => new Map(market.orders.map((order) => [order.id, order.openedBy ?? null])))
 
@@ -232,13 +244,25 @@ const structureSubtitle = computed(() => showStats.value
   ? `${period.value.title} · sums include every team below`
   : 'Teams and people you can see')
 
-function teamStats(unit: TeamUnit): PurchaseTotals {
+function teamStats(unit: TeamUnit): TeamRowStats {
   const ids = subtreeOf(roster.value?.teams ?? [], unit.id)
-  return totalsOf(purchases.value.filter((purchase) => ids.has(orderTeam.value.get(purchase.lead.orderId ?? '') ?? '')))
+  if (profile.value === 'buyer') {
+    return supplyStats(supplyTotalsOf(supplied.value.filter((lead) => ids.has(lead.teamId ?? '')), markup.value))
+  }
+  return purchaseStats(totalsOf(purchases.value.filter((purchase) => ids.has(orderTeam.value.get(purchase.lead.orderId ?? '') ?? ''))))
 }
 
-function personStats(email: string): PurchaseTotals {
-  return totalsOf(purchases.value.filter((purchase) => orderOpener.value.get(purchase.lead.orderId ?? '') === email))
+function personStats(email: string): TeamRowStats | null {
+  if (profile.value === 'buyer') {
+    return null
+  }
+  return purchaseStats(totalsOf(purchases.value.filter((purchase) => orderOpener.value.get(purchase.lead.orderId ?? '') === email)))
+}
+
+function accountStats(): TeamRowStats {
+  return profile.value === 'buyer'
+    ? supplyStats(supplyTotalsOf(supplied.value, markup.value))
+    : purchaseStats(totalsOf(purchases.value))
 }
 
 function roleLabel(member: TeamMember): string {
@@ -319,7 +343,7 @@ const rows = computed((): TreeRow[] => {
       self: false,
       team: null,
       member: null,
-      stats: showStats.value ? totalsOf(purchases.value) : null,
+      stats: showStats.value ? accountStats() : null,
       expandable: true,
       parents: [],
     },
@@ -383,6 +407,18 @@ function cents(value: number | null | undefined): string {
   return dollars((value ?? 0) / 100)
 }
 
+function whole(value: number | null | undefined): string {
+  return wholeDollars((value ?? 0) / 100)
+}
+
+function compact(value: number | null | undefined): string {
+  return compactDollars((value ?? 0) / 100)
+}
+
+function periodShort(value: BudgetPeriodId): string {
+  return value === 'month' ? ' / mo' : value === 'week' ? ' / wk' : ''
+}
+
 function periodSuffix(value: BudgetPeriodId): string {
   return value === 'month' ? ' this month' : value === 'week' ? ' this week' : ''
 }
@@ -406,8 +442,9 @@ function actionsOf(row: TreeRow): UiActionMenuItem[] {
         { id: 'invite', title: 'Invite person here', icon: 'mdi-account-plus-outline' },
         { id: 'subteam', title: 'Add sub-team', icon: 'mdi-folder-plus-outline' },
       ] : []),
+      ...(profile.value === 'buyer' ? [{ id: 'team-id', title: 'Copy team ID for leads', icon: 'mdi-identifier' }] : []),
+      ...(row.team.manageable && roster.value?.hasBudget ? [{ id: 'budget', title: 'Budget', icon: 'mdi-cash-multiple' }] : []),
       ...(row.team.manageable ? [
-        { id: 'budget', title: 'Budget', icon: 'mdi-cash-multiple' },
         { id: 'edit', title: 'Rename or move', icon: 'mdi-pencil-outline' },
         { id: 'delete', title: 'Delete team', icon: 'mdi-delete-outline' },
       ] : []),
@@ -452,6 +489,7 @@ async function act(row: TreeRow, action: string): Promise<void> {
   if (action === 'invite') openInvite(unit?.id ?? null)
   if (action === 'subteam') openUnit(null, unit?.id ?? null)
   if (action === 'edit' && unit) openUnit(unit, unit.parentId)
+  if (action === 'team-id' && unit && await copyText(unit.id)) showToast(`Team ID of ${unit.name} copied, send it as team_id`)
   if (action === 'budget' && unit) {
     budgetUnit.value = unit
     budgetOpen.value = true
@@ -550,7 +588,7 @@ function eventSummary(event: TeamEvent): string {
     case 'team.created': return `${detail(event, 'team')} in ${detail(event, 'inside')}`
     case 'team.renamed': return `${detail(event, 'from')} → ${detail(event, 'to')}`
     case 'team.moved': return `${detail(event, 'team')}: ${detail(event, 'from')} → ${detail(event, 'to')}`
-    case 'team.deleted': return `${detail(event, 'team')}, orders moved to ${detail(event, 'ordersMovedTo')}`
+    case 'team.deleted': return `${detail(event, 'team')}, its work moved to ${detail(event, 'ordersMovedTo')}`
     case 'person.invited': return `${detail(event, 'email')} to ${detail(event, 'team')}`
     case 'person.changed': return `${detail(event, 'email')}: ${detail(event, 'from')} → ${detail(event, 'to')}`
     case 'person.removed': return `${detail(event, 'email')} from ${detail(event, 'team')}`
@@ -559,6 +597,8 @@ function eventSummary(event: TeamEvent): string {
     case 'budget.alert': return `${detail(event, 'team')} used ${detail(event, 'threshold')}%: ${centsDetail(event, 'usedCents')} of ${centsDetail(event, 'budgetCents')}`
     case 'order.opened': return `order ${detail(event, 'order').slice(0, 8)}, ${detail(event, 'volume')} leads`
     case 'order.moved': return `order ${detail(event, 'order').slice(0, 8)}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
+    case 'demand.opened': return `demand ${detail(event, 'demand').slice(0, 8)}, ${detail(event, 'volume')} leads`
+    case 'demand.moved': return `demand ${detail(event, 'demand').slice(0, 8)}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
     case 'data.exported': return `${detail(event, 'rows')} rows of ${detail(event, 'kind')}`
     default: return detail(event, 'email')
   }
@@ -568,6 +608,7 @@ function eventIcon(action: string): string {
   if (action.startsWith('team.')) return 'mdi-folder-outline'
   if (action.startsWith('budget.')) return 'mdi-cash-multiple'
   if (action.startsWith('order.')) return 'mdi-clipboard-text-outline'
+  if (action.startsWith('demand.')) return 'mdi-layers-outline'
   if (action.startsWith('owner.')) return 'mdi-crown-outline'
   if (action.startsWith('data.')) return 'mdi-download'
   return 'mdi-account-outline'
@@ -587,7 +628,7 @@ async function reload(): Promise<void> {
   now.value = Date.now()
   await Promise.all([
     team.load(),
-    ...(showStats.value ? [leadStore.load(), market.loadOrders()] : []),
+    ...(showStats.value ? [leadStore.load(), ...(profile.value === 'partner' ? [market.loadOrders()] : [])] : []),
     ...(tab.value === 'activity' ? [loadEvents()] : []),
   ])
 }
@@ -597,9 +638,9 @@ watch(tab, (value) => {
 })
 
 watch(
-  () => session.isPartner,
-  (partner) => {
-    if (partner) {
+  () => session.hasTeams,
+  (ready) => {
+    if (ready) {
       void reload()
     }
   },
@@ -697,24 +738,29 @@ onBeforeUnmount(() => {
 .team-tree__row {
   align-items: center;
   border-bottom: 1px solid var(--lm-border);
+  column-gap: 20px;
   display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(260px, 2.4fr) minmax(110px, 1fr) minmax(170px, 1.3fr) 44px;
-  min-height: 48px;
-  padding: 6px 8px;
+  font-size: 14px;
+  grid-template-columns: minmax(240px, 2.4fr) minmax(88px, 0.8fr) minmax(220px, 1.8fr) 32px;
+  min-height: 52px;
+  padding: 8px 12px;
 }
 
 .team-tree__row--stats {
-  grid-template-columns: minmax(260px, 2.4fr) minmax(110px, 1fr) 70px 100px 80px 64px minmax(190px, 1.3fr) 44px;
+  grid-template-columns:
+    minmax(220px, 2.4fr) minmax(72px, 0.7fr) minmax(56px, 0.6fr) minmax(84px, 0.9fr)
+    minmax(64px, 0.6fr) minmax(52px, 0.5fr) minmax(220px, 1.8fr) 32px;
 }
 
 .team-tree__row--head {
   background: var(--lm-lavender);
   border-bottom: 0;
   border-radius: 10px;
+  color: var(--lm-muted);
   font-size: 12px;
   font-weight: 700;
-  min-height: 36px;
+  letter-spacing: 0.02em;
+  min-height: 38px;
 }
 
 .team-tree__row--account {
@@ -768,9 +814,13 @@ onBeforeUnmount(() => {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 8px;
   min-width: 0;
   padding: 1px 4px;
+}
+
+.team-tree__label strong {
+  font-weight: 650;
 }
 
 .team-tree__label small {
@@ -779,31 +829,72 @@ onBeforeUnmount(() => {
 }
 
 .team-tree__role {
+  color: var(--lm-muted);
   font-size: 13px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .team-tree__num {
   font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-tree__row--account .team-tree__num {
+  font-weight: 650;
 }
 
 .team-tree__budget {
+  border-left: 1px solid var(--lm-border);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  padding-left: 16px;
+}
+
+.team-tree__row--head .team-tree__budget {
+  border-left-color: transparent;
+}
+
+.team-tree__budget-top {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.team-tree__budget-top .team-budget-bar {
+  flex: 1 1 auto;
+}
+
+.team-tree__budget-top b {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: right;
 }
 
 .team-tree__budget small {
   color: var(--lm-muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.team-tree__budget small.team-tree__tone--warn {
+.team-tree__tone--warn {
   color: #b7791f;
 }
 
-.team-tree__budget small.team-tree__tone--over {
+.team-tree__tone--over {
   color: #c2405f;
 }
 
@@ -878,6 +969,18 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
+@media (max-width: 1360px) {
+  .team-tree__row--stats {
+    grid-template-columns:
+      minmax(200px, 2.4fr) minmax(64px, 0.7fr) minmax(52px, 0.6fr) minmax(80px, 0.9fr)
+      minmax(52px, 0.5fr) minmax(190px, 1.7fr) 32px;
+  }
+
+  .team-tree__num--approved {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .team-search input {
     min-width: 0;
@@ -905,6 +1008,7 @@ onBeforeUnmount(() => {
 
   .team-tree__role,
   .team-tree__budget {
+    border-left: 0;
     grid-column: 1 / -1;
     padding-left: 30px;
   }

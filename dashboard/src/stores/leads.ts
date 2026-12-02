@@ -28,6 +28,7 @@ export interface CabinetLead {
   meta?: Record<string, string>
   presetId?: string | null
   isTest?: boolean
+  teamId?: string | null
   uniqId: string
   priceCents: number
   buyerNetCents?: number

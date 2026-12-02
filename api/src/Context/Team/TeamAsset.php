@@ -9,12 +9,14 @@ use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use DateTimeInterface;
 
-#[Entity(repository: OrderPlacementRepository::class, table: 'team_orders')]
-class OrderPlacement
+#[Entity(repository: TeamAssetRepository::class, table: 'team_assets')]
+class TeamAsset
 {
     public function __construct(
-        #[Column(type: 'uuid', name: 'order_id', primary: true)]
-        private readonly string $orderId,
+        #[Column(type: 'uuid', name: 'asset_id', primary: true)]
+        private readonly string $assetId,
+        #[Column(type: 'string', name: 'kind')]
+        private readonly string $kind,
         #[Column(type: 'uuid', name: 'account_id')]
         private readonly string $accountId,
         #[Column(type: 'uuid', name: 'unit_id', nullable: true)]
@@ -27,9 +29,14 @@ class OrderPlacement
         private DateTimeInterface $updatedAt,
     ) {}
 
-    public function getOrderId(): string
+    public function getAssetId(): string
     {
-        return $this->orderId;
+        return $this->assetId;
+    }
+
+    public function getKind(): AssetKind
+    {
+        return AssetKind::from($this->kind);
     }
 
     public function getAccountId(): string

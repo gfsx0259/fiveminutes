@@ -32,7 +32,7 @@ watch(
 )
 
 onMounted(() => {
-  if (session.isPartner && !team.roster) {
+  if (session.hasTeams && !team.roster) {
     void team.load()
   }
 })

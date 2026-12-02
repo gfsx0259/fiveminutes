@@ -61,7 +61,7 @@ const stacked = computed(() => session.payload?.user?.role === 'partner' && sess
 
 const tabs = computed(() => {
   const items: { title: string, value: TabId }[] = []
-  if (session.payload?.user?.role === 'buyer') items.push({ title: 'Send lead', value: 'send' })
+  if (session.payload?.user?.role === 'buyer' && session.can('integration.manage')) items.push({ title: 'Send lead', value: 'send' })
   if (session.can('leads.manage')) items.push({ title: 'Subscribe', value: 'subscribe' })
   return items
 })

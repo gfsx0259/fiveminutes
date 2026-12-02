@@ -41,6 +41,6 @@ final readonly class LeadFactory
             0,
             $now,
             $now,
-        ))->withMeta($submission->meta())->withTest($submission->isTest());
+        ))->withMeta($submission->meta())->withTest($submission->isTest())->withTeam($submission->teamId());
     }
 }

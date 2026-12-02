@@ -7,6 +7,8 @@ export function routePageTitle(path: string, role?: string): string | null {
     '/dashboard': 'Dashboard',
     '/reports': 'Reports',
     '/transactions': 'Transactions',
+    '/balance': 'Balance',
+    '/balances': 'Balances',
     '/stock': 'Buy leads',
     '/orders': role === 'partner' ? 'My orders' : 'Orders',
     '/leads': role === 'admin' ? 'Leads' : 'My leads',

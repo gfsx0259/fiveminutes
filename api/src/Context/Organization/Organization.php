@@ -38,6 +38,10 @@ class Organization
     #[Column(type: 'jsonb', name: 'rotation_axes', typecast: 'json')]
     private array $rotationAxes;
 
+    /** @var array<string, string> */
+    #[Column(type: 'jsonb', name: 'funding_details', typecast: 'json')]
+    private array $fundingDetails = [];
+
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
         private readonly string $id,
@@ -91,6 +95,23 @@ class Organization
     public function getCreatedAt(): DateTimeInterface
     {
         return $this->createdAt;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getFundingDetails(): array
+    {
+        return $this->fundingDetails;
+    }
+
+    /**
+     * @param array<string, string> $details
+     */
+    public function setFundingDetails(array $details, Clock $clock): void
+    {
+        $this->fundingDetails = array_filter(array_map('trim', $details), static fn (string $text): bool => $text !== '');
+        $this->updatedAt = $clock->now();
     }
 
     public function getBalance(): Balance

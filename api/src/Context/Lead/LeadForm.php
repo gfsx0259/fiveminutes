@@ -56,6 +56,8 @@ final readonly class LeadForm
         public ?bool $is_test,
         #[Callback(method: 'checkMeta')]
         public array|string|null $meta,
+        #[Regex('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', message: 'Team id must be the team UUID from the Team page', skipOnEmpty: true)]
+        public string $team_id,
     ) {}
 
     /**
@@ -78,6 +80,7 @@ final readonly class LeadForm
             strtolower(self::text($body, 'vertical')),
             self::flag($body['is_test'] ?? false),
             is_array($meta) || is_string($meta) ? $meta : null,
+            strtolower(self::text($body, 'team_id')),
         );
     }
 
@@ -134,6 +137,11 @@ final readonly class LeadForm
     public function isTest(): bool
     {
         return $this->is_test === true;
+    }
+
+    public function teamId(): ?string
+    {
+        return $this->team_id === '' ? null : $this->team_id;
     }
 
     /**

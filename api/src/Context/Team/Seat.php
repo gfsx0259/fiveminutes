@@ -51,7 +51,7 @@ final readonly class Seat
 
     public function permissions(): Permissions
     {
-        return $this->member?->getPermissions() ?? new Permissions(Permission::cases());
+        return $this->member?->getPermissions() ?? TeamProfile::everything($this->account);
     }
 
     public function can(Permission $permission): bool
@@ -62,7 +62,7 @@ final readonly class Seat
     public function authorize(Permission $permission): void
     {
         if (!$this->can($permission)) {
-            throw new AccessDeniedException($permission);
+            throw new AccessDeniedException($permission, TeamProfile::forAccount($this->account));
         }
     }
 }

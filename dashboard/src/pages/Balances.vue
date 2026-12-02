@@ -1,0 +1,258 @@
+<template>
+  <div class="balances-page">
+    <div class="page-head">
+      <div>
+        <h1>Balances</h1>
+        <p>Top-ups and withdrawals of partners and buyers. A top-up is credited when you approve it, a withdrawal stays held until you mark it paid or reject it.</p>
+      </div>
+      <UiSegmented v-model="view" :items="views" />
+    </div>
+
+    <v-alert v-if="desk.error" type="error" variant="tonal" class="mb-4">{{ desk.error }}</v-alert>
+
+    <FundsFigures :figures="figures" class="mb-4" />
+
+    <UiTableCard v-if="view === 'review' || view === 'all'" :title="view === 'review' ? 'Waiting for you' : 'All requests'">
+      <template #actions>
+        <UiSelect v-model="kind" :items="kindItems" compact class="balances-page__kind-filter" />
+      </template>
+      <UiDataTable
+        :headers="requestHeaders"
+        :items="requests"
+        :loading="desk.loading && !desk.desk"
+        item-value="id"
+        hover
+        :no-data-text="view === 'review' ? 'Nothing to check' : 'No requests yet'"
+      >
+        <template #item.createdAt="{ item }">
+          <span class="balances-page__muted">{{ dateTime(item.createdAt) }}</span>
+        </template>
+        <template #item.account="{ item }">
+          <span class="balances-page__account">
+            <strong>{{ item.account?.email || '—' }}</strong>
+            <small>{{ item.account?.role }} · by {{ item.requestedBy }}</small>
+          </span>
+        </template>
+        <template #item.kind="{ item }">
+          <FundsKindLabel :kind="item.kind" />
+        </template>
+        <template #item.amountCents="{ item }">
+          <strong class="balances-page__amount">{{ money(item.settledCents ?? item.amountCents) }}</strong>
+        </template>
+        <template #item.details="{ item }">
+          <FundsRequestDetails :request="item" />
+        </template>
+        <template #item.status="{ item }">
+          <StatusChip :status="item.status" :label="statusLabel(item)" :title="item.resolvedAt ? `${dateTime(item.resolvedAt)} · ${item.resolvedBy ?? ''}` : null" />
+        </template>
+        <template #item.actions="{ item }">
+          <div v-if="item.status === 'pending'" class="balances-page__decide">
+            <UiButton size="small" :icon="item.kind === 'deposit' ? 'mdi-check' : 'mdi-send-check-outline'" @click="decide(item, item.kind === 'deposit' ? 'approve' : 'paid')">
+              {{ item.kind === 'deposit' ? 'Credit' : 'Mark paid' }}
+            </UiButton>
+            <UiButton size="small" variant="outline" @click="decide(item, 'reject')">Reject</UiButton>
+          </div>
+        </template>
+      </UiDataTable>
+    </UiTableCard>
+
+    <UiTableCard v-else-if="view === 'accounts'" title="Accounts">
+      <UiDataTable
+        :headers="accountHeaders"
+        :items="desk.desk?.accounts ?? []"
+        :loading="desk.loading && !desk.desk"
+        item-value="id"
+        hover
+      >
+        <template #item.role="{ item }">
+          <span class="balances-page__role">{{ item.role }}</span>
+        </template>
+        <template #item.balanceCents="{ item }">
+          <strong class="balances-page__amount">{{ money(item.balanceCents) }}</strong>
+        </template>
+        <template #item.pendingDepositCents="{ item }">
+          <span class="balances-page__amount" :class="{ 'balances-page__muted': !item.pendingDepositCents }">{{ item.pendingDepositCents ? money(item.pendingDepositCents) : '—' }}</span>
+        </template>
+        <template #item.heldCents="{ item }">
+          <span class="balances-page__amount" :class="{ 'balances-page__muted': !item.heldCents }">{{ item.heldCents ? money(item.heldCents) : '—' }}</span>
+        </template>
+      </UiDataTable>
+    </UiTableCard>
+
+    <UiCard v-else title="Payment details" subtitle="What partners see when they top up. A method without details is closed for top-ups.">
+      <form class="balances-page__details" @submit.prevent="saveDetails">
+        <UiField v-for="method in desk.desk?.methods ?? []" :key="method.id" :label="method.label">
+          <UiTextarea
+            v-model="details[method.id]"
+            :placeholder="method.id === 'wire' ? 'Beneficiary, IBAN, SWIFT, bank, purpose of payment' : 'Wallet address in this network'"
+          />
+        </UiField>
+        <div>
+          <UiButton icon="mdi-content-save-outline" :loading="saving" @click="saveDetails">Save details</UiButton>
+        </div>
+      </form>
+    </UiCard>
+
+    <FundsResolveDialog :request="deciding" :action="decision" @close="deciding = null" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import FundsFigures, { type FundsFigure } from '@/components/funds/FundsFigures.vue'
+import FundsKindLabel from '@/components/funds/FundsKindLabel.vue'
+import FundsRequestDetails from '@/components/funds/FundsRequestDetails.vue'
+import FundsResolveDialog, { type FundsDecision } from '@/components/funds/FundsResolveDialog.vue'
+import StatusChip from '@/components/StatusChip.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDataTable from '@/components/ui/UiDataTable.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTableCard from '@/components/ui/UiTableCard.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { showErrorToast, showToast } from '@/composables/useToast'
+import { dateTime, money, statusLabel, type FundsRequest } from '@/funds'
+import { useFundsDeskStore } from '@/stores/fundsDesk'
+import { prepareTableHeaders } from '@/tableHeaders'
+
+const desk = useFundsDeskStore()
+const view = ref('review')
+const kind = ref('all')
+const deciding = ref<FundsRequest | null>(null)
+const decision = ref<FundsDecision>('approve')
+const details = reactive<Record<string, string>>({})
+const saving = ref(false)
+
+const kindItems = [
+  { title: 'Top-ups and withdrawals', value: 'all' },
+  { title: 'Top-ups', value: 'deposit' },
+  { title: 'Withdrawals', value: 'withdrawal' },
+]
+
+const views = computed(() => [
+  { title: desk.pending.length ? `To review · ${desk.pending.length}` : 'To review', value: 'review' },
+  { title: 'All requests', value: 'all' },
+  { title: 'Accounts', value: 'accounts' },
+  { title: 'Payment details', value: 'details' },
+])
+
+const requests = computed(() => (desk.desk?.requests ?? [])
+  .filter((request) => view.value !== 'review' || request.status === 'pending')
+  .filter((request) => kind.value === 'all' || request.kind === kind.value))
+
+const figures = computed((): FundsFigure[] => {
+  const pending = desk.pending
+  const deposits = pending.filter((request) => request.kind === 'deposit')
+  const withdrawals = pending.filter((request) => request.kind === 'withdrawal')
+  const accounts = desk.desk?.accounts ?? []
+  const sum = (cents: number[]) => cents.reduce((total, value) => total + value, 0)
+  return [
+    { label: 'Top-ups to check', value: money(sum(deposits.map((request) => request.amountCents))), note: `${deposits.length} waiting`, icon: 'mdi-arrow-bottom-left', main: deposits.length > 0 },
+    { label: 'Withdrawals to pay', value: money(sum(withdrawals.map((request) => request.amountCents))), note: `${withdrawals.length} held`, icon: 'mdi-arrow-top-right', main: withdrawals.length > 0 },
+    { label: 'Partner balances', value: money(sum(accounts.filter((account) => account.role === 'partner').map((account) => account.balanceCents))), note: 'Free to spend on leads', icon: 'mdi-store-outline' },
+    { label: 'Buyer balances', value: money(sum(accounts.filter((account) => account.role === 'buyer').map((account) => account.balanceCents))), note: 'Earned and not withdrawn', icon: 'mdi-account-cash-outline' },
+  ]
+})
+
+const requestHeaders = prepareTableHeaders(
+  [
+    { title: 'Date', key: 'createdAt' },
+    { title: 'Account', key: 'account', sortable: false },
+    { title: 'Type', key: 'kind' },
+    { title: 'Amount', key: 'amountCents', align: 'end' as const },
+    { title: 'Details', key: 'details', sortable: false },
+    { title: 'Status', key: 'status' },
+    { title: '', key: 'actions', sortable: false, align: 'end' as const },
+  ],
+  { createdAt: 110, account: 200, kind: 110, amountCents: 110, details: 250, status: 110, actions: 200 },
+)
+
+const accountHeaders = prepareTableHeaders(
+  [
+    { title: 'Account', key: 'email' },
+    { title: 'Role', key: 'role' },
+    { title: 'Balance', key: 'balanceCents', align: 'end' as const },
+    { title: 'Top-ups in review', key: 'pendingDepositCents', align: 'end' as const },
+    { title: 'Held for withdrawal', key: 'heldCents', align: 'end' as const },
+  ],
+  { email: 260, role: 110, balanceCents: 140, pendingDepositCents: 160, heldCents: 170 },
+)
+
+function decide(request: FundsRequest, action: FundsDecision): void {
+  decision.value = action
+  deciding.value = request
+}
+
+async function saveDetails(): Promise<void> {
+  saving.value = true
+  try {
+    await desk.saveDetails({ ...details })
+    showToast('Payment details saved')
+  } catch (failure) {
+    showErrorToast(failure instanceof Error ? failure.message : 'Details were not saved')
+  } finally {
+    saving.value = false
+  }
+}
+
+watch(() => desk.desk?.methods, (methods) => {
+  for (const method of methods ?? []) {
+    details[method.id] = method.depositDetails ?? ''
+  }
+}, { immediate: true })
+
+onMounted(() => {
+  void desk.load()
+})
+</script>
+
+<style scoped>
+.balances-page__muted {
+  color: var(--lm-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.balances-page__account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.balances-page__account strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.balances-page__account small {
+  color: var(--lm-muted);
+  font-size: 12px;
+}
+
+.balances-page__amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.balances-page__role {
+  text-transform: capitalize;
+}
+
+.balances-page__decide {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.balances-page__kind-filter {
+  min-width: 220px;
+}
+
+.balances-page__details {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+</style>

@@ -21,12 +21,15 @@ final readonly class TeamView
     public function roster(Seat $seat): array
     {
         $account = $seat->getAccount();
+        $profile = TeamProfile::require($account);
         $tree = $this->desk->tree($seat);
         $signUpUrl = $this->links->signUpUrl($account);
-        $money = $seat->can(Permission::WalletView) || $seat->manages();
+        $money = $profile->hasBudget() && ($seat->can(Permission::WalletView) || $seat->manages());
         $usage = $money ? $this->budget->usage($account, $tree) : [];
 
         return [
+            'profile' => $profile->value,
+            'hasBudget' => $profile->hasBudget(),
             'viewer' => [
                 'teamId' => $seat->unitId(),
                 'owner' => $seat->isOwner(),
@@ -44,24 +47,24 @@ final readonly class TeamView
                 $tree->within($seat->unitId()),
             ),
             'members' => array_map(
-                fn (Member $member): array => $this->member($member, $signUpUrl, $this->desk->managesMember($seat, $tree, $member)),
+                fn (Member $member): array => $this->member($member, $signUpUrl, $this->desk->managesMember($seat, $tree, $member), $profile),
                 $this->desk->members($seat, $tree),
             ),
             'permissions' => array_map(
                 static fn (Permission $permission): array => [
                     'id' => $permission->value,
                     'section' => $permission->section(),
-                    'label' => $permission->label(),
-                    'description' => $permission->description(),
+                    'label' => $profile->label($permission),
+                    'description' => $profile->describe($permission),
                 ],
-                Permission::cases(),
+                $profile->permissions(),
             ),
             'roles' => array_map(
                 static fn (TeamRole $role): array => [
                     'id' => $role->value,
                     'label' => $role->label(),
-                    'description' => $role->description(),
-                    'permissions' => $role->permissions()->values(),
+                    'description' => $profile->describeRole($role),
+                    'permissions' => $profile->rights($role)->values(),
                 ],
                 TeamRole::cases(),
             ),
@@ -75,7 +78,7 @@ final readonly class TeamView
     /**
      * @return array<string, mixed>
      */
-    public function member(Member $member, string $signUpUrl, bool $manageable = true): array
+    public function member(Member $member, string $signUpUrl, bool $manageable, TeamProfile $profile): array
     {
         $now = $this->clock->now();
 
@@ -84,7 +87,7 @@ final readonly class TeamView
             'email' => $member->getEmail(),
             'teamId' => $member->getUnitId(),
             'permissions' => $member->getPermissions()->values(),
-            'role' => $this->role($member->getPermissions())?->value,
+            'role' => $profile->roleOf($member->getPermissions())?->value,
             'status' => $member->hasJoined() ? 'active' : ($member->isExpired($now) ? 'expired' : 'invited'),
             'invitedAt' => $member->getCreatedAt()->format(DATE_ATOM),
             'expiresAt' => $member->getExpiresAt()?->format(DATE_ATOM),
@@ -148,19 +151,16 @@ final readonly class TeamView
         );
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function memberFor(Seat $seat, Member $member): array
+    {
+        return $this->member($member, $this->signUpUrl($seat), true, TeamProfile::require($seat->getAccount()));
+    }
+
     public function signUpUrl(Seat $seat): string
     {
         return $this->links->signUpUrl($seat->getAccount());
-    }
-
-    private function role(Permissions $permissions): ?TeamRole
-    {
-        foreach (TeamRole::cases() as $role) {
-            if ($role->matches($permissions)) {
-                return $role;
-            }
-        }
-
-        return null;
     }
 }

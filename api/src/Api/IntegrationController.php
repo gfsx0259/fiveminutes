@@ -10,6 +10,8 @@ use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
 use App\Context\Lead\IntegrationCheck;
 use App\Context\Lead\LeadJournal;
+use App\Context\Team\AccessDeniedException;
+use App\Context\Team\Permission;
 use App\Context\Team\Seat;
 use App\Context\User\NotBuyerException;
 use App\Context\User\UserRole;
@@ -36,7 +38,7 @@ final readonly class IntegrationController
             $seat = $this->buyer();
         } catch (NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
-        } catch (NoAccountException | NotBuyerException $exception) {
+        } catch (NoAccountException | NotBuyerException | AccessDeniedException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         }
 
@@ -67,7 +69,7 @@ final readonly class IntegrationController
             $lead = $this->check->verify($seat->getAccount(), $from);
         } catch (NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
-        } catch (NoAccountException | NotBuyerException $exception) {
+        } catch (NoAccountException | NotBuyerException | AccessDeniedException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         }
 
@@ -84,6 +86,7 @@ final readonly class IntegrationController
         if ($seat->getAccount()->getRole() !== UserRole::Buyer) {
             throw new NotBuyerException();
         }
+        $seat->authorize(Permission::IntegrationManage);
 
         return $seat;
     }

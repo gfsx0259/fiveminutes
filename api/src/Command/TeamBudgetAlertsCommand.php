@@ -8,6 +8,7 @@ use App\Context\Team\TeamBudget;
 use App\Context\Team\TeamUnitRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
+use Cycle\ORM\ORMInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -21,6 +22,7 @@ final class TeamBudgetAlertsCommand extends Command
         private readonly TeamUnitRepository $units,
         private readonly UserRepository $users,
         private readonly TeamBudget $budget,
+        private readonly ORMInterface $orm,
     ) {
         parent::__construct();
     }
@@ -36,6 +38,7 @@ final class TeamBudgetAlertsCommand extends Command
         $output->writeln('Team budget alerts');
         $pause = max(5, (int) $input->getOption('every'));
         do {
+            $this->orm->getHeap()->clean();
             $sent = 0;
             foreach ($this->units->budgetedAccountIds() as $accountId) {
                 $account = $this->users->findByPK($accountId);

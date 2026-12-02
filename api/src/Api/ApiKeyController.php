@@ -9,7 +9,10 @@ use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
 use App\Context\User\BuyerKey;
 use App\Context\User\NotBuyerException;
-use App\Context\User\User;
+use App\Context\Team\AccessDeniedException;
+use App\Context\Team\NotTeamLeadException;
+use App\Context\Team\Permission;
+use App\Context\Team\Seat;
 use App\Context\User\UserRole;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
@@ -27,10 +30,10 @@ final readonly class ApiKeyController
     public function show(): ResponseInterface
     {
         try {
-            $user = $this->buyer();
+            $user = $this->buyer()->getAccount();
         } catch (NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
-        } catch (NoAccountException | NotBuyerException $exception) {
+        } catch (NoAccountException | NotBuyerException | AccessDeniedException | NotTeamLeadException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         }
 
@@ -40,24 +43,28 @@ final readonly class ApiKeyController
     public function create(): ResponseInterface
     {
         try {
-            $user = $this->buyer();
-            $key = $this->keys->issue($user);
+            $seat = $this->buyer();
+            if ($seat->unitId() !== null) {
+                throw new NotTeamLeadException('The API key is shared by the whole account, ask the account owner to reissue it');
+            }
+            $key = $this->keys->issue($seat->getAccount());
         } catch (NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
-        } catch (NoAccountException | NotBuyerException $exception) {
+        } catch (NoAccountException | NotBuyerException | AccessDeniedException | NotTeamLeadException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         }
 
         return $this->responses->createResponse(['apiKey' => $key->value()]);
     }
 
-    private function buyer(): User
+    private function buyer(): Seat
     {
-        $user = $this->currentUser->require($this->requests->get()->getHeaderLine('Cookie'));
-        if ($user->getRole() !== UserRole::Buyer) {
+        $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
+        if ($seat->getAccount()->getRole() !== UserRole::Buyer) {
             throw new NotBuyerException();
         }
+        $seat->authorize(Permission::IntegrationManage);
 
-        return $user;
+        return $seat;
     }
 }

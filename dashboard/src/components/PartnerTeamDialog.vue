@@ -4,7 +4,7 @@
       <header class="partner-team__head">
         <div>
           <h2>Team · {{ partner.email }}</h2>
-          <p>Teams and people inside this partner account. Remove a person here when the partner asks support to.</p>
+          <p>Teams and people inside this account. Remove a person here when the account owner asks support to.</p>
         </div>
         <button type="button" class="partner-team__close" aria-label="Close" @click="emit('update:modelValue', false)">
           <v-icon icon="mdi-close" size="20" />
@@ -13,7 +13,7 @@
 
       <v-alert v-if="error" type="error" variant="tonal" closable @click:close="error = ''">{{ error }}</v-alert>
       <div v-if="loading" class="partner-team__empty">Loading…</div>
-      <div v-else-if="roster && rows.length === 0" class="partner-team__empty">This partner works alone, no teams or people yet</div>
+      <div v-else-if="roster && rows.length === 0" class="partner-team__empty">This account works alone, no teams or people yet</div>
 
       <ul v-else class="partner-team__list">
         <li v-for="row in rows" :key="row.key" class="partner-team__row" :style="{ paddingLeft: `${row.depth * 20 + 8}px` }">

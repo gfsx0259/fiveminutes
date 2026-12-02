@@ -153,6 +153,8 @@ export interface OfferRow {
   buyerId: string
   buyerEmail: string
   createdAt: string
+  teamId?: string | null
+  openedBy?: string | null
 }
 
 export const useMarketStore = defineStore('market', () => {

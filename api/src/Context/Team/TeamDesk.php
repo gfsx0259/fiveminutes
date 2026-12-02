@@ -8,7 +8,6 @@ use App\Clock;
 use App\Context\User\InviteRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
-use App\Context\User\UserRole;
 use App\Value\Email;
 use Cycle\ORM\EntityManagerInterface;
 use DomainException;
@@ -21,7 +20,7 @@ final readonly class TeamDesk
         private MemberFactory $memberFactory,
         private TeamUnitRepository $units,
         private TeamUnitFactory $unitFactory,
-        private OrderPlacementRepository $placements,
+        private TeamAssetRepository $assets,
         private UserRepository $users,
         private InviteRepository $invites,
         private TeamBudget $budget,
@@ -186,7 +185,7 @@ final readonly class TeamDesk
         $account->handOver($newEmail, $identityId, $this->clock);
         $this->entityManager->persist($account);
         if ($keepFormerOwner) {
-            $member->takeOver($formerEmail, $formerIdentity, new Permissions(Permission::cases()), $this->clock);
+            $member->takeOver($formerEmail, $formerIdentity, TeamProfile::require($account)->all(), $this->clock);
             $this->entityManager->persist($member);
         } else {
             $this->entityManager->delete($member);
@@ -289,9 +288,9 @@ final readonly class TeamDesk
             throw new DomainException('Move or remove its people first');
         }
 
-        foreach ($this->placements->findInUnit($unitId) as $placement) {
-            $placement->moveTo($unit->getParentId(), $this->clock);
-            $this->entityManager->persist($placement);
+        foreach ($this->assets->findInUnit($unitId) as $asset) {
+            $asset->moveTo($unit->getParentId(), $this->clock);
+            $this->entityManager->persist($asset);
         }
         $this->entityManager->delete($unit);
         $this->journal->record($account, $seat->email(), TeamAction::TeamDeleted, $unit->getParentId(), [
@@ -335,9 +334,7 @@ final readonly class TeamDesk
     private function account(Seat $seat): User
     {
         $account = $seat->getAccount();
-        if ($account->getRole() !== UserRole::Partner) {
-            throw new NotTeamLeadException('Teams are part of a partner account');
-        }
+        TeamProfile::require($account);
 
         return $account;
     }
@@ -415,12 +412,18 @@ final readonly class TeamDesk
         if ($permissions->isEmpty()) {
             throw new InvalidArgumentException('Pick at least one right');
         }
+        $profile = TeamProfile::require($seat->getAccount());
+        foreach ($permissions->items() as $permission) {
+            if (!$profile->offers($permission)) {
+                throw new InvalidArgumentException('This account has no right ' . $permission->value);
+            }
+        }
         if ($seat->isOwner()) {
             return;
         }
         foreach ($permissions->items() as $permission) {
             if (!$seat->can($permission)) {
-                throw new AccessDeniedException($permission);
+                throw new AccessDeniedException($permission, $profile);
             }
         }
         if ($permissions->allows(Permission::TeamManage) && !$tree->below($seat->unitId(), $unitId)) {

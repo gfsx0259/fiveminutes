@@ -26,6 +26,7 @@ use App\Context\Team\TeamBudget;
 use App\Context\Team\TeamDesk;
 use App\Context\Team\TeamJournal;
 use App\Context\Team\TeamOrders;
+use App\Context\Team\TeamProfile;
 use App\Context\Team\TeamUnitMissingException;
 use App\Context\Team\TeamView;
 use App\Context\User\User;
@@ -69,27 +70,21 @@ final readonly class TeamController
     public function invite(TeamInviteForm $form): ResponseInterface
     {
         return $this->respond(fn (Seat $seat): array => [
-            'member' => $this->view->member(
-                $this->team->invite($seat, $form->teamId(), $form->email(), $form->permissions()),
-                $this->view->signUpUrl($seat),
-            ),
+            'member' => $this->view->memberFor($seat, $this->team->invite($seat, $form->teamId(), $form->email(), $form->permissions())),
         ], 201);
     }
 
     public function renew(): ResponseInterface
     {
         return $this->respond(fn (Seat $seat): array => [
-            'member' => $this->view->member($this->team->renew($seat, $this->id()), $this->view->signUpUrl($seat)),
+            'member' => $this->view->memberFor($seat, $this->team->renew($seat, $this->id())),
         ]);
     }
 
     public function update(TeamAccessForm $form): ResponseInterface
     {
         return $this->respond(fn (Seat $seat): array => [
-            'member' => $this->view->member(
-                $this->team->update($seat, $this->id(), $form->teamId(), $form->permissions()),
-                $this->view->signUpUrl($seat),
-            ),
+            'member' => $this->view->memberFor($seat, $this->team->update($seat, $this->id(), $form->teamId(), $form->permissions())),
         ]);
     }
 
@@ -172,7 +167,7 @@ final readonly class TeamController
     {
         return $this->respond(function (Seat $seat) use ($form): array {
             $seat->authorize(Permission::ReportsExport);
-            if ($seat->getAccount()->getRole() === UserRole::Partner) {
+            if (TeamProfile::forAccount($seat->getAccount()) !== null) {
                 $this->journal->log($seat->getAccount(), $seat->email(), TeamAction::DataExported, $seat->unitId(), [
                     'kind' => $form->kind(),
                     'rows' => $form->rows(),
@@ -219,10 +214,10 @@ final readonly class TeamController
         try {
             $admin = $this->currentUser->requireActor($this->requests->get()->getHeaderLine('Cookie'));
             if ($admin->getRole() !== UserRole::Admin) {
-                throw new NotTeamLeadException('Only an admin sees partner teams');
+                throw new NotTeamLeadException('Only an admin sees partner and buyer teams');
             }
             $partner = $this->users->findByPK($this->id());
-            if (!$partner instanceof User || $partner->getRole() !== UserRole::Partner || $partner->getOrganizationId() !== $admin->getOrganizationId()) {
+            if (!$partner instanceof User || TeamProfile::forAccount($partner) === null || $partner->getOrganizationId() !== $admin->getOrganizationId()) {
                 throw new MemberMissingException();
             }
             $body = $action(new Seat($partner, null, $admin));
