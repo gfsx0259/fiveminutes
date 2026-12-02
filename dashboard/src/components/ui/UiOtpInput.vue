@@ -162,7 +162,8 @@ defineExpose({ focus: () => focus(props.modelValue.length) })
 }
 
 @media (max-width: 520px) {
-  .otp { gap: 6px; }
-  .otp__box { font-size: 24px; height: 52px; width: 42px; }
+  /* On a phone the boxes share the row evenly, so the code fills the width. */
+  .otp { gap: 8px; width: 100%; }
+  .otp__box { flex: 1 1 0; font-size: 26px; height: 60px; max-width: 56px; width: auto; }
 }
 </style>

@@ -575,13 +575,28 @@ onMounted(() => {
 
 @media (max-width: 640px) {
   .factor-setup__body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .factor-setup__pane {
+    min-width: 0;
   }
 
   .factor-setup__rail {
     border-bottom: 1px solid var(--lm-border);
     border-right: 0;
     padding: 16px;
+  }
+
+  /* A phone needs no extra height: the code and the buttons follow the text with ordinary gaps. */
+  .factor-setup__pane {
+    min-height: 0;
+    padding: 20px 16px 24px;
+  }
+
+  .confirm__code {
+    flex: none;
+    padding: 28px 0 32px;
   }
 }
 </style>
