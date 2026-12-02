@@ -53,27 +53,37 @@
             </section>
 
             <section class="crm-block">
-              <h3>Which orders go here</h3>
-              <UiSegmented v-model="draft.scope" :items="scopeItems" />
-              <p class="crm-hint">{{ scopeHint }}</p>
+              <h3>Payment model</h3>
+              <UiSegmented v-model="draft.scope" :items="SCOPES" class="crm-scope" />
             </section>
 
             <section v-if="choice" class="crm-block">
               <h3>Connection details</h3>
-              <label v-for="field in choice.fields" :key="field.key" class="crm-field">
+              <label v-for="field in fields" :key="field.key" class="crm-field">
                 <span class="crm-label">
                   {{ labelOf(field.key) }}
-                  <i v-if="field.required && field.default === null" class="crm-req" title="Required">*</i>
-                  <v-icon v-if="field.secret" icon="mdi-lock-outline" size="13" class="crm-lock" />
+                  <i v-if="mustFill(field)" class="crm-req" title="Required">*</i>
                 </span>
-                <UiInput
-                  :model-value="draft.values[field.key] ?? ''"
-                  :placeholder="placeholderOf(field)"
-                  :type="field.secret ? 'password' : 'text'"
-                  :aria-label="labelOf(field.key)"
-                  autocomplete="off"
-                  @update:model-value="(value: string) => draft.values[field.key] = value"
-                />
+                <span class="crm-control" :class="{ 'crm-control--secret': field.secret }">
+                  <UiInput
+                    :model-value="draft.values[field.key] ?? ''"
+                    :placeholder="placeholderOf(field)"
+                    :type="field.secret && !revealed.has(field.key) ? 'password' : 'text'"
+                    :aria-label="labelOf(field.key)"
+                    autocomplete="off"
+                    @update:model-value="(value: string) => draft.values[field.key] = value"
+                  />
+                  <button
+                    v-if="field.secret"
+                    type="button"
+                    class="crm-reveal"
+                    :aria-label="revealed.has(field.key) ? `Hide ${labelOf(field.key)}` : `Show ${labelOf(field.key)}`"
+                    :aria-pressed="revealed.has(field.key)"
+                    @click="toggleReveal(field.key)"
+                  >
+                    <v-icon :icon="revealed.has(field.key) ? 'mdi-eye-off' : 'mdi-eye'" size="19" />
+                  </button>
+                </span>
                 <span v-if="field.secret && isMasked(draft.values[field.key])" class="crm-sub">Saved. Type a new value to replace it.</span>
               </label>
               <p v-if="!choice.fields.length" class="crm-hint">This CRM needs nothing from you.</p>
@@ -210,10 +220,15 @@ const tabs = [
   { id: 'log' as const, title: 'Log', icon: 'mdi-format-list-bulleted' },
 ]
 
-const scopeItems = SCOPES.map((scope) => ({ title: scope.title, value: scope.value }))
-const scopeHint = computed(() => SCOPES.find((scope) => scope.value === draft.value.scope)?.hint ?? '')
+/** Secret fields the partner chose to see as plain text. */
+const revealed = ref(new Set<string>())
 
 const choice = computed(() => props.choices.find((item) => item.id === draft.value.adapterId) ?? null)
+/** The fields a partner has to fill go first; inside each group the order of the adapter stays. */
+const fields = computed(() => {
+  const all = choice.value?.fields ?? []
+  return [...all.filter(mustFill), ...all.filter((field) => !mustFill(field))]
+})
 const notice = computed(() => testError.value || props.error)
 
 const blocker = computed(() => {
@@ -229,6 +244,15 @@ const verdict = computed(() => {
   return current.answer?.accepted ? `${current.status} accepted` : `${current.status} not accepted`
 })
 const verdictClass = computed(() => (result.value?.answer?.accepted ? 'crm-badge--ok' : 'crm-badge--bad'))
+
+/** A required field with no default: the connection is not saved without a value. */
+function mustFill(field: CrmField): boolean {
+  return field.required && field.default === null
+}
+
+function toggleReveal(key: string): void {
+  if (!revealed.value.delete(key)) revealed.value.add(key)
+}
 
 function isMasked(value: string | undefined): boolean {
   return (value ?? '').startsWith(MASK)
@@ -446,16 +470,56 @@ async function checkNow(): Promise<void> {
   font-size: 12px;
   font-weight: 600;
   gap: 4px;
-  text-transform: capitalize;
 }
 
 .crm-req {
-  color: #d6393f;
   font-style: normal;
 }
 
-.crm-lock {
-  color: var(--lm-muted);
+.crm-scope.ui-segmented {
+  display: flex;
+  width: 100%;
+}
+
+.crm-scope :deep(.ui-segmented__item) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.crm-control {
+  display: block;
+  position: relative;
+}
+
+.crm-control--secret :deep(.ui-input) {
+  padding-right: 40px;
+}
+
+.crm-reveal {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: #2a1e62;
+  cursor: pointer;
+  display: flex;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+}
+
+.crm-reveal:hover {
+  background: #f7f4ff;
+}
+
+.crm-reveal:focus-visible {
+  outline: 2px solid #9486ff;
+  outline-offset: 1px;
 }
 
 .crm-sub {

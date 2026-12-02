@@ -82,10 +82,11 @@ export interface CrmPullResult {
   summary: string
 }
 
-export const SCOPES: { value: CrmScope, title: string, hint: string }[] = [
-  { value: 'all', title: 'All orders', hint: 'Every lead you buy goes to this CRM' },
-  { value: 'cpl', title: 'CPL', hint: 'Only leads of CPL orders' },
-  { value: 'cpa', title: 'CPA', hint: 'Only leads of CPA orders' },
+/** The payment models of the orders whose leads a connection takes. */
+export const SCOPES: { value: CrmScope, title: string }[] = [
+  { value: 'all', title: 'All' },
+  { value: 'cpl', title: 'CPL' },
+  { value: 'cpa', title: 'CPA' },
 ]
 
 export const MASK = '••••'
@@ -94,9 +95,17 @@ export function scopeLabel(scope: CrmScope): string {
   return scope === 'all' ? 'All orders' : scope.toUpperCase()
 }
 
-/** `API_URL` reads as "API URL": the adapter has no separate caption for a field. */
+/** Words that stay in capitals inside a field caption. */
+const ACRONYMS = new Set(['API', 'URL', 'ID', 'CRM', 'IP', 'UTM', 'FTD', 'CPA', 'CPL', 'SMS', 'UUID', 'HTTP', 'HTTPS', 'JWT'])
+
+/** `API_DATA_URL` reads as "API data URL": the adapter has no separate caption for a field. */
 export function labelOf(key: string): string {
-  return key.replace(/_/g, ' ')
+  const words = key.split('_').filter(Boolean).map((word) => {
+    const upper = word.toUpperCase()
+    return ACRONYMS.has(upper) ? upper : word.toLowerCase()
+  })
+  const caption = words.join(' ')
+  return caption.charAt(0).toUpperCase() + caption.slice(1)
 }
 
 export function emptyDraft(choice: CrmChoice | null): CrmDraft {
