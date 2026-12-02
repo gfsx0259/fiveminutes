@@ -614,7 +614,9 @@ html:has(.lm-nav-dialog) {
   font: inherit;
   font-size: 13px;
   gap: 8px;
+  flex: 0 1 320px;
   height: 40px;
+  min-width: 0;
   padding: 0 8px 0 12px;
 }
 
@@ -628,6 +630,7 @@ html:has(.lm-nav-dialog) {
 }
 
 .lm-quick__text {
+  flex: 1;
   min-width: 90px;
   text-align: left;
 }
@@ -1171,6 +1174,7 @@ html:has(.lm-nav-dialog) {
   }
 
   .lm-quick {
+    flex: 0 0 40px;
     justify-content: center;
     padding: 0;
     width: 40px;

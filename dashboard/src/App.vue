@@ -93,12 +93,12 @@
             <line x1="4" x2="20" y1="18" y2="18" />
           </svg>
         </button>
+        <button v-if="cabinet" type="button" class="lm-quick" aria-label="Quick search" @click="paletteOpen = true">
+          <v-icon icon="mdi-magnify" size="18" />
+          <span class="lm-quick__text">Search</span>
+          <kbd class="lm-quick__kbd">{{ shortcut }}</kbd>
+        </button>
         <div class="lm-topbar__right">
-          <button v-if="cabinet" type="button" class="lm-quick" aria-label="Quick search" @click="paletteOpen = true">
-            <v-icon icon="mdi-magnify" size="18" />
-            <span class="lm-quick__text">Search</span>
-            <kbd class="lm-quick__kbd">{{ shortcut }}</kbd>
-          </button>
           <TopbarNotifications v-if="cabinet" />
           <TopbarWallet v-if="showWallet" :compact="overlayNav" />
         </div>

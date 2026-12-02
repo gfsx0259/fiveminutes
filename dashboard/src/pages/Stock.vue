@@ -82,10 +82,14 @@
       </div>
     </CollapsibleFilterPanel>
 
-    <v-tabs v-model="viewTab" color="primary" class="stock-view-tabs">
-      <v-tab value="orders">Orders</v-tab>
-      <v-tab value="stock">Stock</v-tab>
-    </v-tabs>
+    <div class="stock-view-tabs">
+      <UiSegmented
+        :model-value="viewTab"
+        :items="viewTabItems"
+        variant="tabs"
+        @update:model-value="viewTab = $event as 'stock' | 'orders'"
+      />
+    </div>
 
     <UiTableCard
       :title="viewTab === 'stock' ? 'In stock' : 'Offers'"
@@ -341,6 +345,7 @@ import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
@@ -404,6 +409,10 @@ const activeFilterCount = computed(() => countFilledFilters({
 }))
 
 const viewTab = ref<'stock' | 'orders'>('orders')
+const viewTabItems = [
+  { title: 'Orders', value: 'orders' },
+  { title: 'Stock', value: 'stock' },
+]
 const page = ref(1)
 const itemsPerPage = ref(100)
 
@@ -865,6 +874,7 @@ onMounted(async () => {
 }
 
 .stock-view-tabs {
+  display: flex;
   margin-bottom: 12px;
 }
 

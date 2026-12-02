@@ -176,10 +176,9 @@ onMounted(() => {
 <style scoped>
 .lm-bell {
   align-items: center;
-  background: #fff;
-  border: 1px solid var(--lm-border);
+  background: transparent;
+  border: 0;
   border-radius: 11px;
-  box-shadow: var(--lm-shadow);
   color: #303861;
   cursor: pointer;
   display: inline-flex;
@@ -190,8 +189,12 @@ onMounted(() => {
 }
 
 .lm-bell:hover {
-  border-color: #9486ff;
   color: var(--lm-primary);
+}
+
+.lm-bell:focus-visible {
+  outline: 2px solid #9486ff;
+  outline-offset: 1px;
 }
 
 .lm-bell__badge {
@@ -208,8 +211,8 @@ onMounted(() => {
   min-width: 19px;
   padding: 0 4px;
   position: absolute;
-  right: -7px;
-  top: -7px;
+  right: 0;
+  top: 0;
 }
 
 .lm-bell__panel {

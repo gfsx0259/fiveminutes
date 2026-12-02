@@ -214,17 +214,20 @@ const menu = computed((): NavItem[] => {
   if (role === 'partner') {
     const integrates = session.can('leads.manage')
 
-    return [
+    const work: NavItem[] = [
       { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline', sectionAfter: !integrates },
       ...(integrates ? [{ ...subscribe, sectionAfter: true }] : []),
       { title: 'Buy leads', to: '/stock', icon: 'mdi-cart-outline' },
       { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
       { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant' },
-      balance,
-      transactions,
       { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
     ].filter((item) => session.canOpen(item.to))
+    const money = [balance, transactions].filter((item) => session.canOpen(item.to))
+    if (money.length === 0 || work.length === 0) return [...work, ...money]
+
+    /* Balance and Transactions close the menu, set apart by a gap after the last working item. */
+    return [...work.slice(0, -1), { ...work[work.length - 1], sectionAfter: true }, ...money]
   }
   return [
     { title: 'Integration', to: '/integration', icon: 'mdi-code-json', attention: session.payload?.user?.integrationCompletedAt === null },
