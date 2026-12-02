@@ -183,6 +183,7 @@ final readonly class CrmConnectionController
     {
         return [
             'id' => $adapter->getId(),
+            'slug' => $adapter->getSlug(),
             'name' => $adapter->getName(),
             'fields' => $adapter->getFields(),
             'canPull' => $adapter->getPullSchema() !== null,
@@ -200,6 +201,7 @@ final readonly class CrmConnectionController
             'id' => $connection->getId(),
             'adapterId' => $connection->getAdapterId(),
             'adapterName' => $adapter->getName(),
+            'adapterSlug' => $adapter->getSlug(),
             'canPull' => $adapter->getPullSchema() !== null && $connection->getScope() !== CrmConnection::SCOPE_CPL,
             'name' => $connection->getName(),
             'scope' => $connection->getScope(),

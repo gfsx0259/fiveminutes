@@ -193,7 +193,7 @@
               <ul v-else class="pb-log">
                 <li v-for="delivery in deliveries" :key="delivery.id">
                   <button type="button" class="pb-log__row" @click="toggleOpen(delivery.id)">
-                    <span class="pb-dot" :class="`pb-dot--${delivery.status}`" />
+                    <StatusIcon :tone="toneOf(delivery.status)" :label="delivery.status" />
                     <b>{{ delivery.responseCode ?? (delivery.status === 'pending' ? 'queued' : 'error') }}</b>
                     <span class="pb-log__what">
                       {{ delivery.isTest ? 'test' : (delivery.leadUuid ? delivery.leadUuid.slice(0, 8) : 'event') }}
@@ -234,6 +234,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import DeliveryDetails from '@/components/postbacks/DeliveryDetails.vue'
 import JsonEditor from '@/components/postbacks/JsonEditor.vue'
 import { useLeadStore } from '@/stores/leads'
@@ -252,6 +253,10 @@ import {
   type PostbackDraft,
   type Template,
 } from '@/postbacks'
+
+function toneOf(status: 'pending' | 'sent' | 'failed'): 'ok' | 'bad' | 'wait' {
+  return status === 'sent' ? 'ok' : status === 'failed' ? 'bad' : 'wait'
+}
 
 const props = defineProps<{
   catalog: Catalog
@@ -845,9 +850,9 @@ function ago(at: string): string {
   padding: 2px 10px;
 }
 
-.pb-status--sent { background: #d9f7e5; color: #0b6b34; }
-.pb-status--failed { background: #fde0e0; color: #a1181d; }
-.pb-status--pending { background: #fff3cd; color: #7a5b00; }
+.pb-status--sent { background: var(--success-soft); color: var(--success-strong); font-weight: 600; }
+.pb-status--failed { background: #fde8ed; color: #b3203f; font-weight: 600; }
+.pb-status--pending { background: var(--yellow-soft); color: var(--yellow-strong); font-weight: 600; }
 
 .pb-log {
   display: grid;
@@ -893,17 +898,6 @@ function ago(at: string): string {
   gap: 10px;
   padding: 10px 4px 4px;
 }
-
-.pb-dot {
-  border-radius: 50%;
-  display: inline-block;
-  height: 9px;
-  width: 9px;
-}
-
-.pb-dot--sent { background: #1fa95b; }
-.pb-dot--failed { background: #e5484d; }
-.pb-dot--pending { background: #f5a524; }
 
 .pb-panel__foot {
   align-items: center;

@@ -3,7 +3,9 @@
     <div class="crm-overlay" @click.self="emit('close')">
       <aside class="crm-panel" role="dialog" aria-modal="true" :aria-label="draft.id ? 'Edit CRM connection' : 'New CRM connection'" data-inspect="crm.panel">
         <header class="crm-head">
-          <span class="crm-head__icon"><v-icon icon="mdi-lan-connect" size="28" /></span>
+          <span class="crm-head__icon">
+            <CrmLogo :slug="choice?.slug ?? ''" :size="36" />
+          </span>
           <div class="crm-head__title">
             <small>{{ choice?.name ?? 'CRM' }}</small>
             <input v-model="draft.name" class="crm-head__name" placeholder="Name this connection" maxlength="80" aria-label="Connection name">
@@ -36,58 +38,67 @@
 
         <div class="crm-body">
           <div v-show="tab === 'setup'" class="crm-stack">
-            <section class="crm-block">
-              <h3>CRM</h3>
-              <UiSelect
-                v-model="draft.adapterId"
-                :items="choices"
-                item-title="name"
-                item-value="id"
-                placeholder="Pick your CRM"
-                :disabled="!!draft.id"
-                searchable
-                search-placeholder="Search CRM"
-                @update:model-value="onPick"
-              />
-              <p v-if="draft.id" class="crm-hint">The CRM of a connection cannot be changed. Connect again to use another one.</p>
-            </section>
+            <div class="crm-steps">
+              <CrmStep :n="1" title="Choose your CRM" :state="stateOf(1)">
+                <template v-if="choice" #aside>
+                  <CrmLogo :slug="choice.slug" :size="32" />
+                </template>
+                <UiSelect
+                  v-model="draft.adapterId"
+                  :items="choices"
+                  item-title="name"
+                  item-value="id"
+                  placeholder="Pick your CRM"
+                  :disabled="!!draft.id"
+                  searchable
+                  search-placeholder="Search CRM"
+                  @update:model-value="onPick"
+                />
+                <p v-if="draft.id" class="crm-hint">The CRM of a connection cannot be changed. Connect again to use another one.</p>
+              </CrmStep>
 
-            <section class="crm-block">
-              <h3>Payment model</h3>
-              <UiSegmented v-model="draft.scope" :items="SCOPES" class="crm-scope" />
-            </section>
+              <CrmStep :n="2" title="Choose the payment model to set up" :state="stateOf(2)" :locked="!choice">
+                <UiSegmented v-model="draft.scope" :items="SCOPES" class="crm-scope" @click="modelSeen = true" />
+              </CrmStep>
 
-            <section v-if="choice" class="crm-block">
-              <h3>Connection details</h3>
-              <label v-for="field in fields" :key="field.key" class="crm-field">
-                <span class="crm-label">
-                  {{ labelOf(field.key) }}
-                  <i v-if="mustFill(field)" class="crm-req" title="Required">*</i>
-                </span>
-                <span class="crm-control" :class="{ 'crm-control--secret': field.secret }">
-                  <UiInput
-                    :model-value="draft.values[field.key] ?? ''"
-                    :placeholder="placeholderOf(field)"
-                    :type="field.secret && !revealed.has(field.key) ? 'password' : 'text'"
-                    :aria-label="labelOf(field.key)"
-                    autocomplete="off"
-                    @update:model-value="(value: string) => draft.values[field.key] = value"
+              <CrmStep :n="3" title="Enter the connection details" :state="stateOf(3)" last>
+                <p v-if="!choice" class="crm-hint">Pick a CRM to see what it needs from you.</p>
+                <div v-else class="crm-details" @input="modelSeen = true">
+                  <CrmFieldRow
+                    v-for="field in required"
+                    :key="field.key"
+                    :field="field"
+                    :value="draft.values[field.key] ?? ''"
+                    :revealed="revealed.has(field.key)"
+                    @update="(value: string) => draft.values[field.key] = value"
+                    @reveal="toggleReveal(field.key)"
                   />
                   <button
-                    v-if="field.secret"
+                    v-if="optional.length"
                     type="button"
-                    class="crm-reveal"
-                    :aria-label="revealed.has(field.key) ? `Hide ${labelOf(field.key)}` : `Show ${labelOf(field.key)}`"
-                    :aria-pressed="revealed.has(field.key)"
-                    @click="toggleReveal(field.key)"
+                    class="crm-more"
+                    :aria-expanded="optionalOpen"
+                    @click="optionalOpen = !optionalOpen"
                   >
-                    <v-icon :icon="revealed.has(field.key) ? 'mdi-eye-off' : 'mdi-eye'" size="19" />
+                    <v-icon :icon="optionalOpen ? 'mdi-chevron-down' : 'mdi-chevron-right'" size="18" />
+                    Optional settings
+                    <span class="crm-more__count">{{ optional.length }}</span>
                   </button>
-                </span>
-                <span v-if="field.secret && isMasked(draft.values[field.key])" class="crm-sub">Saved. Type a new value to replace it.</span>
-              </label>
-              <p v-if="!choice.fields.length" class="crm-hint">This CRM needs nothing from you.</p>
-            </section>
+                  <div v-show="optionalOpen && optional.length" class="crm-optional">
+                    <CrmFieldRow
+                      v-for="field in optional"
+                      :key="field.key"
+                      :field="field"
+                      :value="draft.values[field.key] ?? ''"
+                      :revealed="revealed.has(field.key)"
+                      @update="(value: string) => draft.values[field.key] = value"
+                      @reveal="toggleReveal(field.key)"
+                    />
+                  </div>
+                  <p v-if="!choice.fields.length" class="crm-hint">This CRM needs nothing from you.</p>
+                </div>
+              </CrmStep>
+            </div>
 
             <p v-if="choice && !choice.canPull" class="crm-note">
               <v-icon icon="mdi-information-outline" size="16" />
@@ -99,12 +110,12 @@
             <section class="crm-block">
               <h3>Check the connection</h3>
               <p class="crm-hint">
-                <b>Preview</b> shows the request your CRM would get for a sample lead and sends nothing.
-                <b>Send test lead</b> really sends that sample (Ada Lovelace, ada@example.com) to your CRM, so it may appear there. Unsaved edits are saved first.
+                <b>Preview request</b> shows the request your CRM would get for a sample lead and sends nothing.
+                <b>Push lead</b> really sends that sample (Ada Lovelace, ada@example.com) to your CRM, so it may appear there. Unsaved edits are saved first.
               </p>
               <div class="crm-actions">
-                <UiButton variant="outline" icon="mdi-eye-outline" :loading="busy === 'dry'" :disabled="!!blocker || busy !== ''" @click="run(true)">Preview</UiButton>
-                <UiButton icon="mdi-send-outline" :loading="busy === 'send'" :disabled="!!blocker || busy !== ''" @click="run(false)">Send test lead</UiButton>
+                <UiButton variant="outline" icon="mdi-eye-outline" :loading="busy === 'dry'" :disabled="!!blocker || busy !== ''" @click="run(true)">Preview request</UiButton>
+                <UiButton icon="mdi-send-outline" :loading="busy === 'send'" :disabled="!!blocker || busy !== ''" @click="run(false)">Push lead</UiButton>
               </div>
               <p v-if="blocker" class="crm-warn"><v-icon icon="mdi-alert-outline" size="16" /> {{ blocker }}</p>
             </section>
@@ -118,10 +129,7 @@
 
               <div class="crm-code">
                 <div class="crm-code__title">Request</div>
-                <pre><b>{{ result.request.method }}</b> {{ result.request.url }}<template v-for="(value, name) in result.request.headers" :key="name">
-{{ name }}: {{ value }}</template><template v-if="result.request.body">
-
-{{ result.request.body }}</template></pre>
+                <HttpText :request="result.request" />
               </div>
 
               <template v-if="result.sent">
@@ -130,7 +138,7 @@
                     Response <em v-if="result.status !== null">{{ result.status }}</em>
                   </div>
                   <pre v-if="result.error" class="crm-code__error">{{ result.error }}</pre>
-                  <pre v-if="result.body">{{ result.body }}</pre>
+                  <HttpText v-if="result.body" :text="result.body" />
                   <pre v-if="!result.error && !result.body" class="crm-code__muted">Empty body</pre>
                 </div>
 
@@ -181,12 +189,15 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import CrmFieldRow from '@/components/integration/CrmFieldRow.vue'
+import HttpText from '@/components/HttpText.vue'
 import CrmLog from '@/components/integration/CrmLog.vue'
+import CrmLogo from '@/components/integration/CrmLogo.vue'
+import CrmStep from '@/components/integration/CrmStep.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiInput from '@/components/ui/UiInput.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import { MASK, SCOPES, labelOf, missing, type CrmChoice, type CrmDelivery, type CrmDraft, type CrmField, type CrmPullResult, type CrmTestResult } from '@/crmConnections'
+import { SCOPES, labelOf, missing, type CrmChoice, type CrmDelivery, type CrmDraft, type CrmField, type CrmPullResult, type CrmTestResult } from '@/crmConnections'
 
 const props = defineProps<{
   choices: CrmChoice[]
@@ -224,11 +235,25 @@ const tabs = [
 const revealed = ref(new Set<string>())
 
 const choice = computed(() => props.choices.find((item) => item.id === draft.value.adapterId) ?? null)
-/** The fields a partner has to fill go first; inside each group the order of the adapter stays. */
-const fields = computed(() => {
-  const all = choice.value?.fields ?? []
-  return [...all.filter(mustFill), ...all.filter((field) => !mustFill(field))]
-})
+/** What a partner has to fill goes on top; the rest waits behind "Optional settings". */
+const required = computed(() => (choice.value?.fields ?? []).filter(mustFill))
+const optional = computed(() => (choice.value?.fields ?? []).filter((field) => !mustFill(field)))
+/** An edit opens the list when the partner already set something in it. */
+const optionalOpen = ref(optional.value.some((field) => (draft.value.values[field.key] ?? '') !== ''))
+/** A new connection has the default model; the step counts as done once the partner touches it or the details. */
+const modelSeen = ref(Boolean(draft.value.id))
+const stepsDone = computed(() => [
+  choice.value !== null,
+  choice.value !== null && modelSeen.value,
+  choice.value !== null && blocker.value === '',
+])
+
+/** Done steps are green; the first one still open is the current one, the rest wait. */
+function stateOf(step: 1 | 2 | 3): 'done' | 'current' | 'todo' {
+  if (stepsDone.value[step - 1]) return 'done'
+  return stepsDone.value.findIndex((done) => !done) === step - 1 ? 'current' : 'todo'
+}
+
 const notice = computed(() => testError.value || props.error)
 
 const blocker = computed(() => {
@@ -254,15 +279,6 @@ function toggleReveal(key: string): void {
   if (!revealed.value.delete(key)) revealed.value.add(key)
 }
 
-function isMasked(value: string | undefined): boolean {
-  return (value ?? '').startsWith(MASK)
-}
-
-function placeholderOf(field: CrmField): string {
-  if (field.default !== null && field.default !== '') return field.default.includes('{{') ? 'Filled from the lead' : `Default: ${field.default}`
-  return field.required ? 'Required' : 'Optional'
-}
-
 /** Picking a CRM names the connection after it, unless the partner already typed a name. */
 function onPick(id: string): void {
   const picked = props.choices.find((item) => item.id === id)
@@ -270,6 +286,8 @@ function onPick(id: string): void {
   const known = props.choices.some((item) => item.name === draft.value.name)
   if (draft.value.name.trim() === '' || known) draft.value.name = picked.name
   draft.value.values = {}
+  optionalOpen.value = false
+  modelSeen.value = false
 }
 
 async function run(dry: boolean): Promise<void> {
@@ -349,9 +367,9 @@ async function checkNow(): Promise<void> {
   color: var(--lm-primary);
   display: grid;
   flex-shrink: 0;
-  height: 32px;
+  height: 36px;
   place-items: center;
-  width: 32px;
+  width: 36px;
 }
 
 .crm-head__title {
@@ -428,52 +446,36 @@ async function checkNow(): Promise<void> {
   gap: 22px;
 }
 
-.crm-block {
+.crm-details {
   display: grid;
   gap: 10px;
+}
+
+.crm-block {
+  display: grid;
+  gap: 12px;
 }
 
 .crm-block h3 {
   align-items: center;
   display: flex;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   gap: 8px;
-  letter-spacing: 0.3px;
+  line-height: 28px;
   margin: 0;
-  text-transform: uppercase;
 }
 
 .crm-opt {
   color: var(--lm-muted);
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .crm-hint {
   color: var(--lm-muted);
   font-size: 13px;
   margin: 0;
-}
-
-.crm-field {
-  display: grid;
-  gap: 5px;
-}
-
-.crm-label {
-  align-items: center;
-  color: var(--lm-muted);
-  display: flex;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 4px;
-}
-
-.crm-req {
-  font-style: normal;
 }
 
 .crm-scope.ui-segmented {
@@ -486,45 +488,42 @@ async function checkNow(): Promise<void> {
   min-width: 0;
 }
 
-.crm-control {
-  display: block;
-  position: relative;
-}
-
-.crm-control--secret :deep(.ui-input) {
-  padding-right: 40px;
-}
-
-.crm-reveal {
+.crm-more {
   align-items: center;
+  align-self: start;
   background: transparent;
   border: 0;
   border-radius: 8px;
-  color: #2a1e62;
+  color: var(--lm-primary-deep);
   cursor: pointer;
-  display: flex;
-  height: 34px;
-  justify-content: center;
-  padding: 0;
-  position: absolute;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 34px;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 4px 8px 4px 2px;
 }
 
-.crm-reveal:hover {
+.crm-more:hover {
   background: #f7f4ff;
 }
 
-.crm-reveal:focus-visible {
+.crm-more:focus-visible {
   outline: 2px solid #9486ff;
   outline-offset: 1px;
 }
 
-.crm-sub {
-  color: var(--lm-muted);
-  font-size: 12px;
+.crm-more__count {
+  background: #ece8ff;
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 0 7px;
+}
+
+.crm-optional {
+  display: grid;
+  gap: 10px;
 }
 
 .crm-note {
@@ -543,6 +542,7 @@ async function checkNow(): Promise<void> {
 .crm-actions {
   display: flex;
   gap: 10px;
+  margin-top: 4px;
 }
 
 .crm-warn {
@@ -562,8 +562,8 @@ async function checkNow(): Promise<void> {
   text-transform: none;
 }
 
-.crm-badge--ok { background: #d9f7e5; color: #0b6b34; }
-.crm-badge--bad { background: #fde0e0; color: #a1181d; }
+.crm-badge--ok { background: var(--success-soft); color: var(--success-strong); font-weight: 600; }
+.crm-badge--bad { background: #fde8ed; color: #b3203f; font-weight: 600; }
 
 .crm-code {
   background: #10132d;

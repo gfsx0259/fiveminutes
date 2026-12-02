@@ -87,6 +87,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.factor-setup {
+  border-radius: var(--lm-radius);
+}
+
 .factor-setup__title {
   font-size: 16px;
   font-weight: 600;

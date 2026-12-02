@@ -10,6 +10,8 @@ export interface CrmField {
 /** A CRM a partner may connect. The recipe itself stays with the admin. */
 export interface CrmChoice {
   id: string
+  /** Stable name of the CRM; the logo is looked up by it. */
+  slug: string
   name: string
   fields: CrmField[]
   canPull: boolean
@@ -19,6 +21,7 @@ export interface CrmConnection {
   id: string
   adapterId: string
   adapterName: string
+  adapterSlug: string
   canPull: boolean
   name: string
   scope: CrmScope
@@ -96,7 +99,7 @@ export function scopeLabel(scope: CrmScope): string {
 }
 
 /** Words that stay in capitals inside a field caption. */
-const ACRONYMS = new Set(['API', 'URL', 'ID', 'CRM', 'IP', 'UTM', 'FTD', 'CPA', 'CPL', 'SMS', 'UUID', 'HTTP', 'HTTPS', 'JWT'])
+const ACRONYMS = new Set(['API', 'URL', 'ID', 'CRM', 'IP', 'UTM', 'FTD', 'CPA', 'CPL', 'SMS', 'UUID', 'HTTP', 'HTTPS', 'JWT', 'AI', 'GI', 'CI', 'MPC'])
 
 /** `API_DATA_URL` reads as "API data URL": the adapter has no separate caption for a field. */
 export function labelOf(key: string): string {

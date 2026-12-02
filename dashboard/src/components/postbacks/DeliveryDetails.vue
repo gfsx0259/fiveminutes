@@ -2,10 +2,7 @@
   <div class="dd">
     <div class="dd__block">
       <span class="dd__title">Request</span>
-      <pre><b>{{ delivery.method }}</b> {{ delivery.url }}<template v-for="(value, name) in delivery.headers" :key="name">
-{{ name }}: {{ value }}</template><template v-if="delivery.body">
-
-{{ delivery.body }}</template></pre>
+      <HttpText :request="{ method: delivery.method, url: delivery.url, headers: delivery.headers, body: delivery.body }" />
     </div>
     <div class="dd__block">
       <span class="dd__title">
@@ -14,7 +11,7 @@
         <em v-if="delivery.durationMs !== null">{{ delivery.durationMs }} ms</em>
       </span>
       <pre v-if="delivery.error" class="dd__error">{{ delivery.error }}</pre>
-      <pre v-if="delivery.responseBody">{{ delivery.responseBody }}</pre>
+      <HttpText v-if="delivery.responseBody" :text="delivery.responseBody" />
       <pre v-if="!delivery.error && !delivery.responseBody" class="dd__muted">Empty body</pre>
       <span v-if="delivery.status === 'pending'" class="dd__note">Next try {{ new Date(delivery.nextAttemptAt).toLocaleTimeString() }}</span>
     </div>
@@ -22,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import HttpText from '@/components/HttpText.vue'
 import type { Delivery } from '@/postbacks'
 
 defineProps<{ delivery: Delivery }>()
@@ -55,6 +53,7 @@ defineProps<{ delivery: Delivery }>()
   text-transform: none;
 }
 
+.dd :deep(pre),
 .dd pre {
   background: #10132d;
   border-radius: 10px;
@@ -67,10 +66,6 @@ defineProps<{ delivery: Delivery }>()
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-all;
-}
-
-.dd pre b {
-  color: #8ff0b6;
 }
 
 .dd__error {

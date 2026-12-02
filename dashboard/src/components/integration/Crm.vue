@@ -42,7 +42,7 @@
         @click="edit(connection)"
       >
         <header class="card__top">
-          <span class="card__icon"><v-icon icon="mdi-lan-connect" size="20" /></span>
+          <CrmLogo :slug="connection.adapterSlug" :size="36" />
           <div class="card__title">
             <b>{{ connection.name }}</b>
             <small>{{ connection.adapterName }}</small>
@@ -92,6 +92,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import CrmLogo from '@/components/integration/CrmLogo.vue'
 import CrmPanel from '@/components/integration/CrmPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { confirmAction } from '@/composables/useConfirm'
@@ -421,17 +422,6 @@ button.route__to:hover {
   align-items: center;
   display: flex;
   gap: 12px;
-}
-
-.card__icon {
-  background: var(--lm-lavender);
-  border-radius: 10px;
-  color: var(--lm-primary);
-  display: grid;
-  flex-shrink: 0;
-  height: 36px;
-  place-items: center;
-  width: 36px;
 }
 
 .card__title {

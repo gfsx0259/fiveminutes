@@ -15,7 +15,7 @@
     <ul v-else class="log__list">
       <li v-for="entry in entries" :key="entry.id + entry.attempt" class="entry">
         <button type="button" class="entry__row" :aria-expanded="open === entry.id" @click="open = open === entry.id ? '' : entry.id">
-          <span class="dot" :class="`dot--${entry.status}`" :title="entry.status" />
+          <StatusIcon :tone="toneOf(entry.status)" :label="entry.status" />
           <span class="entry__what">
             <b>{{ title(entry) }}</b>
             <small>{{ subtitle(entry) }}</small>
@@ -33,14 +33,11 @@
           <template v-if="entry.url">
             <div class="code">
               <span class="code__title">Request</span>
-              <pre><b>{{ entry.method }}</b> {{ entry.url }}<template v-for="(value, name) in entry.headers" :key="name">
-{{ name }}: {{ value }}</template><template v-if="entry.body">
-
-{{ entry.body }}</template></pre>
+              <HttpText :request="{ method: entry.method, url: entry.url, headers: entry.headers, body: entry.body }" />
             </div>
             <div class="code">
               <span class="code__title">Response <em v-if="entry.responseCode !== null">{{ entry.responseCode }}</em><em v-if="entry.durationMs">{{ entry.durationMs }} ms</em></span>
-              <pre v-if="entry.responseBody">{{ entry.responseBody }}</pre>
+              <HttpText v-if="entry.responseBody" :text="entry.responseBody" />
               <pre v-else class="code__muted">Empty body</pre>
             </div>
           </template>
@@ -54,8 +51,14 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import HttpText from '@/components/HttpText.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import type { CrmDelivery } from '@/crmConnections'
+
+function toneOf(status: 'sent' | 'retry' | 'failed'): 'ok' | 'bad' | 'wait' {
+  return status === 'sent' ? 'ok' : status === 'failed' ? 'bad' : 'wait'
+}
 
 defineProps<{
   entries: CrmDelivery[]
@@ -170,18 +173,6 @@ function ago(at: string): string {
   background: var(--lm-lavender);
 }
 
-.dot {
-  background: #c9ccdf;
-  border-radius: 50%;
-  flex-shrink: 0;
-  height: 9px;
-  width: 9px;
-}
-
-.dot--sent { background: #1fb86a; }
-.dot--retry { background: #f2a516; }
-.dot--failed { background: #d6393f; }
-
 .entry__what {
   display: grid;
   flex: 1;
@@ -275,6 +266,7 @@ function ago(at: string): string {
   text-transform: none;
 }
 
+.code :deep(pre),
 .code pre {
   background: #10132d;
   border-radius: 10px;
@@ -289,9 +281,6 @@ function ago(at: string): string {
   word-break: break-all;
 }
 
-.code pre b {
-  color: #8ff0b6;
-}
 
 .code__muted {
   color: #6f759c !important;
