@@ -3,7 +3,10 @@
     <div class="page-head">
       <div>
         <h1>Team</h1>
-        <p>Teams, people and who sees what. Every team sees only its own {{ profile === 'buyer' ? 'leads, demands and earnings' : 'orders, leads and spend' }}, and everything below it.</p>
+        <p>
+          Teams, people and who sees what
+          <UiHint :text="`Every team sees only its own ${profile === 'buyer' ? 'leads, demands and earnings' : 'orders, leads and spend'}, and everything below it.`" />
+        </p>
       </div>
       <div class="team-page__actions">
         <PeriodPicker v-if="showStats && tab === 'structure'" v-model="choice" :now="now" />
@@ -26,16 +29,32 @@
       <span class="team-place__hint">You see this team and everything below it</span>
     </div>
 
+    <UiBanner
+      v-if="budgetNotice"
+      class="team-alert"
+      :tone="budgetNotice.over ? 'danger' : 'warning'"
+      icon="mdi-cash-lock"
+      :title="budgetNotice.title"
+      :text="budgetNotice.text"
+    >
+      <UiButton
+        v-for="alert in budgetAlerts.filter((item) => item.team.manageable)"
+        :key="alert.team.id"
+        variant="outline"
+        icon="mdi-cash-edit"
+        @click="openBudget(alert.team)"
+      >
+        {{ alert.team.name }}
+      </UiButton>
+    </UiBanner>
+
     <div v-if="roster?.viewer.lead" class="team-tabs">
-      <UiSegmented v-model="tab" :items="tabItems" />
+      <UiSegmented v-model="tab" :items="tabItems" variant="tabs" />
     </div>
 
     <UiCard v-if="tab === 'structure'" title="Structure" :subtitle="structureSubtitle">
       <template #actions>
-        <div class="team-search">
-          <v-icon icon="mdi-magnify" size="18" />
-          <input v-model="query" type="search" placeholder="Find a team or a person" aria-label="Find a team or a person">
-        </div>
+        <UiSearch v-model="query" placeholder="Find a team or a person" />
       </template>
 
       <div v-if="isEmpty" class="team-empty">
@@ -51,12 +70,12 @@
       <div v-else class="team-tree" role="treegrid">
         <div class="team-tree__row team-tree__row--head" :class="{ 'team-tree__row--stats': showStats }">
           <span>Name</span>
-          <span>Role</span>
+          <span class="team-tree__role">Role</span>
           <template v-if="showStats">
             <span class="team-tree__num">Leads</span>
             <span class="team-tree__num">{{ statLabels.money }}</span>
             <span class="team-tree__num team-tree__num--approved">{{ statLabels.wins }}</span>
-            <span class="team-tree__num">{{ statLabels.rate }}</span>
+            <span class="team-tree__num team-tree__num--rate">{{ statLabels.rate }}</span>
           </template>
           <span class="team-tree__budget">{{ roster?.hasBudget ? 'Budget' : 'Balance' }}</span>
           <span />
@@ -83,10 +102,14 @@
             <v-icon :icon="iconOf(row)" size="18" class="team-tree__icon" />
             <span class="team-tree__label">
               <strong v-if="row.kind !== 'person'">{{ row.label }}</strong>
-              <span v-else>{{ row.label }}</span>
+              <span v-else class="team-tree__person" :title="row.label">{{ row.label }}</span>
+              <small v-if="row.kind === 'person' && row.role" class="team-tree__role-inline">{{ row.role }}</small>
               <span v-if="row.self" class="team-you">you</span>
               <StatusChip v-if="row.member?.status === 'invited'" status="pending" :label="inviteLabel(row.member)" />
               <StatusChip v-if="row.member?.status === 'expired'" status="rejected" label="Invite expired" />
+              <button v-if="row.member?.status === 'expired' && row.member.manageable" type="button" class="team-tree__resend" @click="renew(row.member)">
+                <v-icon icon="mdi-email-sync-outline" size="14" />Resend
+              </button>
               <small v-if="row.kind !== 'person'">{{ row.caption }}</small>
             </span>
           </span>
@@ -95,7 +118,7 @@
             <span class="team-tree__num" data-label="Leads">{{ row.stats ? row.stats.leads.toLocaleString('en-US') : '—' }}</span>
             <span class="team-tree__num" :data-label="statLabels.money" :title="row.stats ? dollars(row.stats.money) : undefined">{{ row.stats ? wholeDollars(row.stats.money) : '—' }}</span>
             <span class="team-tree__num team-tree__num--approved" :data-label="statLabels.wins">{{ row.stats ? row.stats.wins.toLocaleString('en-US') : '—' }}</span>
-            <span class="team-tree__num" :data-label="statLabels.rate">{{ row.stats && row.stats.rate !== null ? percent(row.stats.rate) : '—' }}</span>
+            <span class="team-tree__num team-tree__num--rate" :data-label="statLabels.rate">{{ row.stats && row.stats.rate !== null ? percent(row.stats.rate) : '—' }}</span>
           </template>
           <span class="team-tree__budget">
             <template v-if="row.team?.budget">
@@ -110,7 +133,10 @@
                   {{ whole(row.team.budget.leftCents) }} left of {{ compact(row.team.budget.budgetCents) }}{{ periodShort(row.team.budget.period) }}
                 </small>
               </template>
-              <small v-else>No limit · {{ whole(row.team.budget.spentCents + row.team.budget.reservedCents) }} used</small>
+              <span v-else class="team-tree__nolimit">
+                <small>No limit · {{ whole(row.team.budget.spentCents + row.team.budget.reservedCents) }} used</small>
+                <button v-if="row.team.manageable" type="button" class="team-tree__setlimit" @click="openBudget(row.team)">Set limit</button>
+              </span>
             </template>
             <small v-else-if="row.kind === 'account' && balance !== null">Balance {{ whole(balance) }}</small>
           </span>
@@ -130,17 +156,43 @@
     </UiCard>
 
     <UiCard v-else title="Activity" subtitle="Who changed what in the teams you lead, newest first">
-      <div v-if="activityLoading" class="team-tree__nothing">Loading…</div>
-      <div v-else-if="events.length === 0" class="team-tree__nothing">Nothing happened yet</div>
-      <ul v-else class="team-activity">
-        <li v-for="event in events" :key="event.id" class="team-activity__item">
-          <v-icon :icon="eventIcon(event.action)" size="18" class="team-tree__icon" />
-          <div class="team-activity__text">
-            <span><strong>{{ event.label }}</strong> · {{ eventSummary(event) }}</span>
-            <small>{{ event.actor }} · {{ when(event.at) }}</small>
-          </div>
-        </li>
-      </ul>
+      <template #actions>
+        <UiSegmented v-model="activityKind" :items="activityKinds" />
+      </template>
+      <div v-if="activityLoading" class="team-activity__loading">
+        <div v-for="index in 6" :key="index" class="team-activity__item">
+          <UiSkeleton width="18px" height="18px" radius="6px" />
+          <div class="team-activity__text"><UiSkeleton width="55%" /><UiSkeleton width="30%" height="11px" class="mt-2" /></div>
+        </div>
+      </div>
+      <UiEmpty
+        v-else-if="activityDays.length === 0"
+        icon="mdi-history"
+        :title="events.length ? 'Nothing of this kind yet' : 'Nothing happened yet'"
+        text="New teams, invites, budget changes and orders show up here."
+        compact
+        plain
+      />
+      <template v-else>
+        <section v-for="group in activityDays" :key="group.title" class="team-activity__day">
+          <h3>{{ group.title }}</h3>
+          <ul class="team-activity">
+            <li v-for="entry in group.entries" :key="entry.key" class="team-activity__item" :data-kind="kindOf(entry.action)">
+              <span class="team-activity__icon"><v-icon :icon="eventIcon(entry.action)" size="16" /></span>
+              <div class="team-activity__text">
+                <span>
+                  <strong>{{ entry.label }}</strong>
+                  · {{ entry.summary }}
+                </span>
+                <small>{{ entry.actor }} · {{ entry.time }}</small>
+              </div>
+            </li>
+          </ul>
+        </section>
+        <div v-if="activityHidden > 0" class="team-activity__more">
+          <UiButton variant="outline" icon="mdi-chevron-down" @click="activityLimit += 60">Show more · {{ activityHidden.toLocaleString('en-US') }} left</UiButton>
+        </div>
+      </template>
     </UiCard>
 
     <TeamMemberDialog v-if="roster" v-model="memberOpen" :roster="roster" :member="editingMember" :team="targetTeam" @saved="onMemberSaved" />
@@ -151,6 +203,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, apiDelete, apiPost } from '@/api'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -160,12 +213,20 @@ import TeamUnitDialog from '@/components/TeamUnitDialog.vue'
 import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiSearch from '@/components/ui/UiSearch.vue'
+import UiBanner from '@/components/ui/UiBanner.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { askConfirm, confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
+import { usePeriodChoice } from '@/composables/usePeriod'
+import { dayTitle } from '@/dates'
+import { orderDisplayId } from '@/orderDisplay'
 import { copyText } from '@/copyText'
 import { compactDollars, dollars, wholeDollars } from '@/money'
-import { between, choicePeriodOf, percent, purchasesOf, totalsOf, type PeriodChoice, type Purchase } from '@/purchases'
+import { between, choicePeriodOf, percent, purchasesOf, timeOf, totalsOf, type Purchase } from '@/purchases'
 import { supplyTotalsOf } from '@/supply'
 import { purchaseStats, supplyStats, TEAM_STAT_LABELS, type TeamRowStats } from '@/teamStats'
 import { useLeadStore } from '@/stores/leads'
@@ -203,7 +264,15 @@ const tabItems = [
 const error = ref('')
 const tab = ref<'structure' | 'activity'>('structure')
 const query = ref('')
-const choice = ref<PeriodChoice>({ key: '30', from: '', to: '' })
+const choice = usePeriodChoice()
+const activityKind = ref<'all' | 'people' | 'budget' | 'orders'>('all')
+const activityLimit = ref(60)
+const activityKinds = [
+  { title: 'All', value: 'all' },
+  { title: 'People and teams', value: 'people' },
+  { title: 'Budgets', value: 'budget' },
+  { title: 'Orders', value: 'orders' },
+]
 const now = ref(Date.now())
 const collapsed = ref(new Set<string>())
 const memberOpen = ref(false)
@@ -427,10 +496,6 @@ function day(iso: string | null): string {
   return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''
 }
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
 function inviteLabel(member: TeamMember): string {
   return member.expiresAt ? `Invited · until ${day(member.expiresAt)}` : 'Invited'
 }
@@ -490,10 +555,7 @@ async function act(row: TreeRow, action: string): Promise<void> {
   if (action === 'subteam') openUnit(null, unit?.id ?? null)
   if (action === 'edit' && unit) openUnit(unit, unit.parentId)
   if (action === 'team-id' && unit && await copyText(unit.id)) showToast(`Team ID of ${unit.name} copied, send it as team_id`)
-  if (action === 'budget' && unit) {
-    budgetUnit.value = unit
-    budgetOpen.value = true
-  }
+  if (action === 'budget' && unit) openBudget(unit)
   if (action === 'delete' && unit) await removeUnit(unit)
   if (action === 'access' && member) {
     editingMember.value = member
@@ -595,13 +657,97 @@ function eventSummary(event: TeamEvent): string {
     case 'owner.changed': return `${detail(event, 'from')} → ${detail(event, 'to')}, former owner ${detail(event, 'formerOwner')}`
     case 'budget.changed': return `${detail(event, 'team')}: ${centsDetail(event, 'budgetCents')}${periodSuffix(detail(event, 'period') as BudgetPeriodId)}`
     case 'budget.alert': return `${detail(event, 'team')} used ${detail(event, 'threshold')}%: ${centsDetail(event, 'usedCents')} of ${centsDetail(event, 'budgetCents')}`
-    case 'order.opened': return `order ${detail(event, 'order').slice(0, 8)}, ${detail(event, 'volume')} leads`
-    case 'order.moved': return `order ${detail(event, 'order').slice(0, 8)}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
-    case 'demand.opened': return `demand ${detail(event, 'demand').slice(0, 8)}, ${detail(event, 'volume')} leads`
-    case 'demand.moved': return `demand ${detail(event, 'demand').slice(0, 8)}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
+    case 'order.opened': return `${orderDisplayId(detail(event, 'order'))}, ${detail(event, 'volume')} leads`
+    case 'order.moved': return `${orderDisplayId(detail(event, 'order'))}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
+    case 'demand.opened': return `${orderDisplayId(detail(event, 'demand'))}, ${detail(event, 'volume')} leads`
+    case 'demand.moved': return `${orderDisplayId(detail(event, 'demand'))}: ${detail(event, 'from') || 'Whole account'} → ${detail(event, 'to') || 'Whole account'}`
     case 'data.exported': return `${detail(event, 'rows')} rows of ${detail(event, 'kind')}`
     default: return detail(event, 'email')
   }
+}
+
+function kindOf(action: string): 'people' | 'budget' | 'orders' {
+  if (action.startsWith('budget.')) return 'budget'
+  if (action.startsWith('order.') || action.startsWith('demand.') || action.startsWith('data.')) return 'orders'
+  return 'people'
+}
+
+interface ActivityEntry {
+  key: string
+  action: string
+  label: string
+  summary: string
+  actor: string
+  time: string
+  count: number
+  day: string
+}
+
+const shownEvents = computed(() => events.value.filter((event) => activityKind.value === 'all' || kindOf(event.action) === activityKind.value))
+
+const activityEntries = computed((): ActivityEntry[] => {
+  const entries: ActivityEntry[] = []
+  for (const event of shownEvents.value) {
+    const at = Date.parse(event.at)
+    const day = dayTitle(at, now.value)
+    const last = entries.at(-1)
+    if (last && last.action === event.action && last.actor === event.actor && last.day === day && (event.action === 'order.opened' || event.action === 'demand.opened')) {
+      last.count += 1
+      last.summary = event.action === 'order.opened' ? `${last.count} orders` : `${last.count} demands`
+      last.time = `${timeOf(at)}–${last.time.split('–').at(-1)}`
+      continue
+    }
+    entries.push({ key: event.id, action: event.action, label: event.label, summary: eventSummary(event), actor: event.actor, time: timeOf(at), count: 1, day })
+  }
+  return entries
+})
+
+const activityHidden = computed(() => Math.max(0, activityEntries.value.length - activityLimit.value))
+
+const activityDays = computed(() => {
+  const days: { title: string, entries: ActivityEntry[] }[] = []
+  for (const entry of activityEntries.value.slice(0, activityLimit.value)) {
+    const last = days.at(-1)
+    if (last && last.title === entry.day) {
+      last.entries.push(entry)
+    } else {
+      days.push({ title: entry.day, entries: [entry] })
+    }
+  }
+  return days
+})
+
+const budgetAlerts = computed(() => (roster.value?.teams ?? [])
+  .filter((unit) => unit.budget?.budgetCents !== null && unit.budget?.budgetCents !== undefined && (unit.budget.usedPercent ?? 0) >= 80)
+  .sort((left, right) => (right.budget?.usedPercent ?? 0) - (left.budget?.usedPercent ?? 0))
+  .slice(0, 3)
+  .map((unit) => {
+    const budget = unit.budget!
+    const used = budget.usedPercent ?? 0
+    return {
+      team: unit,
+      used,
+      left: `${whole(budget.leftCents)} left${periodSuffix(budget.period)}`,
+      over: used >= 100,
+      title: used >= 100 ? `${unit.name} has used its whole budget` : `${unit.name} has used ${used}% of its budget`,
+      text: `${whole(budget.leftCents)} left of ${whole(budget.budgetCents)}${periodSuffix(budget.period)}. ${used >= 100 ? 'The team cannot open new orders until you raise the budget or the period starts again.' : 'The team cannot open an order that does not fit what is left.'}`,
+    }
+  }))
+
+const budgetNotice = computed(() => {
+  const alerts = budgetAlerts.value
+  if (!alerts.length) return null
+  const over = alerts.some((alert) => alert.over)
+  return {
+    over,
+    title: alerts.length === 1 ? alerts[0]!.title : `${alerts.length} teams are close to their budget`,
+    text: `${alerts.map((alert) => `${alert.team.name} ${alert.used}%, ${alert.left}`).join(' · ')}. A team cannot open an order that does not fit what is left.`,
+  }
+})
+
+function openBudget(unit: TeamUnit): void {
+  budgetUnit.value = unit
+  budgetOpen.value = true
 }
 
 function eventIcon(action: string): string {
@@ -636,6 +782,19 @@ async function reload(): Promise<void> {
 watch(tab, (value) => {
   if (value === 'activity') void loadEvents()
 })
+
+watch(activityKind, () => {
+  activityLimit.value = 60
+})
+
+const route = useRoute()
+const router = useRouter()
+
+watch(() => [route.query.invite, roster.value] as const, ([invite, loaded]) => {
+  if (invite !== '1' || !loaded) return
+  void router.replace({ query: {} })
+  if (loaded.viewer.canBuild) openInvite(viewerTeam.value)
+}, { immediate: true })
 
 watch(
   () => session.hasTeams,
@@ -687,23 +846,6 @@ onBeforeUnmount(() => {
   display: flex;
 }
 
-.team-search {
-  align-items: center;
-  border: 1px solid var(--lm-border);
-  border-radius: 10px;
-  color: var(--lm-muted);
-  display: flex;
-  gap: 6px;
-  padding: 6px 10px;
-}
-
-.team-search input {
-  border: 0;
-  font-size: 13px;
-  min-width: 200px;
-  outline: none;
-}
-
 .team-empty {
   align-items: center;
   color: var(--lm-muted);
@@ -731,6 +873,7 @@ onBeforeUnmount(() => {
 }
 
 .team-tree {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
 }
@@ -761,6 +904,11 @@ onBeforeUnmount(() => {
   font-weight: 700;
   letter-spacing: 0.02em;
   min-height: 38px;
+}
+
+.team-tree__row--head .team-tree__role {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .team-tree__row--account {
@@ -823,6 +971,18 @@ onBeforeUnmount(() => {
   font-weight: 650;
 }
 
+.team-tree__role-inline {
+  display: none;
+}
+
+.team-tree__person {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .team-tree__label small {
   color: var(--lm-muted);
   font-size: 12px;
@@ -861,6 +1021,10 @@ onBeforeUnmount(() => {
 
 .team-tree__row--head .team-tree__budget {
   border-left-color: transparent;
+}
+
+.team-tree__budget small {
+  line-height: 1.3;
 }
 
 .team-tree__budget-top {
@@ -969,24 +1133,110 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-@media (max-width: 1360px) {
+.team-alert {
+  margin-bottom: 12px;
+}
+
+.team-tree__resend,
+.team-tree__setlimit {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--lm-primary-deep);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 4px;
+  padding: 2px 6px;
+}
+
+.team-tree__resend:hover,
+.team-tree__setlimit:hover {
+  background: var(--lm-lavender);
+}
+
+.team-tree__nolimit {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.team-activity__day h3 {
+  color: var(--lm-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin: 14px 0 4px;
+  text-transform: uppercase;
+}
+
+.team-activity__day:first-child h3 {
+  margin-top: 0;
+}
+
+.team-activity__icon {
+  align-items: center;
+  background: var(--lm-lavender);
+  border-radius: 8px;
+  color: var(--lm-primary);
+  display: inline-flex;
+  flex: 0 0 30px;
+  height: 30px;
+  justify-content: center;
+}
+
+.team-activity__item[data-kind='budget'] .team-activity__icon {
+  background: var(--yellow-soft);
+  color: var(--yellow-strong);
+}
+
+.team-activity__item[data-kind='orders'] .team-activity__icon {
+  background: #e8efff;
+  color: #345caa;
+}
+
+
+.team-activity__more {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+@container (max-width: 980px) {
   .team-tree__row--stats {
+    column-gap: 14px;
     grid-template-columns:
-      minmax(200px, 2.4fr) minmax(64px, 0.7fr) minmax(52px, 0.6fr) minmax(80px, 0.9fr)
-      minmax(52px, 0.5fr) minmax(190px, 1.7fr) 32px;
+      minmax(170px, 2.6fr) minmax(48px, 0.6fr) minmax(72px, 0.9fr)
+      minmax(44px, 0.5fr) minmax(150px, 1.7fr) 32px;
   }
 
+  .team-tree__row--stats .team-tree__role,
   .team-tree__num--approved {
+    display: none;
+  }
+
+  .team-tree__row--stats .team-tree__label .team-tree__role-inline {
+    color: var(--lm-muted);
+    display: inline;
+    font-weight: 600;
+  }
+}
+
+@container (max-width: 700px) {
+  .team-tree__row--stats {
+    grid-template-columns: minmax(150px, 1fr) 52px 80px minmax(130px, 0.8fr) 32px;
+  }
+
+  .team-tree__num--rate {
     display: none;
   }
 }
 
 @media (max-width: 760px) {
-  .team-search input {
-    min-width: 0;
-    width: 100%;
-  }
-
   .team-tree__row,
   .team-tree__row--stats {
     gap: 4px 12px;

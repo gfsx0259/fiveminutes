@@ -1,7 +1,23 @@
 <template>
   <div class="wallet-activity">
-    <p v-if="entries.length === 0" class="wallet-activity__empty">No wallet activity yet</p>
-    <div v-for="entry in entries" :key="entry.key" class="wallet-activity__row">
+    <template v-if="loading">
+      <div v-for="index in 5" :key="index" class="wallet-activity__row">
+        <UiSkeleton width="34px" height="34px" radius="10px" />
+        <div class="wallet-activity__text"><UiSkeleton width="70%" /><UiSkeleton width="40%" height="11px" class="mt-2" /></div>
+        <UiSkeleton width="64px" />
+      </div>
+    </template>
+    <UiEmpty
+      v-else-if="entries.length === 0"
+      icon="mdi-wallet-outline"
+      title="No wallet activity yet"
+      text="Top-ups and lead charges show up here."
+      compact
+      plain
+    />
+    <template v-for="(entry, index) in loading ? [] : entries" :key="entry.key">
+    <p v-if="index === 0 || entries[index - 1]?.day !== entry.day" class="wallet-activity__day">{{ entry.day }}</p>
+    <div class="wallet-activity__row">
       <span class="wallet-activity__icon" :data-flow="entry.incoming ? 'in' : 'out'">
         <v-icon :icon="entry.icon" size="17" />
       </span>
@@ -13,24 +29,32 @@
         {{ entry.incoming ? '+' : '−' }}{{ dollars(entry.amount) }}
       </span>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import { dayTitle } from '@/dates'
 import { dollars } from '@/money'
-import { HOUR, momentOf, timeOf, type Purchase } from '@/purchases'
+import { HOUR, timeOf, type Purchase } from '@/purchases'
 import type { WalletTransaction } from '@/stores/wallet'
 import { entryTypeOf, entryTypeView } from '@/walletEntries'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   transactions: WalletTransaction[]
   purchases: Purchase[]
   now: number
-}>()
+  loading?: boolean
+}>(), {
+  loading: false,
+})
 
 interface Entry {
   key: string
+  day: string
   at: number
   incoming: boolean
   amount: number
@@ -54,18 +78,20 @@ const entries = computed(() => {
     }
     rows.push({
       key: transaction.id,
+      day: dayTitle(at, props.now),
       at,
       incoming: type.incoming,
       amount: transaction.amountCents / 100,
       icon: type.icon,
       title: type.label,
-      meta: momentOf(at, props.now),
+      meta: timeOf(at),
     })
   }
   for (const [hour, list] of charges) {
     const geos = [...new Set(list.map((transaction) => countries.value.get(transaction.leadUuid ?? '') ?? '').filter(Boolean))]
     rows.push({
       key: `charges-${hour}`,
+      day: dayTitle(hour, props.now),
       at: hour + HOUR - 1,
       incoming: false,
       amount: list.reduce((sum, transaction) => sum + transaction.amountCents / 100, 0),
@@ -76,7 +102,7 @@ const entries = computed(() => {
         .join(' · '),
     })
   }
-  return rows.sort((left, right) => right.at - left.at).slice(0, 6)
+  return rows.sort((left, right) => right.at - left.at).slice(0, 5)
 })
 </script>
 
@@ -141,6 +167,19 @@ const entries = computed(() => {
 
 .wallet-activity__amount--in {
   color: var(--success-strong);
+}
+
+.wallet-activity__day {
+  color: var(--lm-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 10px 0 2px;
+  text-transform: uppercase;
+}
+
+.wallet-activity__day:first-child {
+  margin-top: 0;
 }
 
 .wallet-activity__empty {

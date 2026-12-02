@@ -367,6 +367,40 @@ html:has(.lm-nav-dialog) {
   width: 100%;
 }
 
+.lm-help-button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: #e0e2fb;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 14px;
+  gap: 14px;
+  min-height: 36px;
+  padding: 7px 3px;
+  text-align: left;
+  width: 100%;
+}
+
+.lm-help-button:hover {
+  color: #fff;
+}
+
+.lm-sidebar--rail .lm-help-button {
+  justify-content: center;
+}
+
+.lm-sidebar--rail .lm-help-button span {
+  display: none;
+}
+
+.lm-mobile-nav .lm-help-button,
+.lm-sidebar__footer--light .lm-help-button {
+  color: #fff;
+}
+
 .lm-sidebar__wave {
   bottom: 125px;
   height: 370px;
@@ -568,6 +602,47 @@ html:has(.lm-nav-dialog) {
   margin-left: auto;
 }
 
+.lm-quick {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--lm-border);
+  border-radius: 11px;
+  box-shadow: var(--lm-shadow);
+  color: var(--lm-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+}
+
+.lm-quick:hover {
+  border-color: #9486ff;
+  color: var(--lm-primary-deep);
+}
+
+.lm-quick .v-icon {
+  color: var(--lm-primary);
+}
+
+.lm-quick__text {
+  min-width: 90px;
+  text-align: left;
+}
+
+.lm-quick__kbd {
+  background: #f4f2ff;
+  border: 1px solid var(--lm-border);
+  border-radius: 6px;
+  color: var(--lm-primary-deep);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+}
+
 .lm-topbar__divider {
   border-left: 1px solid #d0cee4;
   height: 20px;
@@ -578,6 +653,10 @@ html:has(.lm-nav-dialog) {
   display: flex;
   flex-shrink: 0;
   gap: 10px;
+}
+
+.lm-topbar-wallet__pill:not(:has(.lm-topbar-wallet__deposit)) {
+  padding-right: 12px;
 }
 
 .lm-topbar-wallet__pill {
@@ -1084,6 +1163,17 @@ html:has(.lm-nav-dialog) {
   .lm-topbar__right {
     gap: 8px;
     min-width: 0;
+  }
+
+  .lm-quick__text,
+  .lm-quick__kbd {
+    display: none;
+  }
+
+  .lm-quick {
+    justify-content: center;
+    padding: 0;
+    width: 40px;
   }
 
   .lm-topbar-wallet--compact .lm-topbar-wallet__buy {

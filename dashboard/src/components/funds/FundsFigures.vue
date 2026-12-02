@@ -1,76 +1,40 @@
 <template>
-  <div class="funds-figures">
-    <div v-for="figure in figures" :key="figure.label" class="funds-figures__tile" :class="{ 'funds-figures__tile--main': figure.main }">
-      <div class="funds-figures__label">
-        <v-icon :icon="figure.icon" size="16" />
-        {{ figure.label }}
-      </div>
-      <strong class="funds-figures__value">{{ figure.value }}</strong>
-      <span class="funds-figures__note">{{ figure.note }}</span>
-    </div>
-  </div>
+  <StatGrid :count="figures.length" :hero="figures[0]?.hero === true">
+    <StatCard
+      v-for="figure in figures"
+      :key="figure.label"
+      :icon="figure.icon"
+      :label="figure.label"
+      :value="figure.value"
+      :note="figure.note"
+      :hint="figure.hint"
+      :tone="figure.tone"
+      :hero="figure.hero"
+      :main="figure.main"
+      :loading="loading"
+    />
+  </StatGrid>
 </template>
 
 <script setup lang="ts">
+import StatCard from '@/components/ui/StatCard.vue'
+import StatGrid from '@/components/ui/StatGrid.vue'
+
 export interface FundsFigure {
   label: string
   value: string
   note: string
   icon: string
+  hint?: string
+  tone?: 'primary' | 'success' | 'danger' | 'warning' | 'info'
   main?: boolean
+  hero?: boolean
 }
 
-defineProps<{
+withDefaults(defineProps<{
   figures: FundsFigure[]
-}>()
+  loading?: boolean
+}>(), {
+  loading: false,
+})
 </script>
-
-<style scoped>
-.funds-figures {
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
-.funds-figures__tile {
-  background: #fff;
-  border: 1px solid var(--lm-border);
-  border-radius: var(--lm-radius);
-  box-shadow: var(--lm-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 14px 16px;
-}
-
-.funds-figures__tile--main {
-  border-color: color-mix(in srgb, var(--lm-primary) 35%, var(--lm-border));
-}
-
-.funds-figures__label {
-  align-items: center;
-  color: var(--lm-muted);
-  display: flex;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 6px;
-}
-
-.funds-figures__label .v-icon {
-  color: var(--lm-primary);
-}
-
-.funds-figures__value {
-  color: var(--lm-foreground);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.funds-figures__note {
-  color: var(--lm-muted);
-  font-size: 12px;
-}
-</style>

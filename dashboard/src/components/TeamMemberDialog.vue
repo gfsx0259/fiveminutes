@@ -2,6 +2,7 @@
   <FormDialog
     :model-value="modelValue"
     :title="member ? `Access · ${member.email}` : 'Invite a person'"
+    :icon="member ? 'mdi-shield-account-outline' : 'mdi-account-plus-outline'"
     :hint="member ? 'Pick a role or set each right' : 'The person signs up with this email and works inside the chosen team'"
     :error="error"
     :submit-label="member ? 'Save access' : 'Send invite'"
@@ -26,7 +27,12 @@
       </div>
     </UiField>
 
-    <div class="team-rights" role="tree">
+    <button type="button" class="team-rights-toggle" :aria-expanded="rightsOpen" @click="rightsOpen = !rightsOpen">
+      <v-icon :icon="rightsOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'" size="18" />
+      {{ rightsOpen ? 'Hide rights' : `Customize rights · ${granted.size} on` }}
+    </button>
+
+    <div v-if="rightsOpen" class="team-rights" role="tree">
       <section v-for="section in sections" :key="section.title" class="team-rights__section" role="treeitem">
         <label class="team-rights__head">
           <input
@@ -93,6 +99,7 @@ const session = useSessionStore()
 const email = ref('')
 const teamId = ref('')
 const granted = ref(new Set<TeamPermission>())
+const rightsOpen = ref(false)
 
 const teamItems = computed(() => teamOptions(
   props.roster.teams,
@@ -190,6 +197,7 @@ watch(
     email.value = ''
     teamId.value = (props.member ? props.member.teamId : props.team ?? props.roster.viewer.teamId) ?? ''
     granted.value = new Set(props.member?.permissions ?? props.roster.roles.find((role) => role.id === 'view')?.permissions ?? [])
+    rightsOpen.value = matchedRole.value === null
   },
   { immediate: true },
 )
@@ -206,6 +214,26 @@ watch(
 .team-roles__hint {
   color: var(--lm-muted);
   font-size: 12px;
+}
+
+.team-rights-toggle {
+  align-items: center;
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--lm-primary-deep);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 4px 6px;
+}
+
+.team-rights-toggle:hover {
+  background: var(--lm-lavender);
 }
 
 .team-rights {

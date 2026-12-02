@@ -1,7 +1,7 @@
 <template>
   <div class="report-table">
     <div class="report-table__toolbar">
-      <div class="report-table__path">
+      <div v-if="groups.length > 1" class="report-table__path">
         <template v-for="(dimension, level) in groups" :key="level">
           <v-icon v-if="level > 0" icon="mdi-chevron-right" size="16" />
           <span class="report-table__chip">{{ dimensionLabel(dimension) }}</span>
@@ -86,7 +86,15 @@
             </td>
           </tr>
           <tr v-if="rows.length === 0">
-            <td :colspan="columns.length + 1" class="report-table__empty">No leads for this period and conditions</td>
+            <td :colspan="columns.length + 1" class="report-table__empty">
+              <UiEmpty
+                icon="mdi-chart-box-outline"
+                title="No leads for this period and conditions"
+                text="Pick a longer period or remove a condition."
+                compact
+                plain
+              />
+            </td>
           </tr>
         </tbody>
         <tfoot v-if="rows.length">
@@ -106,6 +114,7 @@
 import { computed, ref, watch } from 'vue'
 import CountryFlag from '@/components/CountryFlag.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { showToast } from '@/composables/useToast'
 import { copyText } from '@/copyText'
 import type { PurchaseTotals } from '@/purchases'

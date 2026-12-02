@@ -2,13 +2,13 @@
   <span class="funds-details">
     <strong>{{ request.methodLabel }}</strong>
     <small v-if="request.kind === 'deposit' && request.reference">
-      Tx <CopyableText :text="request.reference" max-width="220px" truncate toast-label="Reference" />
+      {{ isCrypto(request.method) ? 'Tx' : 'Ref' }} <CopyableText :text="request.reference" max-width="min(220px, 100%)" truncate toast-label="Reference" />
     </small>
     <small v-if="request.kind === 'withdrawal' && request.destination">
-      To <CopyableText :text="request.destination" max-width="220px" truncate toast-label="Payout details" />
+      To <CopyableText :text="request.destination" max-width="min(220px, 100%)" truncate toast-label="Payout details" />
     </small>
     <small v-if="request.payoutReference">
-      Paid <CopyableText :text="request.payoutReference" max-width="200px" truncate toast-label="Payout reference" />
+      Paid <CopyableText :text="request.payoutReference" max-width="min(200px, 100%)" truncate toast-label="Payout reference" />
     </small>
     <small v-if="amountNote(request)">{{ amountNote(request) }}</small>
     <small v-if="request.comment" class="funds-details__quote">“{{ request.comment }}”</small>
@@ -20,7 +20,7 @@
 
 <script setup lang="ts">
 import CopyableText from '@/components/CopyableText.vue'
-import { amountNote, type FundsRequest } from '@/funds'
+import { amountNote, isCrypto, type FundsRequest } from '@/funds'
 
 defineProps<{
   request: FundsRequest
@@ -32,8 +32,14 @@ defineProps<{
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
   padding: 6px 0;
+}
+
+.funds-details small > * {
+  min-width: 0;
 }
 
 .funds-details strong {

@@ -13,9 +13,11 @@ const props = withDefaults(defineProps<{
   previous: number
   points?: boolean
   good?: 'up' | 'down' | 'none'
+  format?: (value: number) => string
 }>(), {
   points: false,
   good: 'up',
+  format: (value: number) => Math.round(value).toLocaleString('en-US'),
 })
 
 const change = computed(() => {
@@ -28,6 +30,7 @@ const rising = computed(() => (change.value ?? 0) >= 0)
 
 const text = computed(() => {
   if (change.value === null) return ''
+  if (!props.points && Math.abs(change.value) >= 200) return props.format(Math.abs(props.current - props.previous))
   return `${Math.abs(change.value).toFixed(1)}${props.points ? ' pp' : '%'}`
 })
 

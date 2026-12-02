@@ -1,7 +1,22 @@
 <template>
   <div class="active-orders">
-    <p v-if="rows.length === 0" class="active-orders__empty">No active orders. Create one to receive fresh leads.</p>
-    <div v-for="row in rows" :key="row.order.id" class="active-orders__row">
+    <template v-if="loading">
+      <div v-for="index in 4" :key="index" class="active-orders__row">
+        <div><UiSkeleton width="70%" /><UiSkeleton width="90%" height="11px" class="mt-2" /></div>
+        <div><UiSkeleton height="6px" /><UiSkeleton width="60%" height="11px" class="mt-2" /></div>
+        <UiSkeleton width="80px" height="22px" radius="12px" />
+      </div>
+    </template>
+    <UiEmpty
+      v-else-if="rows.length === 0"
+      icon="mdi-clipboard-text-outline"
+      title="No open orders"
+      text="An order brings you fresh leads by country, traffic and hours. Leads in stock can be bought right away."
+      compact
+    >
+      <UiButton icon="mdi-cart-outline" @click="router.push('/stock')">Buy leads</UiButton>
+    </UiEmpty>
+    <div v-for="row in loading ? [] : rows" :key="row.order.id" class="active-orders__row">
       <div>
         <div class="active-orders__title">
           <CountryPick :code="row.order.geo" />
@@ -10,7 +25,7 @@
           <ModelTag :model="row.order.paymentModel" />
         </div>
         <div class="active-orders__meta">
-          #{{ row.order.id.slice(0, 8) }} · {{ row.day }} {{ row.order.opensAt }}–{{ row.order.closesAt }} {{ row.order.timezone || 'UTC' }} · {{ dollars(row.order.partnerPriceCents / 100) }} per lead
+          {{ orderDisplayId(row.order.id) }} · {{ row.day }} {{ row.order.opensAt }}–{{ row.order.closesAt }} {{ row.order.timezone || 'UTC' }} · {{ dollars(row.order.partnerPriceCents / 100) }} per lead
         </div>
       </div>
       <div>
@@ -35,7 +50,7 @@
         </button>
       </div>
     </div>
-    <router-link v-if="hidden > 0" class="active-orders__more" to="/orders">
+    <router-link v-if="!loading && hidden > 0" class="active-orders__more" to="/orders">
       +{{ hidden }} more {{ hidden === 1 ? 'order' : 'orders' }}
       <v-icon icon="mdi-arrow-right" size="14" />
     </router-link>
@@ -49,8 +64,14 @@ import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import TrafficSourceLabel from '@/components/TrafficSourceLabel.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import { showToast } from '@/composables/useToast'
 import { dollars, wholeDollars } from '@/money'
+import { useRouter } from 'vue-router'
 import { isScheduled, localDay, openOrdersOf } from '@/orderBook'
+import { orderDisplayId } from '@/orderDisplay'
 import { DAY } from '@/purchases'
 import { useMarketStore, type OrderRow } from '@/stores/market'
 
@@ -60,10 +81,13 @@ const props = withDefaults(defineProps<{
   orders: OrderRow[]
   now: number
   limit?: number
+  loading?: boolean
 }>(), {
   limit: 5,
+  loading: false,
 })
 
+const router = useRouter()
 const market = useMarketStore()
 const acting = ref('')
 const error = ref('')
@@ -93,13 +117,20 @@ function dayOf(order: OrderRow): string {
   return order.serviceOn ?? ''
 }
 
-async function act(order: OrderRow): Promise<void> {
+async function act(order: OrderRow, undo = false): Promise<void> {
+  const action = order.status === 'paused' ? 'resume' : 'pause'
   acting.value = order.id
   error.value = ''
   try {
-    await market.actOrder(order.id, order.status === 'paused' ? 'resume' : 'pause')
+    await market.actOrder(order.id, action)
+    if (!undo) {
+      showToast({
+        title: action === 'pause' ? 'Order paused, it gets no new leads' : 'Order resumed',
+        action: { label: 'Undo', run: () => { void act({ ...order, status: action === 'pause' ? 'paused' : 'in_progress' }, true) } },
+      })
+    }
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : 'Статус не сменился'
+    error.value = failure instanceof Error ? failure.message : 'The order status did not change'
   } finally {
     acting.value = ''
   }
@@ -118,7 +149,7 @@ async function act(order: OrderRow): Promise<void> {
   display: grid;
   font-size: 13px;
   gap: 16px;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr) 132px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.25fr) 132px;
   padding: 10px 2px;
 }
 
@@ -138,6 +169,11 @@ async function act(order: OrderRow): Promise<void> {
 
 .active-orders__dot {
   color: var(--lm-muted);
+}
+
+.active-orders__title .country-pick {
+  flex: none;
+  width: auto;
 }
 
 .active-orders__meta {

@@ -1,9 +1,24 @@
 <template>
   <div class="recent-leads">
+    <UiRowList v-if="mobile" :items="loading ? [] : rows" item-key="uuid" :loading="loading">
+      <template #row="{ item }">
+        <CountryPick :code="item.country" class="recent-leads__flag" />
+        <span class="recent-leads__phone-main">
+          <strong>{{ item.name }} <span class="recent-leads__muted">{{ leadDisplayId(item.uuid) }}</span></strong>
+          <small>{{ momentOf(item.at, now) }} · {{ dollars(item.cost) }} · {{ item.model.toUpperCase() }}</small>
+        </span>
+        <StatusChip :status="item.outcome" :label="outcomeView(item.outcome).label" :tone="outcomeView(item.outcome).tone" />
+      </template>
+      <template #empty>
+        <UiEmpty icon="mdi-account-multiple-outline" title="No leads yet" compact plain />
+      </template>
+    </UiRowList>
     <UiDataTable
+      v-else
       :headers="headers"
       :cell-copy-value="recentLeadCellCopy"
-      :items="rows"
+      :items="loading ? [] : rows"
+      :loading="loading"
       :items-per-page="-1"
       hide-default-footer
       item-value="uuid"
@@ -13,7 +28,7 @@
         <span class="recent-leads__muted">{{ momentOf(item.at, now) }}</span>
       </template>
       <template #item.name="{ item }">
-        <b>{{ item.name }}</b> <span class="recent-leads__muted">#{{ item.uuid.slice(0, 6) }}</span>
+        <b>{{ item.name }}</b> <span class="recent-leads__muted">{{ leadDisplayId(item.uuid) }}</span>
       </template>
       <template #item.country="{ item }">
         <CountryPick :code="item.country" />
@@ -31,7 +46,13 @@
         <StatusChip :status="item.outcome" :label="outcomeView(item.outcome).label" :tone="outcomeView(item.outcome).tone" />
       </template>
       <template #no-data>
-        <div class="recent-leads__empty">No purchased leads yet</div>
+        <UiEmpty
+          icon="mdi-account-multiple-outline"
+          title="No leads yet"
+          text="Leads you buy from stock or receive by orders show up here with the status you set."
+          compact
+          plain
+        />
       </template>
     </UiDataTable>
   </div>
@@ -44,15 +65,22 @@ import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import TrafficSourceLabel from '@/components/TrafficSourceLabel.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiRowList from '@/components/ui/UiRowList.vue'
+import { useViewport } from '@/viewport'
 import { dollars } from '@/money'
-import { momentOf, outcomeView, type Purchase } from '@/purchases'
+import { leadDisplayId } from '@/orderDisplay'
+import { momentOf, outcomeView, type Outcome, type Purchase } from '@/purchases'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { copyTextFromExportCell } from '@/tableCellCopy'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   purchases: Purchase[]
   now: number
-}>()
+  loading?: boolean
+}>(), {
+  loading: false,
+})
 
 const headers = prepareTableHeaders(
   [
@@ -65,15 +93,17 @@ const headers = prepareTableHeaders(
     { title: 'Status', key: 'outcome', sortable: false },
   ],
   {
-    at: 130,
+    at: 120,
     name: 160,
-    country: 96,
-    trafficSource: 132,
-    model: 88,
-    cost: 88,
-    outcome: 120,
+    country: 80,
+    trafficSource: 120,
+    model: 72,
+    cost: 84,
+    outcome: 150,
   },
 )
+
+const { mobile } = useViewport()
 
 type RecentLeadRow = {
   uuid: string
@@ -83,7 +113,7 @@ type RecentLeadRow = {
   trafficSource: string
   model: string
   cost: number
-  outcome: string
+  outcome: Outcome
 }
 
 function recentLeadCellCopy(key: string, item: Record<string, unknown>): string | null {
@@ -125,7 +155,25 @@ const rows = computed((): RecentLeadRow[] => props.purchases.slice(-7).reverse()
 }
 
 .recent-leads :deep(.v-table__wrapper > table) {
-  min-width: 760px;
+  min-width: 800px;
+}
+
+.recent-leads__flag {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.recent-leads__phone-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recent-leads__phone-main small {
+  color: var(--lm-muted);
+  font-size: 12px;
 }
 
 .recent-leads__muted {

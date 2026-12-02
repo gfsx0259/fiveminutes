@@ -2,7 +2,8 @@
   <FormDialog
     :model-value="modelValue"
     title="Withdraw"
-    hint="The amount is held from your balance right away and sent after a manager checks the request. If the request is rejected or you cancel it, the money comes back."
+    hint="The amount is held from your balance right away and sent once a manager checks the request. If it is rejected or you cancel it, the money comes back."
+    icon="mdi-bank-transfer-out"
     :error="error"
     submit-label="Request withdrawal"
     submit-icon="mdi-arrow-top-right"
@@ -11,14 +12,14 @@
     @update:model-value="emit('update:modelValue', $event)"
     @submit="submit"
   >
-    <UiField :label="`Amount, $ · ${money(balanceCents)} available`">
+    <UiField label="Receive with">
+      <FundsMethodSelect v-model="method" :methods="methods" />
+    </UiField>
+    <UiField :label="`Amount (${methodCurrency(method)}) · ${money(balanceCents)} available`">
       <div class="funds-amount">
-        <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="500" />
+        <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="e.g. 500" />
         <button type="button" class="funds-amount__max" :disabled="balanceCents < 100" @click="amount = (balanceCents / 100).toFixed(2)">Max</button>
       </div>
-    </UiField>
-    <UiField label="Receive with">
-      <UiSegmented v-model="method" :items="methods.map((item) => ({ title: item.label, value: item.id }))" />
     </UiField>
     <UiField :label="destinationLabel(method)">
       <UiTextarea
@@ -26,8 +27,8 @@
         :placeholder="method === 'wire' ? 'Beneficiary, IBAN, SWIFT, bank' : 'Your wallet address in this network'"
       />
     </UiField>
-    <UiField label="Comment">
-      <UiInput v-model="comment" placeholder="Optional" />
+    <UiField label="Comment (optional)">
+      <UiInput v-model="comment" :placeholder="`e.g. Payout, ${monthLabel()}`" />
     </UiField>
   </FormDialog>
 </template>
@@ -35,12 +36,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import FormDialog from '@/components/FormDialog.vue'
+import FundsMethodSelect from '@/components/funds/FundsMethodSelect.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { showToast } from '@/composables/useToast'
-import { centsOf, destinationLabel, money, type FundsMethod } from '@/funds'
+import { centsOf, destinationLabel, methodCurrency, money, monthLabel, type FundsMethod } from '@/funds'
 import { useFundsStore } from '@/stores/funds'
 
 const props = defineProps<{
@@ -110,13 +111,18 @@ async function submit(): Promise<void> {
 }
 
 .funds-amount__max {
-  border: 1px solid var(--lm-border);
-  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #cdd0e6;
+  border-radius: 10px;
   color: var(--lm-primary);
   font-size: 13px;
   font-weight: 600;
   height: var(--lm-control-height);
-  padding: 0 12px;
+  padding: 0 16px;
+}
+
+.funds-amount__max:not(:disabled):hover {
+  background: var(--lm-lavender);
 }
 
 .funds-amount__max:disabled {

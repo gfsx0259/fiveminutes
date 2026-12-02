@@ -69,12 +69,22 @@
         </v-card-text>
       </v-card>
     </div>
-    <v-card v-else elevation="12" rounded="lg">
-      <v-card-title class="form-dialog__title">
+    <v-card v-else elevation="12" rounded="lg" :class="{ 'form-dialog--featured': icon }">
+      <header v-if="icon" class="form-dialog__head">
+        <span class="form-dialog__badge"><v-icon :icon="icon" size="26" /></span>
+        <div class="form-dialog__heading">
+          <h2>{{ title }}</h2>
+          <p v-if="hint">{{ hint }}</p>
+        </div>
+        <button type="button" class="form-dialog__close" aria-label="Close" :disabled="loading" @click="emit('update:modelValue', false)">
+          <v-icon icon="mdi-close" size="22" />
+        </button>
+      </header>
+      <v-card-title v-else class="form-dialog__title">
         <span>{{ title }}</span>
       </v-card-title>
       <v-card-text>
-        <p v-if="hint">{{ hint }}</p>
+        <p v-if="hint && !icon">{{ hint }}</p>
         <div v-if="error" class="form-dialog__error ui-notice ui-notice--error" role="alert">
           {{ error }}
         </div>
@@ -82,7 +92,7 @@
           <slot />
         </form>
       </v-card-text>
-      <v-card-actions>
+      <v-card-actions class="form-dialog__actions">
         <UiButton variant="outline" :disabled="loading" @click="emit('update:modelValue', false)">
           Cancel
         </UiButton>
@@ -107,6 +117,7 @@ const props = withDefaults(defineProps<{
   maxWidth?: number
   clusterMaxWidth?: number
   submitIcon?: string
+  icon?: string
   /** Parent toggles split layout (stock panel + form) */
   asideOpen?: boolean
   /** Desktop: wait after open, then shift main to make room (ms). */
@@ -120,6 +131,7 @@ const props = withDefaults(defineProps<{
   maxWidth: 520,
   clusterMaxWidth: 1180,
   submitIcon: '',
+  icon: '',
   asideOpen: false,
   asideRevealDelayMs: 1100,
   asidePanelDelayMs: 240,
@@ -292,6 +304,115 @@ watch(() => props.modelValue, (open) => {
   align-items: center;
   display: flex;
   gap: 12px;
+}
+
+.v-dialog .v-card.form-dialog--featured {
+  --lm-control-height: 46px;
+  --lm-dialog-inset-x: 6px;
+
+  padding: 26px 22px 28px !important;
+}
+
+.form-dialog__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  padding: 0 var(--lm-dialog-inset-x);
+}
+
+.form-dialog__badge {
+  align-items: center;
+  background: var(--lm-lavender);
+  border-radius: 14px;
+  color: var(--lm-primary);
+  display: inline-flex;
+  flex: 0 0 54px;
+  height: 54px;
+  justify-content: center;
+}
+
+.form-dialog__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-dialog__heading h2 {
+  color: #070916;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+  margin: 2px 0 0;
+}
+
+.form-dialog__heading p {
+  color: var(--lm-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+.form-dialog__close {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: #343b69;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 36px;
+  justify-content: center;
+  margin: -4px -6px 0 0;
+  width: 36px;
+}
+
+.form-dialog__close:hover {
+  background: var(--lm-lavender);
+  color: var(--lm-primary-deep);
+}
+
+.form-dialog--featured :deep(.ui-form) {
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.form-dialog--featured :deep(.ui-field) {
+  gap: 8px;
+}
+
+.form-dialog--featured :deep(.ui-field__label) {
+  color: var(--lm-foreground);
+  font-size: 13px;
+}
+
+.form-dialog--featured :deep(.ui-input),
+.form-dialog--featured :deep(.ui-select),
+.form-dialog--featured :deep(.ui-textarea) {
+  border-radius: 10px;
+  font-size: 14px;
+  padding-inline: 14px;
+}
+
+.form-dialog--featured :deep(input[type='number']) {
+  appearance: textfield;
+}
+
+.form-dialog--featured :deep(input[type='number']::-webkit-inner-spin-button),
+.form-dialog--featured :deep(input[type='number']::-webkit-outer-spin-button) {
+  appearance: none;
+  margin: 0;
+}
+
+.form-dialog--featured .form-dialog__actions {
+  margin-top: 24px;
+}
+
+.form-dialog--featured .form-dialog__actions .ui-btn {
+  border-radius: 12px;
+  font-size: 15px;
+  min-width: 120px;
+  padding-inline: 22px;
 }
 
 .form-dialog__cluster {

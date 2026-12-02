@@ -2,6 +2,7 @@
   <FormDialog
     :model-value="modelValue"
     :title="`Budget · ${team.name}`"
+    icon="mdi-cash-lock"
     hint="The team and everything below it cannot open orders beyond this amount. Bought leads and money reserved by open orders count."
     :error="error"
     submit-label="Save budget"

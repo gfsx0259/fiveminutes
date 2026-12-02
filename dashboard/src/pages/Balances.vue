@@ -17,6 +17,8 @@
         <UiSelect v-model="kind" :items="kindItems" compact class="balances-page__kind-filter" />
       </template>
       <UiDataTable
+        v-model:page="requestPage"
+        v-model:items-per-page="requestPerPage"
         :headers="requestHeaders"
         :items="requests"
         :loading="desk.loading && !desk.desk"
@@ -43,21 +45,33 @@
           <FundsRequestDetails :request="item" />
         </template>
         <template #item.status="{ item }">
-          <StatusChip :status="item.status" :label="statusLabel(item)" :title="item.resolvedAt ? `${dateTime(item.resolvedAt)} · ${item.resolvedBy ?? ''}` : null" />
+          <span class="balances-page__status">
+            <StatusChip :status="item.status" :label="statusLabel(item)" :title="item.resolvedAt ? `${dateTime(item.resolvedAt)} · ${item.resolvedBy ?? ''}` : null" />
+            <span v-if="item.status === 'pending'" class="balances-page__decide">
+              <UiButton size="small" :icon="item.kind === 'deposit' ? 'mdi-check' : 'mdi-send-check-outline'" @click="decide(item, item.kind === 'deposit' ? 'approve' : 'paid')">
+                {{ item.kind === 'deposit' ? 'Credit' : 'Mark paid' }}
+              </UiButton>
+              <UiButton size="small" variant="outline" @click="decide(item, 'reject')">Reject</UiButton>
+            </span>
+          </span>
         </template>
-        <template #item.actions="{ item }">
-          <div v-if="item.status === 'pending'" class="balances-page__decide">
-            <UiButton size="small" :icon="item.kind === 'deposit' ? 'mdi-check' : 'mdi-send-check-outline'" @click="decide(item, item.kind === 'deposit' ? 'approve' : 'paid')">
-              {{ item.kind === 'deposit' ? 'Credit' : 'Mark paid' }}
-            </UiButton>
-            <UiButton size="small" variant="outline" @click="decide(item, 'reject')">Reject</UiButton>
-          </div>
+        <template #bottom>
+          <UiTablePagination
+            :page="requestPage"
+            :page-count="Math.max(1, Math.ceil(requests.length / requestPerPage))"
+            :items-length="requests.length"
+            :items-per-page="requestPerPage"
+            @update:page="requestPage = $event"
+            @update:items-per-page="requestPerPage = $event"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
 
     <UiTableCard v-else-if="view === 'accounts'" title="Accounts">
       <UiDataTable
+        v-model:page="accountPage"
+        v-model:items-per-page="accountPerPage"
         :headers="accountHeaders"
         :items="desk.desk?.accounts ?? []"
         :loading="desk.loading && !desk.desk"
@@ -75,6 +89,16 @@
         </template>
         <template #item.heldCents="{ item }">
           <span class="balances-page__amount" :class="{ 'balances-page__muted': !item.heldCents }">{{ item.heldCents ? money(item.heldCents) : '—' }}</span>
+        </template>
+        <template #bottom>
+          <UiTablePagination
+            :page="accountPage"
+            :page-count="Math.max(1, Math.ceil((desk.desk?.accounts.length ?? 0) / accountPerPage))"
+            :items-length="desk.desk?.accounts.length ?? 0"
+            :items-per-page="accountPerPage"
+            @update:page="accountPage = $event"
+            @update:items-per-page="accountPerPage = $event"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
@@ -111,6 +135,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { showErrorToast, showToast } from '@/composables/useToast'
 import { dateTime, money, statusLabel, type FundsRequest } from '@/funds'
@@ -119,6 +144,10 @@ import { prepareTableHeaders } from '@/tableHeaders'
 
 const desk = useFundsDeskStore()
 const view = ref('review')
+const requestPage = ref(1)
+const requestPerPage = ref(100)
+const accountPage = ref(1)
+const accountPerPage = ref(100)
 const kind = ref('all')
 const deciding = ref<FundsRequest | null>(null)
 const decision = ref<FundsDecision>('approve')
@@ -151,7 +180,7 @@ const figures = computed((): FundsFigure[] => {
   return [
     { label: 'Top-ups to check', value: money(sum(deposits.map((request) => request.amountCents))), note: `${deposits.length} waiting`, icon: 'mdi-arrow-bottom-left', main: deposits.length > 0 },
     { label: 'Withdrawals to pay', value: money(sum(withdrawals.map((request) => request.amountCents))), note: `${withdrawals.length} held`, icon: 'mdi-arrow-top-right', main: withdrawals.length > 0 },
-    { label: 'Partner balances', value: money(sum(accounts.filter((account) => account.role === 'partner').map((account) => account.balanceCents))), note: 'Free to spend on leads', icon: 'mdi-store-outline' },
+    { label: 'Partner balances', value: money(sum(accounts.filter((account) => account.role === 'partner').map((account) => account.balanceCents))), note: 'Not spent on leads yet', icon: 'mdi-store-outline' },
     { label: 'Buyer balances', value: money(sum(accounts.filter((account) => account.role === 'buyer').map((account) => account.balanceCents))), note: 'Earned and not withdrawn', icon: 'mdi-account-cash-outline' },
   ]
 })
@@ -164,9 +193,8 @@ const requestHeaders = prepareTableHeaders(
     { title: 'Amount', key: 'amountCents', align: 'end' as const },
     { title: 'Details', key: 'details', sortable: false },
     { title: 'Status', key: 'status' },
-    { title: '', key: 'actions', sortable: false, align: 'end' as const },
   ],
-  { createdAt: 110, account: 200, kind: 110, amountCents: 110, details: 250, status: 110, actions: 200 },
+  { createdAt: 110, account: 180, kind: 100, amountCents: 110, details: 220, status: 300 },
 )
 
 const accountHeaders = prepareTableHeaders(
@@ -241,9 +269,18 @@ onMounted(() => {
   text-transform: capitalize;
 }
 
+.balances-page__status {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
 .balances-page__decide {
   display: inline-flex;
   gap: 6px;
+  margin-left: auto;
 }
 
 .balances-page__kind-filter {

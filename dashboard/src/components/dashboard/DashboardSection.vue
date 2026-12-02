@@ -6,7 +6,7 @@
         <h2>{{ title }}</h2>
         <p>{{ subtitle }}</p>
       </div>
-      <span class="dashboard-section__source">
+      <span v-if="source" class="dashboard-section__source">
         <v-icon :icon="sourceIcon" size="14" />
         {{ source }}
       </span>
@@ -20,10 +20,12 @@ withDefaults(defineProps<{
   title: string
   subtitle: string
   icon: string
-  source: string
-  sourceIcon: string
+  source?: string
+  sourceIcon?: string
   tone?: 'market' | 'own'
 }>(), {
+  source: '',
+  sourceIcon: '',
   tone: 'market',
 })
 </script>
