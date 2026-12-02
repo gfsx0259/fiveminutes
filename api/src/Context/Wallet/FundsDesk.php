@@ -14,9 +14,7 @@ use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
 use App\Value\Money;
-use Cycle\Database\DatabaseProviderInterface;
 use Cycle\ORM\EntityManagerInterface;
-use Cycle\ORM\ORMInterface;
 use DomainException;
 use InvalidArgumentException;
 use Ramsey\Uuid\UuidFactoryInterface;
@@ -31,8 +29,7 @@ final readonly class FundsDesk
         private UserRepository $users,
         private OrganizationRepository $organizations,
         private WalletLedger $ledger,
-        private DatabaseProviderInterface $db,
-        private ORMInterface $orm,
+        private WalletLock $lock,
         private EntityManagerInterface $entityManager,
         private UuidFactoryInterface $uuids,
         private Clock $clock,
@@ -311,43 +308,21 @@ final readonly class FundsDesk
      */
     private function locked(string $accountId, callable $action): mixed
     {
-        $database = $this->db->database();
-        $key = 'wallet:' . $accountId;
-        $database->execute('SELECT pg_advisory_lock(hashtext(?))', [$key]);
-        try {
-            $account = $this->fresh($accountId);
+        return $this->lock->hold([$accountId], function () use ($accountId, $action): mixed {
+            $account = $this->lock->fresh($this->users, $accountId);
+            if (!$account instanceof User) {
+                throw new DomainException('Account not found');
+            }
             $result = $action($account);
             $this->entityManager->run();
 
             return $result;
-        } finally {
-            $database->execute('SELECT pg_advisory_unlock(hashtext(?))', [$key]);
-        }
-    }
-
-    private function fresh(string $accountId): User
-    {
-        $heap = $this->orm->getHeap();
-        $cached = $this->users->findByPK($accountId);
-        if ($cached !== null) {
-            $heap->detach($cached);
-        }
-        $account = $this->users->findByPK($accountId);
-        if (!$account instanceof User) {
-            throw new DomainException('Account not found');
-        }
-
-        return $account;
+        });
     }
 
     private function pending(string $id): FundsRequest
     {
-        $heap = $this->orm->getHeap();
-        $cached = $this->requests->findByPK($id);
-        if ($cached !== null) {
-            $heap->detach($cached);
-        }
-        $request = $this->requests->findByPK($id);
+        $request = $this->lock->fresh($this->requests, $id);
         if (!$request instanceof FundsRequest) {
             throw new DomainException('Request not found');
         }
