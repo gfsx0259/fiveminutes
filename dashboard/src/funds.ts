@@ -1,3 +1,4 @@
+import { stamp } from '@/dates'
 import { dollars } from '@/money'
 
 export const BALANCE_PATH = '/balance'
@@ -109,10 +110,54 @@ export function centsOf(text: string): number | null {
 }
 
 export function dateTime(iso: string | null): string {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return stamp(iso)
 }
 
 export function destinationLabel(method: string): string {
   return method === 'wire' ? 'Bank details' : 'Wallet address'
+}
+
+export function isCrypto(method: string): boolean {
+  return method.startsWith('usdt')
+}
+
+export function methodCurrency(method: string): string {
+  return isCrypto(method) ? 'USDT' : 'USD'
+}
+
+export function referenceLabel(method: string): string {
+  return isCrypto(method) ? 'Transaction hash' : 'Payment reference'
+}
+
+export function referencePlaceholder(method: string): string {
+  if (method === 'usdt_erc20') return 'e.g. 0x8f3e…d91a'
+  if (method === 'usdt_trc20') return 'e.g. 8f3e…d91a'
+  return 'Bank reference of the transfer'
+}
+
+export function monthLabel(now = new Date()): string {
+  return now.toLocaleString('en-GB', { month: 'short', year: 'numeric' })
+}
+
+export function isThisMonth(iso: string | null, now = new Date()): boolean {
+  if (!iso) return false
+  const at = new Date(iso)
+  return at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth()
+}
+
+export function matchesSearch(request: FundsRequest, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return true
+  return [
+    request.methodLabel,
+    request.reference,
+    request.destination,
+    request.payoutReference,
+    request.comment,
+    request.note,
+    request.requestedBy,
+    kindLabel(request.kind),
+    statusLabel(request),
+    money(request.settledCents ?? request.amountCents),
+  ].some((value) => value?.toLowerCase().includes(needle))
 }

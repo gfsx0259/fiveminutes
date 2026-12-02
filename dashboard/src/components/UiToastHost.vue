@@ -23,7 +23,12 @@
         </p>
       </div>
     </div>
-    <template v-if="hasRefresh" #actions>
+    <template v-if="action && !hasRefresh" #actions>
+      <button type="button" class="ui-toast-snackbar__action" @click="runAction">
+        {{ action.label }}
+      </button>
+    </template>
+    <template v-else-if="hasRefresh" #actions>
       <button
         type="button"
         class="ui-toast-snackbar__refresh"
@@ -43,7 +48,7 @@ import { useToastState } from '@/composables/useToast'
 
 const REFRESH_COUNTDOWN_START = 5
 
-const { open, content, timeoutMs, refreshHandler } = useToastState()
+const { open, content, timeoutMs, refreshHandler, action } = useToastState()
 const hasLines = computed(() => (content.value.lines?.length ?? 0) > 0)
 const isError = computed(() => content.value.tone === 'error')
 const hasRefresh = computed(() => refreshHandler.value != null)
@@ -57,6 +62,13 @@ function clearCountdown(): void {
     clearInterval(countdownTimer)
     countdownTimer = null
   }
+}
+
+function runAction(): void {
+  const current = action.value
+  open.value = false
+  action.value = null
+  current?.run()
 }
 
 function onRefresh(): void {
@@ -148,6 +160,21 @@ onUnmounted(() => {
 
 .ui-toast-snackbar__body--rich .ui-toast-snackbar__icon {
   margin-top: 1px;
+}
+
+.ui-toast-snackbar__action {
+  background: rgb(255 255 255 / 14%);
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 6px 12px;
+}
+
+.ui-toast-snackbar__action:hover {
+  background: rgb(255 255 255 / 24%);
 }
 
 .ui-toast-snackbar__refresh {

@@ -131,22 +131,22 @@ export interface MetricView {
 const count = (value: number): string => value.toLocaleString('en-US')
 
 export const blocks: { key: MetricBlock, label: string, hint: string }[] = [
-  { key: 'market', label: 'Delivered by LeadMarket', hint: 'Counted by LeadMarket, does not depend on your statuses' },
-  { key: 'own', label: 'Your statuses', hint: 'Comes from the statuses you set on CPA leads' },
+  { key: 'market', label: 'Delivered by LeadMarket', hint: 'Does not depend on your statuses' },
+  { key: 'own', label: 'Your statuses', hint: 'From the statuses you set on CPA leads' },
 ]
 
 export const metrics: MetricView[] = [
   { key: 'leads', label: 'Leads', block: 'market', hint: 'Leads delivered to your orders', visible: true, value: (t) => t.leads, format: count },
   { key: 'delivered', label: 'CPL leads', block: 'market', hint: 'CPL leads, paid on delivery', visible: true, value: (t) => t.delivered, format: count },
-  { key: 'cpa', label: 'CPA leads', block: 'market', hint: 'CPA leads, they need your status', visible: false, value: (t) => t.leads - t.delivered, format: count },
+  { key: 'cpa', label: 'CPA leads', block: 'market', hint: 'CPA leads, they need your status', visible: true, value: (t) => t.leads - t.delivered, format: count },
   { key: 'spent', label: 'Spent', block: 'market', hint: 'What you paid for these leads', visible: true, value: (t) => t.spent, format: dollars },
   { key: 'averageCost', label: 'Avg cost / lead', block: 'market', hint: 'Spent ÷ leads', visible: true, value: (t) => t.averageCost, format: dollars },
   { key: 'share', label: 'Share of spend', block: 'market', hint: 'Part of the spend in the row above', visible: true, value: (_, share) => share, format: (value) => `${(value * 100).toFixed(1)}%` },
   { key: 'pending', label: 'Waiting', block: 'own', hint: 'CPA leads without your status yet', visible: true, value: (t) => t.pending, format: count },
   { key: 'approved', label: 'Approved', block: 'own', hint: 'You confirmed the deposit', visible: true, value: (t) => t.approved, format: count },
   { key: 'rejected', label: 'Rejected', block: 'own', hint: 'You marked the lead as bad', visible: true, value: (t) => t.rejected, format: count },
-  { key: 'approvalRate', label: 'CR', block: 'own', hint: 'Approved ÷ CPA leads (approved, rejected and waiting)', visible: true, value: (t) => t.approvalRate, format: percent },
-  { key: 'costPerApproved', label: 'Cost / approved', block: 'own', hint: 'Spent ÷ approved', visible: true, value: (t) => (t.approved ? t.costPerApproved : null), format: dollars },
+  { key: 'approvalRate', label: 'CR', block: 'own', hint: 'Approved ÷ CPA leads (approved, rejected and waiting)', visible: true, value: (t) => (t.leads > t.delivered ? t.approvalRate : null), format: percent },
+  { key: 'costPerApproved', label: 'Cost / approved', block: 'own', hint: 'What you paid for CPA leads ÷ approved CPA leads', visible: true, value: (t) => (t.approved ? t.costPerApproved : null), format: dollars },
 ]
 
 export interface ReportPreset {

@@ -2,6 +2,7 @@
   <FormDialog
     :model-value="modelValue"
     :title="team ? `Edit · ${team.name}` : 'New team'"
+    icon="mdi-folder-account-outline"
     :hint="team ? 'Moving a team takes its people, sub-teams and orders along' : 'A team sees only its own orders, leads and spend, and everything below it'"
     :error="error"
     :submit-label="team ? 'Save' : 'Create team'"

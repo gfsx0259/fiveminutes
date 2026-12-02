@@ -1,5 +1,5 @@
 <template>
-  <div class="ui-segmented" role="group">
+  <div class="ui-segmented" :class="`ui-segmented--${variant}`" role="group">
     <button
       v-for="item in items"
       :key="item.value"
@@ -15,9 +15,12 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
+withDefaults(defineProps<{
   items: { title: string, value: string }[]
-}>()
+  variant?: 'pills' | 'tabs'
+}>(), {
+  variant: 'pills',
+})
 
 const model = defineModel<string>({ required: true })
 </script>
@@ -30,7 +33,14 @@ const model = defineModel<string>({ required: true })
   box-shadow: var(--lm-shadow);
   display: inline-flex;
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
   padding: 3px;
+  scrollbar-width: none;
+}
+
+.ui-segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .ui-segmented__item {
@@ -54,5 +64,33 @@ const model = defineModel<string>({ required: true })
 .ui-segmented__item--on {
   background: var(--lm-lavender);
   color: var(--lm-primary-deep);
+}
+
+.ui-segmented--tabs {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  gap: 6px;
+  padding: 0 0 6px;
+}
+
+.ui-segmented--tabs .ui-segmented__item {
+  border-radius: 10px;
+  font-size: 14px;
+  height: 38px;
+  padding: 0 18px;
+  position: relative;
+}
+
+.ui-segmented--tabs .ui-segmented__item--on::after {
+  background: var(--lm-primary);
+  border-radius: 2px;
+  bottom: -6px;
+  content: '';
+  height: 2px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 22px;
 }
 </style>

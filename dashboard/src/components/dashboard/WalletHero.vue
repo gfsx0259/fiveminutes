@@ -7,26 +7,38 @@
     <div>
       <div class="wallet-hero__label"><v-icon icon="mdi-wallet-outline" size="16" />Wallet balance</div>
       <div class="wallet-hero__amount">{{ whole }}<small>.{{ cents }}</small></div>
-      <div class="wallet-hero__runway" :class="{ 'wallet-hero__runway--low': low }">
+      <div v-if="loading" class="wallet-hero__runway wallet-hero__runway--wait">Counting your spend…</div>
+      <div v-else class="wallet-hero__runway" :class="{ 'wallet-hero__runway--low': low }">
         <v-icon :icon="low ? 'mdi-alert-outline' : 'mdi-timer-sand'" size="14" />
         {{ runway }}
       </div>
+      <div v-if="pendingTopUp" class="wallet-hero__pending">
+        <v-icon icon="mdi-clock-outline" size="14" />
+        {{ pendingTopUp }}
+      </div>
     </div>
-    <div class="wallet-hero__stats">
+    <div v-if="loading" class="wallet-hero__stats">
+      <div v-for="label in ['Charged today', 'Open orders need', 'Last top-up']" :key="label" class="wallet-hero__stat">
+        <span>{{ label }}</span>
+        <i class="wallet-hero__shimmer" />
+        <i class="wallet-hero__shimmer wallet-hero__shimmer--short" />
+      </div>
+    </div>
+    <div v-else class="wallet-hero__stats">
       <div class="wallet-hero__stat">
         <span>Charged today</span>
         <strong>{{ dollars(chargedToday.amount) }}</strong>
         <em>{{ chargedToday.count }} {{ chargedToday.count === 1 ? 'lead' : 'leads' }} since 00:00</em>
       </div>
       <div class="wallet-hero__stat">
-        <span>Reserved by open orders</span>
+        <span>Open orders need</span>
         <strong>{{ dollars(reserved) }}</strong>
         <em>{{ open.length }} open {{ open.length === 1 ? 'order' : 'orders' }}, {{ left }} leads left</em>
       </div>
       <div class="wallet-hero__stat">
-        <span>Last deposit</span>
+        <span>Last top-up</span>
         <strong>{{ lastDeposit ? dollars(lastDeposit.amountCents / 100) : '—' }}</strong>
-        <em>{{ lastDeposit ? momentOf(Date.parse(lastDeposit.createdAt), now) : 'No deposits yet' }}</em>
+        <em>{{ lastDeposit ? momentOf(Date.parse(lastDeposit.createdAt), now) : 'No top-ups yet' }}</em>
       </div>
     </div>
     <div v-if="session.can('wallet.manage')" class="wallet-hero__actions">
@@ -50,17 +62,29 @@ import { leadsLeft, openOrdersOf, reservedOf } from '@/orderBook'
 import { between, DAY, momentOf, startOfDay, totalsOf, type Purchase } from '@/purchases'
 import type { OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
+import { useFundsStore } from '@/stores/funds'
 import { useWalletStore } from '@/stores/wallet'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   purchases: Purchase[]
   orders: OrderRow[]
   now: number
-}>()
+  loading?: boolean
+}>(), {
+  loading: false,
+})
 
 const router = useRouter()
 const session = useSessionStore()
 const wallet = useWalletStore()
+const funds = useFundsStore()
+
+const pendingTopUp = computed(() => {
+  const pending = (funds.overview?.requests ?? []).filter((request) => request.kind === 'deposit' && request.status === 'pending')
+  if (!pending.length) return ''
+  const total = pending.reduce((sum, request) => sum + request.amountCents, 0) / 100
+  return `${dollars(total)} top-up in review`
+})
 
 const balance = computed(() => (session.payload?.user?.balanceCents ?? 0) / 100)
 const whole = computed(() => dollars(balance.value).split('.')[0])
@@ -176,6 +200,50 @@ const lastDeposit = computed(() => wallet.transactions.find((transaction) => ['d
   border-radius: 12px;
   min-width: 0;
   padding: 12px 14px;
+}
+
+.wallet-hero__shimmer {
+  animation: wallet-hero-shine 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, rgb(255 255 255 / 8%), rgb(255 255 255 / 18%), rgb(255 255 255 / 8%));
+  background-size: 200% 100%;
+  border-radius: 6px;
+  display: block;
+  height: 20px;
+  margin-top: 8px;
+  width: 70%;
+}
+
+.wallet-hero__shimmer--short {
+  height: 11px;
+  width: 50%;
+}
+
+.wallet-hero__pending {
+  align-items: center;
+  background: rgb(255 214 130 / 18%);
+  border: 1px solid rgb(255 214 130 / 35%);
+  border-radius: 999px;
+  color: #ffe3a6;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 10px;
+}
+
+.wallet-hero__runway--wait {
+  opacity: 0.7;
+}
+
+@keyframes wallet-hero-shine {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
 }
 
 .wallet-hero__stat span {

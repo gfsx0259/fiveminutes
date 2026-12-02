@@ -2,9 +2,11 @@
   <span
     v-if="status"
     class="status-chip"
+    :class="{ 'status-chip--dot': dot }"
     :data-tone="chipTone"
     :title="title || undefined"
   >
+    <i v-if="dot" class="status-chip__dot" />
     {{ label }}
   </span>
   <span v-else class="text-medium-emphasis">—</span>
@@ -13,12 +15,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   status?: string | null
   title?: string | null
   label?: string
   tone?: string
-}>()
+  dot?: boolean
+}>(), {
+  status: null,
+  title: null,
+  label: '',
+  tone: '',
+  dot: true,
+})
 
 const toneMap: Record<string, string> = {
   lead: 'lavender',
@@ -115,6 +124,20 @@ const label = computed(() => {
   line-height: 1.25;
   padding: 4px 8px;
   white-space: nowrap;
+}
+
+.status-chip__dot {
+  background: currentColor;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 6px;
+  margin-right: 6px;
+  width: 6px;
+}
+
+.status-chip--dot {
+  font-size: 12px;
+  padding: 4px 10px;
 }
 
 .status-chip[data-tone='primary'] {

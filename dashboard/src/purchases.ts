@@ -1,3 +1,4 @@
+import { stamp } from '@/dates'
 import { SUCCESS_STRONG } from '@/palette'
 import type { CabinetLead } from '@/stores/leads'
 import type { OrderRow } from '@/stores/market'
@@ -127,17 +128,19 @@ export function outcomeOf(status: string): Outcome {
 
 export function totalsOf(list: Purchase[]): PurchaseTotals {
   const counts = { leads: 0, pending: 0, approved: 0, rejected: 0, delivered: 0, spent: 0 }
+  let cpaSpent = 0
   for (const purchase of list) {
     counts.leads += 1
     counts[purchase.outcome] += 1
     counts.spent += purchase.cost
+    if (purchase.outcome !== 'delivered') cpaSpent += purchase.cost
   }
   const decided = counts.pending + counts.approved + counts.rejected
   return {
     ...counts,
     approvalRate: decided ? counts.approved / decided : 0,
     averageCost: counts.leads ? counts.spent / counts.leads : 0,
-    costPerApproved: counts.approved ? counts.spent / counts.approved : 0,
+    costPerApproved: counts.approved ? cpaSpent / counts.approved : 0,
   }
 }
 
@@ -236,8 +239,8 @@ export function timeOf(at: number): string {
 export function momentOf(at: number, now: number): string {
   const today = startOfDay(now)
   if (at >= today) return timeOf(at)
-  if (at >= today - DAY) return `Yesterday ${timeOf(at)}`
-  return `${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${timeOf(at)}`
+  if (at >= today - DAY) return `Yesterday, ${timeOf(at)}`
+  return stamp(at, now)
 }
 
 function nextDay(at: number): number {

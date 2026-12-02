@@ -3,6 +3,7 @@
     :model-value="request !== null"
     :title="title"
     :hint="hint"
+    :icon="icon"
     :error="error"
     :submit-label="submitLabel"
     :submit-icon="action === 'reject' ? 'mdi-close' : 'mdi-check'"
@@ -66,6 +67,12 @@ const hint = computed(() => {
   if (props.action === 'approve') return 'Check that the payment arrived. Credit what actually came in, the account sees both amounts.'
   if (props.action === 'paid') return 'Send the money first, then save the payout reference. The held amount leaves the account for good.'
   return props.request?.kind === 'withdrawal' ? 'The held amount goes back to the account balance.' : 'Nothing is credited.'
+})
+
+const icon = computed(() => {
+  if (props.action === 'approve') return 'mdi-wallet-plus-outline'
+  if (props.action === 'paid') return 'mdi-cash-check'
+  return 'mdi-close-octagon-outline'
 })
 
 const submitLabel = computed(() => (props.action === 'approve' ? 'Credit' : props.action === 'paid' ? 'Mark paid' : 'Reject'))

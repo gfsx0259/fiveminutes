@@ -14,10 +14,10 @@ enum TeamRole: string
     public function label(): string
     {
         return match ($this) {
-            self::View => 'View',
-            self::Edit => 'Edit',
+            self::View => 'Viewer',
+            self::Edit => 'Editor',
             self::Finance => 'Finance',
-            self::Full => 'Lead',
+            self::Full => 'Team lead',
         };
     }
 }

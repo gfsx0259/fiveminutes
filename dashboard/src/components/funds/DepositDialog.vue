@@ -2,10 +2,11 @@
   <FormDialog
     :model-value="modelValue"
     title="Add funds"
-    hint="Send the payment first, then tell us the amount and the transaction hash. The money is credited once a manager finds the payment."
+    hint="Top up your balance to place orders and buy leads. The funds are credited once the payment is confirmed."
+    icon="mdi-wallet-outline"
     :error="error"
     submit-label="Send request"
-    submit-icon="mdi-send"
+    submit-icon="mdi-send-outline"
     :loading="busy"
     :max-width="560"
     @update:model-value="emit('update:modelValue', $event)"
@@ -15,21 +16,36 @@
       Top-ups are not open yet. Ask your manager for payment details.
     </div>
     <template v-else>
+      <p class="funds-step"><b>1</b> Send the money</p>
       <UiField label="Pay with">
-        <UiSegmented v-model="method" :items="methods.map((item) => ({ title: item.label, value: item.id }))" />
+        <FundsMethodSelect v-model="method" :methods="methods" />
       </UiField>
       <div v-if="picked" class="funds-pay-to">
-        <small>Send {{ picked.label }} to</small>
-        <CopyableText :text="picked.depositDetails ?? ''" max-width="100%" toast-label="Payment details" />
+        <div class="funds-pay-to__text">
+          <span>Send {{ picked.label }} to:</span>
+          <strong>{{ picked.depositDetails }}</strong>
+        </div>
+        <CopyableText
+          :text="picked.depositDetails ?? ''"
+          class="funds-pay-to__copy"
+          :toast-label="isCrypto(picked.id) ? 'Address copied' : 'Bank details copied'"
+        >
+          <v-icon icon="mdi-content-copy" size="20" />
+        </CopyableText>
       </div>
-      <UiField label="Amount sent, $">
-        <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="1000" />
+      <p v-if="picked" class="funds-warning">
+        <v-icon icon="mdi-alert-circle-outline" size="16" />
+        {{ networkNote }}
+      </p>
+      <p class="funds-step"><b>2</b> Tell us about the payment</p>
+      <UiField :label="`Amount (${methodCurrency(method)})`">
+        <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="e.g. 1000" />
       </UiField>
-      <UiField :label="picked?.id === 'wire' ? 'Payment reference' : 'Transaction hash'">
-        <UiInput v-model="reference" :placeholder="picked?.id === 'wire' ? 'Bank reference of the transfer' : '0x… or the TRON tx id'" />
+      <UiField :label="referenceLabel(method)">
+        <UiInput v-model="reference" :placeholder="referencePlaceholder(method)" />
       </UiField>
-      <UiField label="Comment">
-        <UiInput v-model="comment" placeholder="Optional" />
+      <UiField label="Comment (optional)">
+        <UiInput v-model="comment" :placeholder="`e.g. Top-up, ${monthLabel()}`" />
       </UiField>
     </template>
   </FormDialog>
@@ -39,17 +55,20 @@
 import { computed, ref, watch } from 'vue'
 import CopyableText from '@/components/CopyableText.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import FundsMethodSelect from '@/components/funds/FundsMethodSelect.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { showToast } from '@/composables/useToast'
-import { centsOf, money, type FundsMethod } from '@/funds'
+import { centsOf, isCrypto, methodCurrency, money, monthLabel, referenceLabel, referencePlaceholder, type FundsMethod } from '@/funds'
 import { useFundsStore } from '@/stores/funds'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: boolean
   methods: FundsMethod[]
-}>()
+  preset?: { method: string, amountCents: number } | null
+}>(), {
+  preset: null,
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
@@ -65,10 +84,16 @@ const error = ref('')
 
 const picked = computed(() => props.methods.find((item) => item.id === method.value) ?? null)
 
+const networkNote = computed(() => {
+  if (method.value === 'usdt_trc20') return 'Send only USDT on the TRON network (TRC20). Money sent over another network may be lost.'
+  if (method.value === 'usdt_erc20') return 'Send only USDT on the Ethereum network (ERC20). Money sent over another network may be lost.'
+  return 'Pay from your company account and keep the payment purpose shown above, so we can match the transfer.'
+})
+
 watch(() => props.modelValue, (open) => {
   if (!open) return
-  method.value = props.methods[0]?.id ?? ''
-  amount.value = ''
+  method.value = props.methods.find((item) => item.id === props.preset?.method)?.id ?? props.methods[0]?.id ?? ''
+  amount.value = props.preset ? String(props.preset.amountCents / 100) : ''
   reference.value = ''
   comment.value = ''
   error.value = ''
@@ -85,7 +110,7 @@ async function submit(): Promise<void> {
     return
   }
   if (reference.value.trim() === '') {
-    error.value = picked.value.id === 'wire' ? 'Enter the payment reference' : 'Enter the transaction hash'
+    error.value = `Enter the ${referenceLabel(method.value).toLowerCase()}`
     return
   }
   busy.value = true
@@ -103,19 +128,84 @@ async function submit(): Promise<void> {
 </script>
 
 <style scoped>
-.funds-pay-to {
-  background: color-mix(in srgb, var(--lm-primary) 6%, #fff);
-  border: 1px dashed color-mix(in srgb, var(--lm-primary) 35%, var(--lm-border));
-  border-radius: var(--lm-radius);
+.funds-step {
+  align-items: center;
+  color: var(--lm-foreground);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  word-break: break-all;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 8px;
+  margin: 4px 0 -6px;
 }
 
-.funds-pay-to small {
-  color: var(--lm-muted);
-  font-size: 12px;
+.funds-step b {
+  align-items: center;
+  background: var(--lm-primary);
+  border-radius: 50%;
+  color: #fff;
+  display: inline-flex;
+  font-size: 11px;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.funds-warning {
+  align-items: flex-start;
+  background: var(--yellow-soft);
+  border-radius: 10px;
+  color: var(--yellow-strong);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  line-height: 1.4;
+  margin: -6px 0 0;
+  padding: 8px 12px;
+}
+
+.funds-pay-to {
+  align-items: center;
+  background: #f3f1ff;
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.funds-pay-to__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.funds-pay-to__text span {
+  color: #4a3fa8;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.funds-pay-to__text strong {
+  color: var(--lm-primary-deep);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.funds-pay-to__copy {
+  align-items: center;
+  border-radius: 10px;
+  color: var(--lm-primary);
+  display: inline-flex;
+  flex: 0 0 40px;
+  height: 40px;
+  justify-content: center;
+}
+
+.funds-pay-to__copy:hover {
+  background: #e6e1ff;
 }
 </style>

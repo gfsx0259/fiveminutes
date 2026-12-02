@@ -73,7 +73,7 @@ const perPageItems = computed(() =>
 
 const rangeLabel = computed(() => {
   if (props.itemsLength === 0) {
-    return '0 offers'
+    return '0 of 0'
   }
   const start = (props.page - 1) * props.itemsPerPage + 1
   const end = Math.min(props.page * props.itemsPerPage, props.itemsLength)

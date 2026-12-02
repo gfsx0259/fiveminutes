@@ -94,6 +94,12 @@
           </svg>
         </button>
         <div class="lm-topbar__right">
+          <button v-if="cabinet" type="button" class="lm-quick" aria-label="Quick search" @click="paletteOpen = true">
+            <v-icon icon="mdi-magnify" size="18" />
+            <span class="lm-quick__text">Search</span>
+            <kbd class="lm-quick__kbd">{{ shortcut }}</kbd>
+          </button>
+          <TopbarNotifications v-if="cabinet" />
           <TopbarWallet v-if="showWallet" :compact="overlayNav" />
         </div>
       </header>
@@ -103,6 +109,8 @@
     </v-main>
     <UiToastHost />
     <ConfirmHost />
+    <CommandPalette v-if="cabinet" v-model="paletteOpen" />
+    <HelpPanel v-if="cabinet" />
   </v-app>
 </template>
 
@@ -113,6 +121,9 @@ import SecondFactorSetup from '@/components/SecondFactorSetup.vue'
 import ShellNav from '@/components/ShellNav.vue'
 import UiToastHost from '@/components/UiToastHost.vue'
 import ConfirmHost from '@/components/ConfirmHost.vue'
+import CommandPalette from '@/components/CommandPalette.vue'
+import HelpPanel from '@/components/HelpPanel.vue'
+import TopbarNotifications from '@/components/TopbarNotifications.vue'
 import TopbarWallet from '@/components/TopbarWallet.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { ACCESS_CHANGED_EVENT } from '@/api'
@@ -141,6 +152,14 @@ const showWallet = computed(() => {
   const role = session.payload?.user?.role
   return (role === 'partner' || role === 'buyer') && session.can('wallet.view') && session.spend !== null
 })
+
+const cabinet = computed(() => {
+  const role = session.payload?.user?.role
+  return role === 'partner' || role === 'buyer'
+})
+
+const paletteOpen = ref(false)
+const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 
 try {
   collapsed.value = localStorage.getItem(COLLAPSE_KEY) === '1'

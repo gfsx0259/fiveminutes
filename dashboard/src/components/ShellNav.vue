@@ -110,6 +110,10 @@
 
     <div class="lm-sidebar__footer">
       <span class="lm-role">{{ role }}</span>
+      <button v-if="role === 'partner' || role === 'buyer'" type="button" class="lm-help-button" title="Help" aria-label="Help" @click="helpOpen = true">
+        <v-icon icon="mdi-lifebuoy" size="18" />
+        <span>Help</span>
+      </button>
       <button type="button" class="lm-logout" title="Logout" aria-label="Logout" @click="emit('logout')">
         <v-icon icon="mdi-logout" size="18" />
         <span>Logout</span>
@@ -120,6 +124,7 @@
 
 <script lang="ts" setup>
 import { computed, watch } from 'vue'
+import { useHelp } from '@/composables/useHelp'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
 import { BALANCE_PATH, BALANCES_PATH, fundsRoute } from '@/funds'
@@ -146,6 +151,7 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const { open: helpOpen } = useHelp()
 const fundsDesk = useFundsDeskStore()
 
 const walletBalance = computed(() => dollars((session.spend?.cents ?? 0) / 100))
