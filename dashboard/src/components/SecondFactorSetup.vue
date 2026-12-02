@@ -220,9 +220,65 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Glass: the card shows the dark gradient of the page through a blur. The tokens below turn the text and lines light for everything inside. */
 .factor-setup {
+  --lm-foreground: #fff;
+  --lm-muted: #b9bdde;
+  --lm-border: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 8%) !important;
+  backdrop-filter: blur(24px) saturate(150%);
+  border-color: rgb(255 255 255 / 20%) !important;
   border-radius: var(--lm-radius);
+  box-shadow: 0 24px 80px rgb(8 6 30 / 45%), inset 0 1px 0 rgb(255 255 255 / 16%) !important;
+  color: #fff;
   overflow: hidden;
+}
+
+/* The main button is light: a violet one would melt into the violet glass. */
+.factor-setup :deep(.ui-btn--primary) {
+  background: #fff !important;
+  box-shadow: 0 6px 24px rgb(8 6 30 / 35%), 0 0 0 1px rgb(255 255 255 / 40%) !important;
+  color: #2a1e62 !important;
+}
+
+.factor-setup :deep(.ui-btn--primary:hover) {
+  background: #f1eeff !important;
+}
+
+.factor-setup :deep(.ui-btn--primary.v-btn--disabled) {
+  background: rgb(255 255 255 / 12%) !important;
+  box-shadow: none !important;
+  color: rgb(255 255 255 / 45%) !important;
+  opacity: 1;
+}
+
+.factor-setup :deep(.ui-btn--outline) {
+  background: rgb(255 255 255 / 6%) !important;
+  border-color: rgb(255 255 255 / 34%) !important;
+  color: #fff !important;
+}
+
+.factor-setup :deep(.ui-btn--outline:hover) {
+  background: rgb(255 255 255 / 14%) !important;
+}
+
+.factor-setup :deep(.otp__box) {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(255 255 255 / 24%);
+}
+
+.factor-setup :deep(.otp__box--filled) {
+  background: rgb(255 255 255 / 16%);
+  border-color: #a89cff;
+}
+
+.factor-setup :deep(.otp__box--invalid) {
+  background: rgb(229 72 77 / 16%);
+  border-color: #ff7a80;
+}
+
+.factor-setup :deep(.otp__box::placeholder) {
+  color: rgb(255 255 255 / 30%);
 }
 
 .factor-setup__head {
@@ -257,6 +313,7 @@ onMounted(() => {
   align-items: center;
   background: var(--yellow-soft);
   border-radius: 50%;
+  box-shadow: 0 0 0 8px rgb(255 214 120 / 14%), 0 8px 32px rgb(224 169 58 / 35%);
   color: var(--yellow-strong);
   display: grid;
   height: 68px;
@@ -301,8 +358,8 @@ onMounted(() => {
 
 .rail__dot {
   align-items: center;
-  background: #fff;
-  border: 2px solid var(--lm-border);
+  background: rgb(255 255 255 / 8%);
+  border: 2px solid rgb(255 255 255 / 26%);
   border-radius: 50%;
   display: grid;
   flex-shrink: 0;
@@ -327,7 +384,7 @@ onMounted(() => {
 }
 
 .rail--current .rail__title {
-  color: var(--lm-primary-deep);
+  color: #d3ccff;
 }
 
 /* The green of a finished step in the buyer cabinet. */
@@ -380,9 +437,9 @@ onMounted(() => {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  background: var(--lavender-soft);
+  background: rgb(255 255 255 / 9%);
   border-radius: 10px;
-  color: var(--lavender-strong);
+  color: #d3ccff;
   display: flex;
   font-size: 13px;
   gap: 8px;
@@ -400,7 +457,8 @@ onMounted(() => {
 
 .app {
   align-items: center;
-  border: 1px solid var(--lm-border);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 18%);
   border-radius: 12px;
   color: var(--lm-foreground);
   display: flex;
@@ -412,15 +470,19 @@ onMounted(() => {
 
 .app:hover,
 .app:focus-visible {
-  background: #f7f4ff;
-  border-color: #cfc8ff;
+  background: rgb(255 255 255 / 14%);
+  border-color: #a89cff;
   outline: none;
 }
 
+/* A white tile keeps every logo readable on the dark glass. */
 .app__icon {
+  background: #fff;
   border-radius: 8px;
+  box-sizing: border-box;
   flex-shrink: 0;
   object-fit: contain;
+  padding: 3px;
 }
 
 .app__name {
@@ -463,7 +525,7 @@ onMounted(() => {
   background: transparent;
   border: 0;
   border-radius: 8px;
-  color: var(--lm-primary-deep);
+  color: #d3ccff;
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -474,7 +536,7 @@ onMounted(() => {
 }
 
 .scan__toggle:hover {
-  background: #f7f4ff;
+  background: rgb(255 255 255 / 10%);
 }
 
 .scan__toggle:focus-visible {
@@ -484,7 +546,7 @@ onMounted(() => {
 
 .scan__key {
   align-items: center;
-  background: var(--lm-lavender);
+  background: rgb(255 255 255 / 12%);
   border-radius: 8px;
   color: var(--lm-foreground);
   display: inline-flex;
@@ -502,14 +564,14 @@ onMounted(() => {
   background: transparent;
   border: 0;
   border-radius: 6px;
-  color: #2a1e62;
+  color: #e0e2fb;
   cursor: pointer;
   display: inline-flex;
   padding: 2px;
 }
 
 .scan__copy:hover {
-  background: #ece8ff;
+  background: rgb(255 255 255 / 16%);
 }
 
 .scan__copy:focus-visible {
@@ -540,7 +602,7 @@ onMounted(() => {
 }
 
 .confirm__error {
-  color: #b3203f;
+  color: #ff9aa2;
   font-size: 13px;
   margin: 0;
 }
@@ -554,7 +616,7 @@ onMounted(() => {
 .factor-setup__logout {
   background: transparent;
   border: 0;
-  color: #2a1e62;
+  color: #e0e2fb;
   cursor: pointer;
   flex: 1;
   font-size: 13px;
@@ -564,11 +626,11 @@ onMounted(() => {
 }
 
 .factor-setup__logout:hover {
-  background: #f7f4ff;
+  background: rgb(255 255 255 / 8%);
 }
 
 .factor-setup__logout:focus-visible {
-  background: #f7f4ff;
+  background: rgb(255 255 255 / 8%);
   outline: 2px solid #9486ff;
   outline-offset: -2px;
 }

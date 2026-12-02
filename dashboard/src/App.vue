@@ -1,6 +1,6 @@
 <template>
   <v-app v-if="session.loading || session.missing || session.error || session.owesSecondFactor">
-    <v-main class="lm-workspace">
+    <v-main class="lm-workspace" :class="{ 'lm-workspace--glass': settingUpFactor }">
       <v-container v-if="settingUpFactor" class="py-10" style="max-width: 800px">
         <SecondFactorSetup />
       </v-container>

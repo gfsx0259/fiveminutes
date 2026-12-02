@@ -493,6 +493,19 @@ html:has(.lm-nav-dialog) {
   width: 100%;
 }
 
+/* The screen before the cabinet (second-factor setup): the dark gradient of the side menu with soft glows behind a glass card. */
+.lm-workspace.lm-workspace--glass {
+  background:
+    radial-gradient(ellipse at 12% 8%, #6847e8aa, transparent 46%),
+    radial-gradient(ellipse at 88% 92%, #4b30c4b0, transparent 52%),
+    radial-gradient(ellipse at 86% 14%, #e0a93a33, transparent 38%),
+    linear-gradient(130deg, #191e3a, #171b34) !important;
+}
+
+.lm-workspace.lm-workspace--glass {
+  justify-content: center;
+}
+
 .lm-topbar {
   align-items: center;
   background: transparent;
