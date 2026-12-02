@@ -60,8 +60,8 @@
           </p>
           <div class="transactions__actions">
             <template v-if="session.can('wallet.manage')">
-              <UiButton variant="primary" icon="mdi-plus" :loading="wallet.busy" @click="wallet.deposit()">Add funds</UiButton>
-              <UiButton variant="outline" icon="mdi-arrow-top-right" :disabled="wallet.busy || balance <= 0" @click="wallet.withdraw()">Withdraw</UiButton>
+              <UiButton v-if="!isBuyer" variant="primary" icon="mdi-plus" @click="router.push(fundsRoute('deposit'))">Add funds</UiButton>
+              <UiButton variant="outline" icon="mdi-arrow-top-right" :disabled="balance <= 0" @click="router.push(fundsRoute('withdraw'))">Withdraw</UiButton>
             </template>
           </div>
         </div>
@@ -131,7 +131,7 @@
               <strong>{{ leadName(item) }}</strong>
               <span>{{ leadDisplayId(item.leadUuid) }}</span>
             </button>
-            <strong v-else>{{ item.type === 'deposit' ? 'Funds added' : 'Funds withdrawn' }}</strong>
+            <strong v-else>{{ item.returned ? 'Withdrawal returned' : item.type === 'deposit' ? 'Funds added' : 'Funds withdrawn' }}</strong>
             <small>{{ detailNote(item) }}</small>
           </span>
         </template>
@@ -177,6 +177,7 @@
 <script setup lang="ts">
 import { allowExport } from '@/exports'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import ChartLegend from '@/components/charts/ChartLegend.vue'
 import ComboChart from '@/components/charts/ComboChart.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
@@ -199,6 +200,7 @@ import type { TooltipRow } from '@/charts'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { countryName } from '@/countries'
 import { countFilledFilters } from '@/filterCount'
+import { fundsRoute } from '@/funds'
 import { modelLabel, paymentModels } from '@/marketOptions'
 import { compactDollars, dollars } from '@/money'
 import { reservedOf } from '@/orderBook'
@@ -223,6 +225,7 @@ import {
 
 const BALANCE_COLOR = '#1fb58f'
 
+const router = useRouter()
 const session = useSessionStore()
 const wallet = useWalletStore()
 const leadStore = useLeadStore()
@@ -334,6 +337,7 @@ function leadName(entry: WalletEntry): string {
 }
 
 function detailNote(entry: WalletEntry): string {
+  if (entry.returned) return 'Request cancelled or rejected, money is back'
   if (entry.type === 'deposit') return 'Wallet top-up'
   if (entry.type === 'withdrawal') return 'Taken out of the wallet'
   if (entry.type === 'payout') return 'Paid for your lead'

@@ -30,10 +30,10 @@
       </div>
     </div>
     <div v-if="session.can('wallet.manage')" class="wallet-hero__actions">
-      <UiButton variant="ghost" class="wallet-hero__add" icon="mdi-plus" :loading="wallet.busy" @click="wallet.deposit()">
+      <UiButton variant="ghost" class="wallet-hero__add" icon="mdi-plus" @click="router.push(fundsRoute('deposit'))">
         Add funds
       </UiButton>
-      <UiButton variant="ghost" class="wallet-hero__withdraw" :disabled="wallet.busy" @click="wallet.withdraw()">
+      <UiButton variant="ghost" class="wallet-hero__withdraw" @click="router.push(fundsRoute('withdraw'))">
         Withdraw
       </UiButton>
     </div>
@@ -42,7 +42,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import { fundsRoute } from '@/funds'
 import { dollars, wholeDollars } from '@/money'
 import { leadsLeft, openOrdersOf, reservedOf } from '@/orderBook'
 import { between, DAY, momentOf, startOfDay, totalsOf, type Purchase } from '@/purchases'
@@ -56,6 +58,7 @@ const props = defineProps<{
   now: number
 }>()
 
+const router = useRouter()
 const session = useSessionStore()
 const wallet = useWalletStore()
 
@@ -86,7 +89,7 @@ const open = computed(() => openOrdersOf(props.orders))
 const reserved = computed(() => reservedOf(props.orders))
 const left = computed(() => open.value.reduce((sum, order) => sum + leadsLeft(order), 0).toLocaleString('en-US'))
 
-const lastDeposit = computed(() => wallet.transactions.find((transaction) => transaction.kind === 'adjustment' && transaction.direction === 'credit'))
+const lastDeposit = computed(() => wallet.transactions.find((transaction) => ['deposit', 'adjustment'].includes(transaction.kind) && transaction.direction === 'credit'))
 </script>
 
 <style scoped>

@@ -36,11 +36,10 @@
         <strong class="lm-mobile-nav__amount">{{ walletBalance }}</strong>
         <div class="lm-mobile-nav__wallet-actions">
           <UiButton
-            v-if="session.can('wallet.manage') && !session.isTeamScoped"
+            v-if="role === 'partner' && session.can('wallet.manage') && !session.isTeamScoped"
             variant="ghost"
             class="lm-mobile-nav__add"
             icon="mdi-plus"
-            :loading="wallet.busy"
             @click="onDeposit"
           >
             Add funds
@@ -92,7 +91,7 @@
       >
         <v-icon :icon="item.icon" size="18" />
         <span class="lm-nav__text">{{ item.title }}</span>
-        <span v-if="item.attention" class="lm-nav__flag">Set up</span>
+        <span v-if="item.attention || item.flag" class="lm-nav__flag">{{ item.flag ?? 'Set up' }}</span>
       </router-link>
     </nav>
 
@@ -120,12 +119,13 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import { BALANCE_PATH, BALANCES_PATH, fundsRoute } from '@/funds'
 import { dollars } from '@/money'
+import { useFundsDeskStore } from '@/stores/fundsDesk'
 import { useSessionStore } from '@/stores/session'
-import { useWalletStore } from '@/stores/wallet'
 import { TEAM_PATH } from '@/team'
 import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 
@@ -146,12 +146,13 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
-const wallet = useWalletStore()
+const fundsDesk = useFundsDeskStore()
 
 const walletBalance = computed(() => dollars((session.spend?.cents ?? 0) / 100))
 
 function onDeposit(): void {
-  void wallet.deposit()
+  emit('navigate')
+  void router.push(fundsRoute('deposit'))
 }
 
 function onBuyLeads(): void {
@@ -166,6 +167,7 @@ interface NavItem {
   sectionAfter?: boolean
   /** Marks a step the user still has to do. */
   attention?: boolean
+  flag?: string
 }
 
 const leads: NavItem = {
@@ -182,6 +184,7 @@ const dummy: NavItem[] = [
   { title: 'Dummy contracts', to: DUMMY_CONTRACTS_PATH, icon: 'mdi-file-cog-outline' },
 ]
 const transactions: NavItem = { title: 'Transactions', to: '/transactions', icon: 'mdi-swap-vertical' }
+const balance: NavItem = { title: 'Balance', to: BALANCE_PATH, icon: 'mdi-wallet-outline' }
 
 const menu = computed((): NavItem[] => {
   const role = session.payload?.user?.role
@@ -192,6 +195,7 @@ const menu = computed((): NavItem[] => {
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline' },
       { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline' },
+      { title: 'Balances', to: BALANCES_PATH, icon: 'mdi-scale-balance', flag: fundsDesk.pending.length ? String(fundsDesk.pending.length) : undefined },
       { title: 'Users', to: '/users', icon: 'mdi-account-group-outline', sectionAfter: true },
       leads,
       performance,
@@ -211,6 +215,7 @@ const menu = computed((): NavItem[] => {
       { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
       { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
       { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant' },
+      balance,
       transactions,
       { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
     ].filter((item) => session.canOpen(item.to))
@@ -220,6 +225,7 @@ const menu = computed((): NavItem[] => {
     { title: 'Demands', to: '/demands', icon: 'mdi-layers-outline' },
     { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
     performance,
+    balance,
     transactions,
     { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
   ].filter((item) => session.canOpen(item.to))
@@ -233,6 +239,10 @@ const email = computed(() => {
 })
 
 const role = computed(() => session.payload?.user?.role || 'сессия')
+
+watch(() => session.payload?.user?.role, (current) => {
+  if (current === 'admin' && !fundsDesk.desk) void fundsDesk.load()
+}, { immediate: true })
 
 const accountLine = computed(() => {
   const user = session.payload?.user

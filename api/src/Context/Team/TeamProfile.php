@@ -41,6 +41,11 @@ enum TeamProfile: string
         return $this === self::Partner;
     }
 
+    public function takesDeposits(): bool
+    {
+        return $this === self::Partner;
+    }
+
     /**
      * @return list<Permission>
      */

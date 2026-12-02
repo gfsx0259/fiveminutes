@@ -1,5 +1,6 @@
 import { documentTitle } from '@/pageTitle'
 import { useSessionStore } from '@/stores/session'
+import { BALANCE_PATH, BALANCES_PATH } from '@/funds'
 import { TEAM_PATH } from '@/team'
 import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -17,6 +18,8 @@ import Reports from '@/pages/Reports.vue'
 import Stock from '@/pages/Stock.vue'
 import Team from '@/pages/Team.vue'
 import Transactions from '@/pages/Transactions.vue'
+import Balance from '@/pages/Balance.vue'
+import Balances from '@/pages/Balances.vue'
 import Users from '@/pages/Users.vue'
 import Account from '@/pages/Account.vue'
 import Adapters from '@/pages/Adapters.vue'
@@ -45,6 +48,16 @@ export const router = createRouter({
     { path: '/dashboard', component: Dashboard },
     { path: '/reports', component: Reports },
     { path: '/transactions', component: Transactions },
+    {
+      path: BALANCE_PATH,
+      component: Balance,
+      beforeEnter: () => {
+        if (useSessionStore().payload?.user?.role === 'admin') {
+          return BALANCES_PATH
+        }
+      },
+    },
+    { path: BALANCES_PATH, component: Balances, beforeEnter: adminOnly },
     { path: '/leads', component: Leads },
     { path: '/connections', redirect: '/demands' },
     { path: '/send-lead', redirect: '/demands' },

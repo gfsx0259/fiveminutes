@@ -1,0 +1,126 @@
+<template>
+  <FormDialog
+    :model-value="modelValue"
+    title="Withdraw"
+    hint="The amount is held from your balance right away and sent after a manager checks the request. If the request is rejected or you cancel it, the money comes back."
+    :error="error"
+    submit-label="Request withdrawal"
+    submit-icon="mdi-arrow-top-right"
+    :loading="busy"
+    :max-width="560"
+    @update:model-value="emit('update:modelValue', $event)"
+    @submit="submit"
+  >
+    <UiField :label="`Amount, $ · ${money(balanceCents)} available`">
+      <div class="funds-amount">
+        <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="500" />
+        <button type="button" class="funds-amount__max" :disabled="balanceCents < 100" @click="amount = (balanceCents / 100).toFixed(2)">Max</button>
+      </div>
+    </UiField>
+    <UiField label="Receive with">
+      <UiSegmented v-model="method" :items="methods.map((item) => ({ title: item.label, value: item.id }))" />
+    </UiField>
+    <UiField :label="destinationLabel(method)">
+      <UiTextarea
+        v-model="destination"
+        :placeholder="method === 'wire' ? 'Beneficiary, IBAN, SWIFT, bank' : 'Your wallet address in this network'"
+      />
+    </UiField>
+    <UiField label="Comment">
+      <UiInput v-model="comment" placeholder="Optional" />
+    </UiField>
+  </FormDialog>
+</template>
+
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import FormDialog from '@/components/FormDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { showToast } from '@/composables/useToast'
+import { centsOf, destinationLabel, money, type FundsMethod } from '@/funds'
+import { useFundsStore } from '@/stores/funds'
+
+const props = defineProps<{
+  modelValue: boolean
+  methods: FundsMethod[]
+  balanceCents: number
+}>()
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+}>()
+
+const funds = useFundsStore()
+const method = ref('')
+const amount = ref('')
+const destination = ref('')
+const comment = ref('')
+const busy = ref(false)
+const error = ref('')
+
+watch(() => props.modelValue, (open) => {
+  if (!open) return
+  method.value = props.methods[0]?.id ?? ''
+  amount.value = ''
+  destination.value = ''
+  comment.value = ''
+  error.value = ''
+}, { immediate: true })
+
+async function submit(): Promise<void> {
+  const cents = centsOf(amount.value)
+  if (cents === null) {
+    error.value = 'Enter the amount, from $1 to $1,000,000'
+    return
+  }
+  if (cents > props.balanceCents) {
+    error.value = `You can withdraw up to ${money(props.balanceCents)}`
+    return
+  }
+  if (destination.value.trim() === '') {
+    error.value = `Enter the ${destinationLabel(method.value).toLowerCase()}`
+    return
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    await funds.withdraw({ amount_cents: cents, method: method.value, destination: destination.value.trim(), comment: comment.value.trim() })
+    showToast(`${money(cents)} held for the withdrawal`)
+    emit('update:modelValue', false)
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : 'The request was not sent'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<style scoped>
+.funds-amount {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.funds-amount :deep(.ui-input) {
+  flex: 1;
+}
+
+.funds-amount__max {
+  border: 1px solid var(--lm-border);
+  border-radius: 8px;
+  color: var(--lm-primary);
+  font-size: 13px;
+  font-weight: 600;
+  height: var(--lm-control-height);
+  padding: 0 12px;
+}
+
+.funds-amount__max:disabled {
+  color: var(--lm-muted);
+  cursor: default;
+}
+</style>

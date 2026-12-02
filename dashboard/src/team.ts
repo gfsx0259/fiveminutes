@@ -109,7 +109,7 @@ export interface TeamOption {
 }
 
 export const TEAM_PATH = '/team'
-export const WALLET_PATH = '/transactions'
+export const WALLET_PATHS = ['/transactions', '/balance']
 export const ACCOUNT_LEVEL = 'Whole account'
 
 const PAGE_PERMISSIONS: Record<string, TeamPermission[]> = {
@@ -118,6 +118,7 @@ const PAGE_PERMISSIONS: Record<string, TeamPermission[]> = {
   '/stock': ['orders.view'],
   '/orders': ['orders.view'],
   '/transactions': ['wallet.view'],
+  '/balance': ['wallet.view'],
   '/demands': ['demands.view'],
   '/integration': ['integration.manage', 'leads.manage'],
   '/performance': ['reports.view'],

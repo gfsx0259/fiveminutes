@@ -5,22 +5,14 @@
       <span class="lm-topbar-wallet__label">{{ session.spend?.team ? `${session.spend.label}:` : 'Wallet balance:' }}</span>
       <strong class="lm-topbar-wallet__amount">{{ balance }}</strong>
       <button
-        v-if="session.can('wallet.manage') && !session.isTeamScoped"
+        v-if="session.payload?.user?.role === 'partner' && session.can('wallet.manage') && !session.isTeamScoped"
         type="button"
         class="lm-topbar-wallet__deposit"
         title="Add funds"
         aria-label="Add funds"
-        :disabled="wallet.busy"
-        @click="wallet.deposit()"
+        @click="router.push(fundsRoute('deposit'))"
       >
-        <v-progress-circular
-          v-if="wallet.busy"
-          indeterminate
-          size="18"
-          width="2"
-          color="primary"
-        />
-        <v-icon v-else icon="mdi-plus" size="20" />
+        <v-icon icon="mdi-plus" size="20" />
       </button>
     </div>
     <UiButton
@@ -39,9 +31,9 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import { fundsRoute } from '@/funds'
 import { dollars } from '@/money'
 import { useSessionStore } from '@/stores/session'
-import { useWalletStore } from '@/stores/wallet'
 import { budgetTone } from '@/team'
 
 defineProps<{
@@ -50,7 +42,6 @@ defineProps<{
 
 const router = useRouter()
 const session = useSessionStore()
-const wallet = useWalletStore()
 
 // Buyers supply leads, they don't buy them.
 const canBuyLeads = computed(() => session.payload?.user?.role !== 'buyer' && session.can('orders.manage'))

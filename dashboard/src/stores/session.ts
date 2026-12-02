@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { apiDelete, apiPost } from '@/api'
 import { apiOrigin, cabinetOrigin } from '@/host'
 import type { ShelfAgePolicy } from '@/stores/market'
-import { pagePermissions, TEAM_PATH, WALLET_PATH, type TeamBudget, type TeamPermission } from '@/team'
+import { pagePermissions, TEAM_PATH, WALLET_PATHS, type TeamBudget, type TeamPermission } from '@/team'
 
 export interface Organization {
   id: string
@@ -75,7 +75,7 @@ export const useSessionStore = defineStore('session', () => {
     if (path === TEAM_PATH) {
       return hasTeams.value
     }
-    if (path === WALLET_PATH && isTeamScoped.value) {
+    if (WALLET_PATHS.includes(path) && isTeamScoped.value) {
       return false
     }
     const permissions = pagePermissions(path)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Api\ApiKeyController;
 use App\Api\CrmAdapterController;
 use App\Api\CrmConnectionController;
+use App\Api\FundsController;
 use App\Api\HealthController;
 use App\Api\IdentityController;
 use App\Api\ImpersonationController;
@@ -65,8 +66,15 @@ return [
         Route::get('/organization/rotation')->action([OrganizationController::class, 'rotation'])->name('organization-rotation'),
         Route::post('/organization/rotation')->action([OrganizationController::class, 'setRotation'])->name('organization-rotation-set'),
         Route::get('/wallet/transactions')->action([WalletController::class, 'transactions'])->name('wallet-transactions'),
-        Route::post('/wallet/deposit')->action([WalletController::class, 'deposit'])->name('wallet-deposit'),
-        Route::post('/wallet/withdraw')->action([WalletController::class, 'withdraw'])->name('wallet-withdraw'),
+        Route::get('/wallet/funds')->action([WalletController::class, 'funds'])->name('wallet-funds'),
+        Route::post('/wallet/funds/deposit')->action([WalletController::class, 'deposit'])->name('wallet-funds-deposit'),
+        Route::post('/wallet/funds/withdraw')->action([WalletController::class, 'withdraw'])->name('wallet-funds-withdraw'),
+        Route::post('/wallet/funds/{id:[0-9a-f-]{36}}/cancel')->action([WalletController::class, 'cancel'])->name('wallet-funds-cancel'),
+        Route::get('/funds')->action([FundsController::class, 'index'])->name('funds'),
+        Route::put('/funds/details')->action([FundsController::class, 'setDetails'])->name('funds-details'),
+        Route::post('/funds/{id:[0-9a-f-]{36}}/approve')->action([FundsController::class, 'approve'])->name('funds-approve'),
+        Route::post('/funds/{id:[0-9a-f-]{36}}/paid')->action([FundsController::class, 'paid'])->name('funds-paid'),
+        Route::post('/funds/{id:[0-9a-f-]{36}}/reject')->action([FundsController::class, 'reject'])->name('funds-reject'),
         Route::get('/leads')->action([LeadController::class, 'index'])->name('leads'),
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
