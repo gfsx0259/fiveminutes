@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { Api, KeyApi } from '../fixtures/api'
+import type { Role } from '../fixtures/env'
 import { freeGeo, type Geo } from '../fixtures/geo'
 import { newCast, openInvites, register, type Cast } from '../fixtures/organization'
 import { dialog, field, openMenu, pick, signIn, snap } from '../fixtures/ui'
@@ -21,13 +22,17 @@ const FEE_PERCENT = 10
 let cast: Cast
 let geo: Geo
 const sessions: Record<string, string> = {}
+/** The authenticator key of whoever signs in with a second factor: the admin. */
+const secrets: Record<string, string | undefined> = {}
 
 test.beforeAll(async () => {
   // The organization and its people are a fixture: the story starts with everybody signed up.
   cast = newCast()
   openInvites(cast)
-  for (const [role, email] of Object.entries(cast.emails)) {
-    sessions[role] = await register(email)
+  for (const role of Object.keys(cast.emails) as Role[]) {
+    const person = await register(cast.emails[role], role)
+    sessions[role] = person.session
+    secrets[role] = person.secret
   }
   const used = await new Api(sessions.admin).get('/presets')
   geo = freeGeo(new Set<string>((used.body.presets ?? []).map((p: { country: string }) => p.country)))
@@ -35,7 +40,7 @@ test.beforeAll(async () => {
 
 test('A lead is sold to an order and the money moves', async ({ page }) => {
   await test.step('The admin opens a preset', async () => {
-    await signIn(page, 'admin', cast.emails.admin)
+    await signIn(page, 'admin', cast.emails.admin, secrets.admin)
     await openMenu(page, 'Presets')
     await page.getByRole('button', { name: 'Create' }).click()
 
@@ -106,7 +111,7 @@ test('A lead is sold to an order and the money moves', async ({ page }) => {
   })
 
   await test.step('The admin approves the offer', async () => {
-    await signIn(page, 'admin', cast.emails.admin)
+    await signIn(page, 'admin', cast.emails.admin, secrets.admin)
     await openMenu(page, 'Offers')
     const offer = page.locator('table tbody tr').filter({ hasText: cast.emails.buyer })
     await expect(offer).toContainText('pending')

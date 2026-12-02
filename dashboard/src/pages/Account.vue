@@ -25,26 +25,6 @@
 
       <div class="profile-settings">
         <div class="profile-settings__panels">
-        <section id="profile-account" class="profile-card" tabindex="-1">
-          <header class="profile-card__header">
-            <v-icon icon="mdi-account-outline" size="26" />
-            <div>
-              <h2>Profile settings</h2>
-              <p>Update your profile information</p>
-            </div>
-          </header>
-          <form class="profile-form-row" @submit.prevent="saveEmail">
-            <UiField label="E-Mail" :error="emailError || undefined">
-              <UiInput v-model="emailDraft" type="email" autocomplete="email" :disabled="emailBusy" />
-            </UiField>
-            <div class="profile-form-row__actions">
-              <UiButton type="submit" :loading="emailBusy" :disabled="emailBusy || emailDraft === email">
-                Save
-              </UiButton>
-            </div>
-          </form>
-        </section>
-
         <section id="profile-security" class="profile-card" tabindex="-1">
           <header class="profile-card__header">
             <v-icon icon="mdi-lock-outline" size="26" />
@@ -79,6 +59,62 @@
               </UiButton>
             </div>
           </form>
+        </section>
+
+        <section
+          id="profile-second-factor"
+          class="profile-card"
+          tabindex="-1"
+          data-inspect="account.second-factor"
+        >
+          <header class="profile-card__header">
+            <v-icon icon="mdi-shield-key-outline" size="26" />
+            <div>
+              <h2>Two-factor authentication</h2>
+              <p>A code from an authenticator app on top of your password</p>
+            </div>
+            <span
+              v-if="totp"
+              class="profile-totp__state"
+              :class="totp.enabled ? 'profile-totp__state--on' : 'profile-totp__state--off'"
+              data-inspect="account.second-factor.state"
+            >
+              {{ totp.enabled ? 'On' : 'Off' }}
+            </span>
+          </header>
+
+          <p v-if="!totp" class="profile-loading" role="status">
+            <v-progress-circular indeterminate size="18" width="2" />
+            Loading…
+          </p>
+
+          <div v-else-if="totp.enabled" class="profile-totp__summary">
+            <p>
+              <strong>Two-factor authentication is on.</strong>
+              Every sign-in asks for a code from your authenticator app.
+            </p>
+            <small v-if="factorMandatory">Admins keep it on.</small>
+            <UiButton v-else variant="outline" :disabled="totpBusy" @click="confirmTurnOffTotp">Turn off</UiButton>
+          </div>
+
+          <div v-else-if="!settingUp" class="profile-totp__summary">
+            <p>
+              <strong>Two-factor authentication is off.</strong>
+              Sign-in asks for the password only.
+            </p>
+            <UiButton @click="startSetup">Set up</UiButton>
+          </div>
+
+          <TotpEnrollment
+            v-else
+            :totp="totp"
+            :busy="totpBusy"
+            :error="totpError"
+            :note="resumeNote"
+            cancellable
+            @confirm="turnOnTotp"
+            @cancel="cancelSetup"
+          />
         </section>
 
         <section id="profile-sessions" class="profile-card" tabindex="-1">
@@ -171,29 +207,27 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import TotpEnrollment from '@/components/TotpEnrollment.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import {
-  fetchSettingsFlow,
   listIdentitySessions,
   revokeIdentitySession,
   revokeOtherIdentitySessions,
   sessionWhen,
-  updateIdentitySettings,
-  type IdentityError,
   type IdentitySession,
-  type SettingsFlow,
 } from '@/identity'
-import { identityReauthUrl, loginUrl, logout } from '@/host'
+import { logout } from '@/host'
+import { useSettingsFlow } from '@/composables/useSettingsFlow'
 import { showToast } from '@/composables/useToast'
 import { useSessionStore } from '@/stores/session'
 
-type ConfirmKind = 'session' | 'others'
+type ConfirmKind = 'session' | 'others' | 'totp'
 
 const session = useSessionStore()
+const { totp, resumeNote, open, change, signInAgain } = useSettingsFlow(() => `${window.location.origin}/account`)
 
-const flow = ref<SettingsFlow | null>(null)
 const loadError = ref('')
 const sessions = ref<IdentitySession[]>([])
 const sessionsLoading = ref(true)
@@ -216,9 +250,11 @@ const initials = computed(() => {
 
 const otherSessions = computed(() => sessions.value.filter((row) => !row.current).length)
 
-const emailDraft = ref('')
-const emailBusy = ref(false)
-const emailError = ref('')
+const factorMandatory = computed(() => session.payload?.secondFactor?.mandatory === true)
+const totpBusy = ref(false)
+const totpError = ref('')
+/** The QR code and the code field show up on request. */
+const settingUp = ref(false)
 
 const password = ref('')
 const passwordBusy = ref(false)
@@ -243,56 +279,45 @@ function emitLogout() {
   logout(window.location.hostname)
 }
 
-async function ensureFlow(): Promise<SettingsFlow> {
-  if (flow.value?.flowId && flow.value.csrfToken) {
-    return flow.value
-  }
-  const returnTo = `${window.location.origin}/account`
-  flow.value = await fetchSettingsFlow(returnTo)
-  if (flow.value.email) {
-    emailDraft.value = flow.value.email
-  }
-  return flow.value
-}
-
+/** A fresh sign-in is on the way; the setup, when it is open, shows up again on the way back. */
 function handleIdentityError(err: unknown): boolean {
-  const identity = err as IdentityError
-  if (identity?.reauth && identity.redirectBrowserTo) {
-    window.location.href = identityReauthUrl(window.location.hostname, identity.redirectBrowserTo)
-    return true
-  }
-  if (identity?.reauth) {
-    const returnTo = `${window.location.origin}/account`
-    window.location.href = loginUrl(window.location.hostname, returnTo)
-    return true
-  }
-  return false
+  return signInAgain(err, settingUp.value && !totp.value?.enabled)
 }
 
-async function saveEmail() {
-  emailError.value = ''
-  if (!emailDraft.value.trim()) {
-    emailError.value = 'Enter your email.'
-    return
-  }
-  emailBusy.value = true
+function startSetup() {
+  totpError.value = ''
+  settingUp.value = true
+}
+
+function cancelSetup() {
+  settingUp.value = false
+  resumeNote.value = ''
+  totpError.value = ''
+}
+
+async function turnOnTotp(code: string) {
+  totpError.value = ''
+  totpBusy.value = true
   try {
-    const current = await ensureFlow()
-    flow.value = await updateIdentitySettings({
-      flowId: current.flowId,
-      csrfToken: current.csrfToken,
-      method: 'profile',
-      email: emailDraft.value.trim(),
-    })
-    showToast('Email updated')
-    await session.load()
+    await change({ method: 'totp', code })
+    cancelSetup()
+    showToast('Two-factor authentication is on')
   } catch (err) {
     if (!handleIdentityError(err)) {
-      emailError.value = err instanceof Error ? err.message : 'Could not update email'
+      totpError.value = err instanceof Error ? err.message : 'Could not turn on two-factor authentication'
     }
   } finally {
-    emailBusy.value = false
+    totpBusy.value = false
   }
+}
+
+function confirmTurnOffTotp() {
+  confirmKind.value = 'totp'
+  confirmTarget.value = null
+  confirmTitle.value = 'Turn off two-factor authentication?'
+  confirmText.value = 'Sign-in will ask for the password only.'
+  confirmError.value = ''
+  confirmOpen.value = true
 }
 
 async function savePassword() {
@@ -303,13 +328,7 @@ async function savePassword() {
   }
   passwordBusy.value = true
   try {
-    const current = await ensureFlow()
-    flow.value = await updateIdentitySettings({
-      flowId: current.flowId,
-      csrfToken: current.csrfToken,
-      method: 'password',
-      password: password.value,
-    })
+    await change({ method: 'password', password: password.value })
     password.value = ''
     showToast('Password updated')
   } catch (err) {
@@ -334,9 +353,9 @@ async function loadSessions() {
 
 async function reloadAll() {
   loadError.value = ''
-  flow.value = null
   try {
-    await ensureFlow()
+    await open()
+    settingUp.value = resumeNote.value !== ''
     await loadSessions()
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Could not load account settings'
@@ -368,6 +387,12 @@ async function runConfirm() {
   confirmError.value = ''
   sessionsBusy.value = true
   try {
+    if (confirmKind.value === 'totp') {
+      await change({ method: 'totp_unlink' })
+      showToast('Two-factor authentication is off')
+      confirmOpen.value = false
+      return
+    }
     if (confirmKind.value === 'others') {
       const count = await revokeOtherIdentitySessions()
       await loadSessions()
@@ -386,7 +411,9 @@ async function runConfirm() {
     showToast('Session terminated')
     confirmOpen.value = false
   } catch (err) {
-    confirmError.value = err instanceof Error ? err.message : 'Action failed'
+    if (!handleIdentityError(err)) {
+      confirmError.value = err instanceof Error ? err.message : 'Action failed'
+    }
   } finally {
     confirmBusy.value = false
     sessionsBusy.value = false
@@ -394,7 +421,6 @@ async function runConfirm() {
 }
 
 onMounted(() => {
-  emailDraft.value = email.value
   void reloadAll()
 })
 </script>

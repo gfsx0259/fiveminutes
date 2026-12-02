@@ -59,6 +59,14 @@ selfservice:
       enabled: true
       config:
         haveibeenpwned_enabled: false
+    # The email is the login and stays as issued. Nobody edits traits through the settings flow.
+    profile:
+      enabled: false
+    # The second factor: a code from an authenticator app. An admin sets it up at the first sign-in, anyone else turns it on in the cabinet profile.
+    totp:
+      enabled: true
+      config:
+        issuer: Rider
     link:
       enabled: false
     code:
@@ -70,6 +78,7 @@ selfservice:
     settings:
       ui_url: /settings
       privileged_session_max_age: 15m
+      required_aal: highest_available
     recovery:
       enabled: false
       ui_url: /auth/recovery
@@ -115,6 +124,9 @@ hashers:
     cost: 8
 
 session:
+  # Whoever has a second factor passes it on every sign-in; a password alone opens no session for them.
+  whoami:
+    required_aal: highest_available
   cookie:
     # Host-only. A session opened on id.chase.io is not sent to id.marshall.io.
     name: ory_kratos_session

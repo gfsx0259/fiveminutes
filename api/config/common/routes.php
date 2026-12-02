@@ -14,6 +14,7 @@ use App\Api\MarketController;
 use App\Api\OrganizationController;
 use App\Api\PostbackController;
 use App\Api\RegistrationController;
+use App\Api\SecondFactorGate;
 use App\Api\SessionController;
 use App\Api\TeamController;
 use App\Api\UserController;
@@ -31,6 +32,12 @@ return [
         Route::get('/identity/sessions')->action([IdentityController::class, 'sessions'])->name('identity-sessions'),
         Route::delete('/identity/sessions/others')->action([IdentityController::class, 'revokeOtherSessions'])->name('identity-sessions-others'),
         Route::delete('/identity/sessions/{id}')->action([IdentityController::class, 'revokeSession'])->name('identity-session-revoke'),
+        Route::post('/v1/lead')->action([LeadController::class, 'create'])->name('lead-create'),
+        Route::get('/v1/lead')->action([LeadController::class, 'postback'])->name('lead-postback'),
+        Route::post('/v1/leads/csv')->action([LeadController::class, 'importCsv'])->name('lead-csv'),
+    ),
+    // The cabinet. A person who owes a second factor gets no further than the session and the profile above.
+    Group::create()->middleware(SecondFactorGate::class)->routes(
         Route::get('/users')->action([UserController::class, 'index'])->name('users'),
         Route::get('/team')->action([TeamController::class, 'index'])->name('team'),
         Route::get('/team/events')->action([TeamController::class, 'events'])->name('team-events'),
@@ -60,9 +67,6 @@ return [
         Route::get('/wallet/transactions')->action([WalletController::class, 'transactions'])->name('wallet-transactions'),
         Route::post('/wallet/deposit')->action([WalletController::class, 'deposit'])->name('wallet-deposit'),
         Route::post('/wallet/withdraw')->action([WalletController::class, 'withdraw'])->name('wallet-withdraw'),
-        Route::post('/v1/lead')->action([LeadController::class, 'create'])->name('lead-create'),
-        Route::get('/v1/lead')->action([LeadController::class, 'postback'])->name('lead-postback'),
-        Route::post('/v1/leads/csv')->action([LeadController::class, 'importCsv'])->name('lead-csv'),
         Route::get('/leads')->action([LeadController::class, 'index'])->name('leads'),
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),

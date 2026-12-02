@@ -37,16 +37,25 @@ export interface SessionPayload {
   member?: { id: string; email: string; teamId: string | null; teamPath: string[] } | null
   budget?: TeamBudget | null
   impersonation?: ImpersonationState | null
+  /** The code from an authenticator app: whether this sign-in passed it and whether the role works only with it. */
+  secondFactor?: { passed: boolean; mandatory: boolean }
 }
 
 export const useSessionStore = defineStore('session', () => {
   const payload = ref<SessionPayload | null>(null)
   const missing = ref(false)
+  /** The password is accepted and the code from the authenticator app is still awaited. */
+  const codeAwaited = ref(false)
   const loading = ref(true)
   const error = ref('')
   const permissions = computed(() => new Set<string>(payload.value?.user?.permissions ?? []))
   const isPartner = computed(() => payload.value?.user?.role === 'partner')
   const isTeamScoped = computed(() => Boolean(payload.value?.member?.teamId))
+  /** The role works only with a second factor and this person has not set it up: the setup stands in place of the cabinet. */
+  const owesSecondFactor = computed(() => {
+    const factor = payload.value?.secondFactor
+    return Boolean(factor?.mandatory && !factor.passed)
+  })
 
   const spend = computed((): { label: string; cents: number; team: boolean } | null => {
     const budget = payload.value?.budget
@@ -79,17 +88,24 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  async function signedOut(response: Response): Promise<void> {
+    const body = await response.json().catch(() => null) as { secondFactorPending?: boolean } | null
+    codeAwaited.value = body?.secondFactorPending === true
+    missing.value = true
+    payload.value = null
+  }
+
   async function load(): Promise<void> {
     loading.value = true
     missing.value = false
+    codeAwaited.value = false
     error.value = ''
     try {
       const response = await fetch(`${apiOrigin(window.location.hostname)}/session`, {
         credentials: 'include',
       })
       if (response.status === 401) {
-        missing.value = true
-        payload.value = null
+        await signedOut(response)
         return
       }
       if (!response.ok) {
@@ -114,8 +130,7 @@ export const useSessionStore = defineStore('session', () => {
     try {
       const response = await fetch(`${apiOrigin(window.location.hostname)}/session`, { credentials: 'include' })
       if (response.status === 401) {
-        missing.value = true
-        payload.value = null
+        await signedOut(response)
         return
       }
       if (response.ok) {
@@ -146,5 +161,5 @@ export const useSessionStore = defineStore('session', () => {
     window.location.href = `${cabinetOrigin(window.location.hostname, 'admin')}/users`
   }
 
-  return { payload, missing, loading, error, isPartner, isTeamScoped, spend, can, canOpen, markIntegrated, load, refresh, startImpersonation, stopImpersonation }
+  return { payload, missing, codeAwaited, loading, error, isPartner, isTeamScoped, owesSecondFactor, spend, can, canOpen, markIntegrated, load, refresh, startImpersonation, stopImpersonation }
 })

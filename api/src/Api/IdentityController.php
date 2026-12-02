@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Context\Identity\CurrentUser;
 use App\Context\Identity\IdentitySettingsException;
 use App\Context\Identity\KratosBrowserRedirect;
 use App\Context\Identity\KratosSettings;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Context\Identity\SecondFactor;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
@@ -18,6 +20,8 @@ final readonly class IdentityController
 {
     public function __construct(
         private KratosSettings $settings,
+        private CurrentUser $currentUser,
+        private SecondFactor $secondFactor,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
     ) {}
@@ -28,8 +32,13 @@ final readonly class IdentityController
             $cookie = $this->requests->get()->getHeaderLine('Cookie');
             $query = $this->requests->get()->getQueryParams();
             $returnTo = isset($query['return_to']) && is_string($query['return_to']) ? $query['return_to'] : null;
+            $flowId = isset($query['flow']) && is_string($query['flow']) ? trim($query['flow']) : '';
 
-            return $this->responses->createResponse($this->settings->beginFlow($cookie, $returnTo));
+            return $this->responses->createResponse(
+                $flowId === ''
+                    ? $this->settings->beginFlow($cookie, $returnTo)
+                    : $this->settings->resumeFlow($cookie, $flowId, $returnTo),
+            );
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
@@ -53,18 +62,19 @@ final readonly class IdentityController
             }
 
             $result = match ($method) {
-                'profile' => $this->settings->updateProfile(
-                    $cookie,
-                    $flowId,
-                    $csrfToken,
-                    $this->stringField($body, 'email'),
-                ),
                 'password' => $this->settings->updatePassword(
                     $cookie,
                     $flowId,
                     $csrfToken,
                     $this->stringField($body, 'password'),
                 ),
+                'totp' => $this->settings->confirmTotp(
+                    $cookie,
+                    $flowId,
+                    $csrfToken,
+                    $this->stringField($body, 'code'),
+                ),
+                'totp_unlink' => $this->unlinkTotp($cookie, $flowId, $csrfToken),
                 default => throw new IdentitySettingsException('Unsupported settings method'),
             };
 
@@ -110,6 +120,18 @@ final readonly class IdentityController
         }
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function unlinkTotp(string $cookie, string $flowId, string $csrfToken): array
+    {
+        if ($this->secondFactor->isMandatoryFor($this->currentUser->seat($cookie))) {
+            throw new IdentitySettingsException('Two-factor authentication stays on for an admin');
+        }
+
+        return $this->settings->unlinkTotp($cookie, $flowId, $csrfToken);
+    }
+
     private function stringField(array $body, string $key): string
     {
         $value = $body[$key] ?? '';
@@ -126,6 +148,9 @@ final readonly class IdentityController
         }
         if ($exception instanceof IdentitySettingsException) {
             $payload = ['error' => $exception->getMessage()];
+            if ($exception->needsReauth()) {
+                $payload['reauth'] = true;
+            }
             $redirect = $exception->redirectBrowserTo();
             if ($redirect !== null) {
                 $request = $this->requests->get();
@@ -134,7 +159,6 @@ final readonly class IdentityController
                     $request->getHeaderLine('Referer'),
                 );
                 $payload['redirectBrowserTo'] = KratosBrowserRedirect::rewrite($redirect, $clientOrigin) ?? $redirect;
-                $payload['reauth'] = true;
             }
 
             return $this->responses->createResponse($payload, 422);

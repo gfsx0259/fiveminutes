@@ -1,18 +1,27 @@
 <template>
-  <v-app v-if="session.loading || session.missing || session.error">
+  <v-app v-if="session.loading || session.missing || session.error || session.owesSecondFactor">
     <v-main class="lm-workspace">
-      <v-container class="py-10" style="max-width: 520px">
+      <v-container v-if="settingUpFactor" class="py-10" style="max-width: 680px">
+        <SecondFactorSetup />
+      </v-container>
+      <v-container v-else class="py-10" style="max-width: 520px">
         <div v-if="session.loading" class="text-center py-10">
           <v-progress-circular indeterminate color="primary" />
         </div>
+        <v-card v-else-if="session.missing && session.codeAwaited" class="pa-6">
+          <h1 class="text-h5 mb-2">Rider</h1>
+          <p class="mb-4">The password is accepted. Enter the code from your authenticator app to finish signing in.</p>
+          <UiButton @click="enterCode">Enter code</UiButton>
+        </v-card>
         <v-card v-else-if="session.missing" class="pa-6">
           <h1 class="text-h5 mb-2">Rider</h1>
-          <p class="mb-4">Сессии нет. Вход на этом апексе откроет кабинет обратно.</p>
-          <UiButton @click="signIn">Войти</UiButton>
+          <p class="mb-4">You are signed out. Sign in to open the cabinet again.</p>
+          <UiButton @click="signIn">Sign in</UiButton>
         </v-card>
         <v-alert v-else type="error" variant="tonal">{{ session.error }}</v-alert>
       </v-container>
     </v-main>
+    <UiToastHost v-if="settingUpFactor" />
   </v-app>
 
   <v-app v-else class="lm-app" :class="{ 'lm-app--collapsed': rail }">
@@ -100,13 +109,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import SecondFactorSetup from '@/components/SecondFactorSetup.vue'
 import ShellNav from '@/components/ShellNav.vue'
 import UiToastHost from '@/components/UiToastHost.vue'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import TopbarWallet from '@/components/TopbarWallet.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { ACCESS_CHANGED_EVENT } from '@/api'
-import { loginUrl, logout } from '@/host'
+import { loginUrl, logout, secondFactorUrl } from '@/host'
 import { documentTitle } from '@/pageTitle'
 import { maybeResolveAdminStockShare } from '@/stockShareAssist'
 import { useSessionStore } from '@/stores/session'
@@ -119,6 +129,8 @@ const router = useRouter()
 const route = useRoute()
 
 const impersonation = computed(() => session.payload?.impersonation ?? null)
+/** The sign-in of an admin ends with the authenticator setup: it is shown before the cabinet. */
+const settingUpFactor = computed(() => !session.loading && !session.error && session.owesSecondFactor)
 const { mobile: overlayNav, tablet: tabletRail } = useViewport()
 const drawer = ref(false)
 const collapsed = ref(false)
@@ -159,6 +171,10 @@ function toggleCollapsed(): void {
 
 function signIn(): void {
   window.location.href = loginUrl(window.location.hostname, `${window.location.origin}/`)
+}
+
+function enterCode(): void {
+  window.location.href = secondFactorUrl(window.location.hostname, `${window.location.origin}/`)
 }
 
 function handleLogout(): void {

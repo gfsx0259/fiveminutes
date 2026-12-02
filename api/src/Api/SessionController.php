@@ -8,6 +8,7 @@ use App\Context\Identity\CurrentUser;
 use App\Context\Identity\KratosSessions;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Context\Identity\SecondFactorPendingException;
 use App\Context\Identity\SessionView;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
@@ -28,7 +29,9 @@ final readonly class SessionController
         try {
             $cookie = $this->requests->get()->getHeaderLine('Cookie');
             $session = $this->sessions->read($cookie);
-            $seat = $this->currentUser->seat($cookie);
+            $seat = $this->currentUser->seatOf($session, $cookie);
+        } catch (SecondFactorPendingException) {
+            return $this->responses->createResponse(['error' => 'No session', 'secondFactorPending' => true], 401);
         } catch (NoSessionException|NoAccountException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
         }

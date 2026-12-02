@@ -1,15 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { host, PASSWORD, type Role } from './env'
+import { totpCode } from './totp'
 
 /**
  * Opens the cabinet of a role and signs in on the identity page like a person would.
  * The identity page is a dev server and now and then fails on a cold start, so a failed attempt is repeated.
+ * A person with a second factor passes the key of the authenticator app and is asked for a code after the password.
  */
-export async function signIn(page: Page, role: Role, email: string): Promise<void> {
+export async function signIn(page: Page, role: Role, email: string, secret?: string): Promise<void> {
   await signOut(page)
   for (let attempt = 1; ; attempt++) {
     try {
-      await attemptSignIn(page, role, email)
+      await attemptSignIn(page, role, email, secret)
       return
     } catch (failure) {
       if (attempt === 3) {
@@ -20,9 +22,9 @@ export async function signIn(page: Page, role: Role, email: string): Promise<voi
   }
 }
 
-async function attemptSignIn(page: Page, role: Role, email: string): Promise<void> {
+async function attemptSignIn(page: Page, role: Role, email: string, secret?: string): Promise<void> {
   await page.goto(host(role))
-  const enter = page.getByText('Войти', { exact: true })
+  const enter = page.getByRole('button', { name: 'Sign in', exact: true })
   // The cabinet dev server sometimes serves a blank page on a cold start. A reload fixes it.
   await reloadIfBlank(page, enter)
   await enter.click({ timeout: 40_000 })
@@ -32,6 +34,13 @@ async function attemptSignIn(page: Page, role: Role, email: string): Promise<voi
   await page.locator('input[name=identifier]').fill(email)
   await page.locator('input[name=password]').fill(PASSWORD)
   await page.locator('button[type=submit]').click()
+  if (secret !== undefined) {
+    const code = page.locator('input[name=totp_code]')
+    await code.waitFor({ timeout: 60_000 })
+    await page.waitForLoadState('networkidle')
+    await code.fill(totpCode(secret))
+    await page.locator('button[type=submit]').click()
+  }
   await page.waitForURL(new RegExp(`^${host(role).replace(/\./g, '\\.')}/`), { timeout: 20_000 })
   await expect(page.getByText(email)).toBeVisible()
 }
@@ -66,7 +75,7 @@ async function signOut(page: Page): Promise<void> {
   if (await logout.isVisible().catch(() => false)) {
     await logout.click()
     // The cabinet dev server sometimes serves a blank page after the redirect. A reload fixes it.
-    const enter = page.getByText('Войти', { exact: true })
+    const enter = page.getByRole('button', { name: 'Sign in', exact: true })
     await reloadIfBlank(page, enter)
     await enter.waitFor({ timeout: 60_000 })
   }

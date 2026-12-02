@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { API_CONTAINER, APEX, host, PASSWORD, type Role } from './env'
 import { Http } from './http'
+import { totpCode } from './totp'
 
 export interface Cast {
   run: string
@@ -28,8 +29,18 @@ export function openInvites(cast: Cast): void {
   })
 }
 
-/** Signs a person up through Kratos exactly like the registration page does. The API accepts it by invite. Returns the session cookie. */
-export async function register(email: string): Promise<string> {
+export interface Person {
+  /** The session cookie. */
+  session: string
+  /** The key of the authenticator app, for a person who signs in with a second factor. */
+  secret?: string
+}
+
+/**
+ * Signs a person up through Kratos exactly like the registration page does. The API accepts it by invite.
+ * An admin works only with a second factor, so the admin sets it up right away, like the cabinet asks at the first sign-in.
+ */
+export async function register(email: string, role: Role): Promise<Person> {
   const http = new Http()
   const flow = await http.get(`${host('id')}/self-service/registration/browser`)
   const nodes: any[] = flow.body?.ui?.nodes ?? []
@@ -44,5 +55,21 @@ export async function register(email: string): Promise<string> {
     throw new Error(`Registration of ${email} failed: ${done.status} ${JSON.stringify(done.body).slice(0, 400)}`)
   }
 
-  return done.cookies.ory_kratos_session
+  const session = done.cookies.ory_kratos_session
+
+  return role === 'admin' ? { session, secret: await turnOnSecondFactor(http, email) } : { session }
+}
+
+/** Reads the key of a fresh settings flow and confirms it with a code. The session of the jar gets the second factor at once. */
+async function turnOnSecondFactor(http: Http, email: string): Promise<string> {
+  const flow = await http.get(`${host('id')}/self-service/settings/browser`)
+  const nodes: any[] = flow.body?.ui?.nodes ?? []
+  const csrf = nodes.find((n) => n.attributes?.name === 'csrf_token')?.attributes?.value ?? ''
+  const secret: string = nodes.find((n) => n.attributes?.id === 'totp_secret_key')?.attributes?.text?.text ?? ''
+  const done = await http.post(flow.body.ui.action, { csrf_token: csrf, method: 'totp', totp_code: totpCode(secret) })
+  if (done.status !== 200 || done.body?.state !== 'success') {
+    throw new Error(`Second factor of ${email} failed: ${done.status} ${JSON.stringify(done.body).slice(0, 400)}`)
+  }
+
+  return secret
 }

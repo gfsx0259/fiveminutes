@@ -6,6 +6,6 @@ namespace App\Context\Identity;
 
 use RuntimeException;
 
-final class NoSessionException extends RuntimeException
+class NoSessionException extends RuntimeException
 {
 }

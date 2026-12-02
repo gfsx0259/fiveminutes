@@ -163,14 +163,131 @@
   min-width: 200px;
 }
 
-.profile-form-row__actions {
-  margin-left: auto;
-}
-
 .profile-error {
   color: #b22c4b;
   font-size: 12px;
   margin-top: 8px;
+}
+
+.profile-totp__state {
+  align-items: center;
+  border-radius: 12px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+}
+
+.profile-totp__state::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  height: 7px;
+  width: 7px;
+}
+
+.profile-totp__state--on {
+  background: #e4f6ea;
+  color: #17663a;
+}
+
+.profile-totp__state--off {
+  background: #f1f0f5;
+  color: #5d5873;
+}
+
+.profile-totp__note {
+  align-items: center;
+  background: #f7f4ff;
+  border-radius: 9px;
+  color: #2a1e62;
+  display: flex;
+  flex-basis: 100%;
+  font-size: 13px;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.profile-totp {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.profile-totp__qr {
+  border: 1px solid var(--lm-border);
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.profile-totp__steps {
+  flex: 1;
+  min-width: 260px;
+}
+
+/* The code field and its button take a row of their own under the QR code. */
+.profile-totp__confirm {
+  flex-basis: 100%;
+}
+
+.profile-totp__steps ol {
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  padding-left: 18px;
+}
+
+.profile-totp__key {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.profile-totp__key code {
+  background: #f7f4ff;
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  padding: 2px 6px;
+}
+
+.profile-totp__copy {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #2a1e62;
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.profile-totp__copy:hover {
+  background: #f7f4ff;
+}
+
+.profile-totp__copy:focus-visible {
+  outline: 2px solid #9486ff;
+  outline-offset: 1px;
+}
+
+.profile-totp__summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.profile-totp__summary small {
+  color: var(--lm-muted);
+  font-size: 12px;
 }
 
 .profile-load-error {

@@ -1,11 +1,23 @@
 import { api, apiDelete, apiPost } from '@/api'
 
+/** The authenticator app. While it is off the flow carries a fresh key and its QR picture. */
+export interface TotpSetup {
+  enabled: boolean
+  qr: string | null
+  secret: string | null
+}
+
 export interface SettingsFlow {
   flowId: string
   csrfToken: string
-  email: string | null
+  totp: TotpSetup
   state?: string
 }
+
+export type IdentitySettingsUpdate =
+  | { method: 'password'; password: string }
+  | { method: 'totp'; code: string }
+  | { method: 'totp_unlink' }
 
 export interface IdentitySession {
   id: string
@@ -25,9 +37,13 @@ export interface IdentityError extends Error {
   redirectBrowserTo?: string
 }
 
-export async function fetchSettingsFlow(returnTo?: string): Promise<SettingsFlow> {
-  const query = returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : ''
-  const response = await api(`/identity/settings-flow${query}`)
+/** Opens a settings flow. With `flowId` it reopens that very flow, which keeps the authenticator key it was started with. */
+export async function fetchSettingsFlow(returnTo?: string, flowId?: string): Promise<SettingsFlow> {
+  const query = new URLSearchParams()
+  if (returnTo) query.set('return_to', returnTo)
+  if (flowId) query.set('flow', flowId)
+  const tail = query.toString()
+  const response = await api(`/identity/settings-flow${tail ? `?${tail}` : ''}`)
   const data = await response.json() as SettingsFlow & { error?: string }
   if (!response.ok) {
     throw new Error(data.error ?? `Settings flow failed: ${response.status}`)
@@ -35,13 +51,9 @@ export async function fetchSettingsFlow(returnTo?: string): Promise<SettingsFlow
   return data
 }
 
-export async function updateIdentitySettings(body: {
-  flowId: string
-  csrfToken: string
-  method: 'profile' | 'password'
-  email?: string
-  password?: string
-}): Promise<SettingsFlow> {
+export async function updateIdentitySettings(
+  body: { flowId: string; csrfToken: string } & IdentitySettingsUpdate,
+): Promise<SettingsFlow> {
   const response = await api('/identity/settings', {
     method: 'POST',
     body: JSON.stringify(body),

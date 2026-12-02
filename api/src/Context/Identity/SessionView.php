@@ -11,16 +11,15 @@ use App\Context\Team\TeamBudget;
 use App\Context\Team\TeamUnit;
 use App\Context\Team\TeamUnitRepository;
 use App\Context\User\UserRole;
-use App\Context\User\UserRepository;
 use Ory\Client\Model\Session;
 
 final readonly class SessionView
 {
     public function __construct(
-        private UserRepository $users,
         private OrganizationRepository $organizations,
         private TeamUnitRepository $teams,
         private TeamBudget $budget,
+        private SecondFactor $secondFactor,
     ) {}
 
     /**
@@ -78,6 +77,10 @@ final readonly class SessionView
             ],
             'budget' => $member !== null && $seat->can(Permission::WalletView) ? $this->budget->nearest($seat) : null,
             'impersonation' => $impersonation,
+            'secondFactor' => [
+                'passed' => $this->secondFactor->isPassed($session),
+                'mandatory' => $this->secondFactor->isMandatoryFor($seat),
+            ],
         ];
     }
 }

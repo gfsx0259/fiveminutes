@@ -13,6 +13,7 @@ use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
 use Ory\Client\Model\Identity;
+use Ory\Client\Model\Session;
 
 final readonly class CurrentUser
 {
@@ -36,7 +37,13 @@ final readonly class CurrentUser
 
     public function seat(string $cookie): Seat
     {
-        $identity = $this->identity($cookie);
+        return $this->seatOf($this->sessions->read($cookie), $cookie);
+    }
+
+    /** The seat of a session that is already read. The cookie still names the person an admin looks through. */
+    public function seatOf(Session $session, string $cookie): Seat
+    {
+        $identity = $this->identityOf($session);
         $identityId = (string) $identity->getId();
         $user = $this->users->findByIdentityId($identityId);
         if ($user !== null) {
@@ -56,7 +63,7 @@ final readonly class CurrentUser
 
     public function requireActor(string $cookie): User
     {
-        $user = $this->users->findByIdentityId((string) $this->identity($cookie)->getId());
+        $user = $this->users->findByIdentityId((string) $this->identityOf($this->sessions->read($cookie))->getId());
         if ($user === null) {
             throw new NoAccountException();
         }
@@ -91,9 +98,9 @@ final readonly class CurrentUser
         return $target;
     }
 
-    private function identity(string $cookie): Identity
+    private function identityOf(Session $session): Identity
     {
-        $identity = $this->sessions->read($cookie)->getIdentity();
+        $identity = $session->getIdentity();
         if ($identity === null || (string) $identity->getId() === '') {
             throw new NoAccountException();
         }

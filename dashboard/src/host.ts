@@ -11,6 +11,16 @@ export function loginUrl(hostname: string, returnTo: string): string {
   return `https://id.${apexOf(hostname)}/auth/login?return_to=${encodeURIComponent(returnTo)}`
 }
 
+/** The code step of a sign-in: the password is accepted, the authenticator app is asked next. */
+export function secondFactorUrl(hostname: string, returnTo: string): string {
+  return `${loginUrl(hostname, returnTo)}&aal=aal2`
+}
+
+/** Kratos changes security settings only shortly after a sign-in, so the person confirms the sign-in once more. */
+export function reauthUrl(hostname: string, returnTo: string): string {
+  return `${loginUrl(hostname, returnTo)}&refresh=true`
+}
+
 /** Kratos may return docker-internal hosts when the API talks to Kratos server-side. */
 export function identityReauthUrl(hostname: string, redirectBrowserTo: string): string {
   const publicId = `https://id.${apexOf(hostname)}`

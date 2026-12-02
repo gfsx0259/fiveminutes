@@ -10,6 +10,9 @@ use Ory\Client\Model\Session;
 
 final readonly class KratosSessions
 {
+    /** Kratos answers whoami with 403 in one case: the session is alive and the second factor is not passed yet. */
+    private const int CODE_AWAITED = 403;
+
     public function __construct(private FrontendApi $ory) {}
 
     public function read(string $cookie): Session
@@ -19,19 +22,28 @@ final readonly class KratosSessions
         }
 
         try {
-            $session = $this->ory->toSession('', $cookie);
+            // The HTTP client does not throw on 4xx, and the error object of the client loses the Kratos error id.
+            // The status is the one thing that survives both ways.
+            [$answer, $status] = $this->ory->toSessionWithHttpInfo('', $cookie);
         } catch (ApiException $exception) {
-            if (in_array($exception->getCode(), [401, 403], true)) {
+            if ($exception->getCode() === self::CODE_AWAITED) {
+                throw new SecondFactorPendingException('No session');
+            }
+            if ($exception->getCode() === 401) {
                 throw new NoSessionException('No session');
             }
 
             throw $exception;
         }
 
-        if (!$session instanceof Session || $session->getActive() !== true) {
+        if ($status === self::CODE_AWAITED) {
+            throw new SecondFactorPendingException('No session');
+        }
+
+        if (!$answer instanceof Session || $answer->getActive() !== true) {
             throw new NoSessionException('No session');
         }
 
-        return $session;
+        return $answer;
     }
 }
