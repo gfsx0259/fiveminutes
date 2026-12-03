@@ -45,18 +45,20 @@
     <v-navigation-drawer
       v-if="!overlayNav"
       :model-value="true"
-      :width="rail ? 72 : 256"
+      :width="rail || peek ? 72 : 256"
       permanent
       class="lm-sidebar"
-      :class="{ 'lm-sidebar--rail': rail }"
+      :class="{ 'lm-sidebar--rail': rail, 'lm-sidebar--peek': peek }"
     >
       <ShellNav
-        :show-toggle="!tabletRail"
-        :collapsed="collapsed"
-        @toggle="toggleCollapsed"
+        show-toggle
+        :collapsed="rail"
+        @toggle="toggleSidebar"
+        @navigate="peek = false"
         @logout="handleLogout"
       />
     </v-navigation-drawer>
+    <div v-if="peek" class="lm-sidebar-scrim" aria-hidden="true" @click="peek = false" />
 
     <Teleport to="body">
       <div
@@ -93,11 +95,6 @@
             <line x1="4" x2="20" y1="18" y2="18" />
           </svg>
         </button>
-        <button v-if="cabinet" type="button" class="lm-quick" aria-label="Quick search" @click="paletteOpen = true">
-          <v-icon icon="mdi-magnify" size="18" />
-          <span class="lm-quick__text">Search</span>
-          <kbd class="lm-quick__kbd">{{ shortcut }}</kbd>
-        </button>
         <div class="lm-topbar__right">
           <TopbarNotifications v-if="cabinet" />
           <TopbarWallet v-if="showWallet" :compact="overlayNav" />
@@ -109,7 +106,7 @@
     </v-main>
     <UiToastHost />
     <ConfirmHost />
-    <CommandPalette v-if="cabinet" v-model="paletteOpen" />
+    <CommandPalette v-if="cabinet" />
     <HelpPanel v-if="cabinet" />
   </v-app>
 </template>
@@ -145,8 +142,9 @@ const settingUpFactor = computed(() => !session.loading && !session.error && ses
 const { mobile: overlayNav, tablet: tabletRail } = useViewport()
 const drawer = ref(false)
 const collapsed = ref(false)
+const peek = ref(false)
 
-const rail = computed(() => !overlayNav.value && (tabletRail.value || collapsed.value))
+const rail = computed(() => !overlayNav.value && (tabletRail.value ? !peek.value : collapsed.value))
 
 const showWallet = computed(() => {
   const role = session.payload?.user?.role
@@ -158,8 +156,6 @@ const cabinet = computed(() => {
   return role === 'partner' || role === 'buyer'
 })
 
-const paletteOpen = ref(false)
-const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 
 try {
   collapsed.value = localStorage.getItem(COLLAPSE_KEY) === '1'
@@ -178,6 +174,22 @@ watch(
   },
   { immediate: true },
 )
+
+watch([tabletRail, () => route.path], () => {
+  peek.value = false
+})
+
+function toggleSidebar(): void {
+  if (tabletRail.value) {
+    peek.value = !peek.value
+    return
+  }
+  toggleCollapsed()
+}
+
+function closePeek(event: KeyboardEvent): void {
+  if (event.key === 'Escape') peek.value = false
+}
 
 function toggleCollapsed(): void {
   collapsed.value = !collapsed.value
@@ -230,6 +242,7 @@ onMounted(() => {
   window.addEventListener(ACCESS_CHANGED_EVENT, refreshAccess)
   window.addEventListener('focus', refreshAccess)
   document.addEventListener('visibilitychange', refreshAccess)
+  window.addEventListener('keydown', closePeek)
   void session.load()
 })
 </script>

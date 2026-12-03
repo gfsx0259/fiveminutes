@@ -306,6 +306,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
+import { stamp } from '@/dates'
 import CopyableText from '@/components/CopyableText.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { useBuyerApiKey } from '@/composables/useBuyerApiKey'
@@ -462,13 +463,13 @@ const verified = computed(() => testLead.value !== null)
 const doneAt = computed(() => (
   completedAt.value === null
     ? ''
-    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(completedAt.value))
+    : stamp(completedAt.value)
 ))
 
 const facts = computed(() => {
   const lead = testLead.value
   if (lead === null) return []
-  const received = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(lead.createdAt))
+  const received = stamp(lead.createdAt)
   const rows = [
     { label: 'Lead ID', value: lead.uuid },
     { label: 'Received', value: received },

@@ -7,38 +7,32 @@
       </div>
     </div>
 
-    <div class="demands-kpis">
-      <article v-for="kpi in kpis" :key="kpi.label" class="demands-kpi">
-        <span class="demands-kpi__icon">
-          <v-icon :icon="kpi.icon" size="25" />
-        </span>
-        <div>
-          <span>{{ kpi.label }}</span>
-          <strong>{{ kpi.value }}</strong>
-        </div>
-      </article>
-    </div>
+    <StatGrid :count="kpis.length">
+      <StatCard
+        v-for="kpi in kpis"
+        :key="kpi.label"
+        :icon="kpi.icon"
+        :label="kpi.label"
+        :value="kpi.value"
+        :note="kpi.note"
+        :hint="kpi.hint"
+        :tone="kpi.tone"
+        :pressed="kpi.tab ? tab === kpi.tab : null"
+        @click="kpi.tab && setTab(kpi.tab)"
+      />
+    </StatGrid>
 
-    <div class="demands-tabs" role="tablist" aria-label="Demands views">
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="tab === 'available'"
-        @click="setTab('available')"
-      >
-        Available Demands
-        <span>{{ availableScoped.length }}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="tab === 'accepted'"
-        @click="setTab('accepted')"
-      >
-        My Accepted
-        <span>{{ acceptedScoped.length }}</span>
-      </button>
-    </div>
+    <UiSegmented
+      class="demands-tabs"
+      :model-value="tab"
+      :items="[
+        { title: `Available · ${availableScoped.length}`, value: 'available' },
+        { title: `My accepted · ${acceptedScoped.length}`, value: 'accepted' },
+      ]"
+      variant="tabs"
+      aria-label="Demands views"
+      @update:model-value="setTab($event as 'available' | 'accepted')"
+    />
 
     <section class="demands-card" role="tabpanel">
       <CollapsibleFilterPanel class="demands-filter-panel" :active-count="activeFilterCount">
@@ -107,10 +101,10 @@
             <tr>
               <th>Vertical</th>
               <th>Country</th>
-              <th>Traffic Source</th>
-              <th>Payment Model</th>
-              <th>Min Price</th>
-              <th>Daily Cap</th>
+              <th>Traffic source</th>
+              <th>Payment model</th>
+              <th>Min price</th>
+              <th>Daily cap</th>
               <th><span class="demands-sr">Actions</span></th>
             </tr>
           </thead>
@@ -204,8 +198,8 @@
         </div>
 
         <dl v-if="!acceptedDetails" class="demands-summary">
-          <div><dt>Traffic Source</dt><dd>{{ trafficLabel(selected.trafficSource) }}</dd></div>
-          <div><dt>Remaining Cap</dt><dd>{{ shownRemaining(selected).toLocaleString('en-US') }} ({{ shownRemainingPercent(selected) }}%)</dd></div>
+          <div><dt>Traffic source</dt><dd>{{ trafficLabel(selected.trafficSource) }}</dd></div>
+          <div><dt>Remaining cap</dt><dd>{{ shownRemaining(selected).toLocaleString('en-US') }} ({{ shownRemainingPercent(selected) }}%)</dd></div>
           <div>
             <dt>Vertical</dt>
             <dd>
@@ -219,15 +213,15 @@
           <div><dt>Date</dt><dd>{{ selected.serviceOn || 'Stock' }}</dd></div>
           <div><dt>Age</dt><dd>{{ selected.age || 'Any' }}</dd></div>
           <div><dt>Gender</dt><dd>{{ genderLabel(selected.gender) }}</dd></div>
-          <div><dt>Daily Cap</dt><dd>{{ selected.volume.toLocaleString('en-US') }}</dd></div>
-          <div v-if="selected.yourVolume != null"><dt>Your Daily Cap</dt><dd>{{ selected.yourVolume.toLocaleString('en-US') }}</dd></div>
-          <div><dt>Payment Model</dt><dd>{{ modelLabel(selected.paymentModel) }}</dd></div>
-          <div><dt>Min Price</dt><dd>{{ selected.priceCents > 0 ? dollars(selected.priceCents / 100) : '—' }}</dd></div>
+          <div><dt>Daily cap</dt><dd>{{ selected.volume.toLocaleString('en-US') }}</dd></div>
+          <div v-if="selected.yourVolume != null"><dt>Your daily cap</dt><dd>{{ selected.yourVolume.toLocaleString('en-US') }}</dd></div>
+          <div><dt>Payment model</dt><dd>{{ modelLabel(selected.paymentModel) }}</dd></div>
+          <div><dt>Min price</dt><dd>{{ selected.priceCents > 0 ? dollars(selected.priceCents / 100) : '—' }}</dd></div>
           <div v-if="selected.kind === 'offer'">
             <dt>Status</dt>
             <dd><StatusChip :status="selected.status" :label="statusLabel(selected.status)" :tone="statusTone(selected.status)" /></dd>
           </div>
-          <div class="demands-summary__total"><dt>Total Value</dt><dd>{{ selected.priceCents > 0 ? dollars((selected.volume * selected.priceCents) / 100) : '—' }}</dd></div>
+          <div class="demands-summary__total"><dt>Total value</dt><dd>{{ selected.priceCents > 0 ? dollars((selected.volume * selected.priceCents) / 100) : '—' }}</dd></div>
         </dl>
 
         <form v-if="dialogMode === 'accept'" id="demand-accept-form" class="demands-accept-form" @submit.prevent="accept">
@@ -260,7 +254,7 @@
           >
             Accept
           </UiButton>
-          <UiButton v-else-if="selected.kind === 'cap' && !selected.expired && session.can('demands.manage')" icon="mdi-check" @click="openAccept(selected)">Accept Demand</UiButton>
+          <UiButton v-else-if="selected.kind === 'cap' && !selected.expired && session.can('demands.manage')" icon="mdi-check" @click="openAccept(selected)">Accept demand</UiButton>
         </div>
       </v-card>
     </v-dialog>
@@ -277,7 +271,10 @@ import TeamField from '@/components/TeamField.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
+import StatCard from '@/components/ui/StatCard.vue'
+import StatGrid from '@/components/ui/StatGrid.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
@@ -302,6 +299,7 @@ import {
   verticalLabel,
   verticals,
 } from '@/marketOptions'
+import { availableCaps, capKey, isExpired, unclaimed } from '@/demandBook'
 import { useMarketStore, type CapRow, type OfferRow, type PresetRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 
@@ -343,13 +341,6 @@ const scopeItems = [
 ]
 
 /** UTC day: the API accepts offers only for UTC today or tomorrow. */
-function utcToday(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
-function isExpired(serviceOn: string | null): boolean {
-  return serviceOn !== null && serviceOn.slice(0, 10) < utcToday()
-}
 
 /**
  * Table progress: for an accepted offer it is the buyer's own cap and own deliveries
@@ -384,28 +375,8 @@ const busy = ref(false)
 
 const presetsById = computed(() => new Map(market.presets.map((preset) => [preset.id, preset])))
 
-function capKey(presetId: string, serviceOn: string | null): string {
-  return `${presetId}|${serviceOn ?? 'stock'}`
-}
-
 function presetOf(presetId: string): PresetRow | undefined {
   return presetsById.value.get(presetId)
-}
-
-/** Leads this buyer has already reserved and not yet delivered on this preset and day. A finished offer holds nothing. */
-function heldVolume(presetId: string, serviceOn: string | null): number {
-  const key = capKey(presetId, serviceOn)
-  let held = 0
-  for (const offer of market.offers) {
-    if (capKey(offer.presetId, offer.serviceOn) !== key) continue
-    if (offer.status !== 'pending' && offer.status !== 'approved') continue
-    held += Math.max(0, offer.volume - offer.supplied)
-  }
-  return held
-}
-
-function unclaimed(volume: number, supplied: number, presetId: string, serviceOn: string | null): number {
-  return Math.max(0, volume - supplied - heldVolume(presetId, serviceOn))
 }
 
 function rowFromCap(cap: CapRow): DemandRow {
@@ -458,9 +429,7 @@ function rowFromOffer(offer: OfferRow): DemandRow {
   }
 }
 
-const availableRows = computed(() => market.caps
-  .filter((cap) => !cap.stock && unclaimed(cap.volume, cap.supplied, cap.presetId, cap.serviceOn) > 0)
-  .map(rowFromCap))
+const availableRows = computed(() => availableCaps(market.caps, market.offers).map(rowFromCap))
 
 const acceptedRows = computed(() => market.offers.map(rowFromOffer))
 
@@ -506,10 +475,10 @@ const kpis = computed(() => {
     return sum + offer.volume * price
   }, 0)
   return [
-    { label: 'Available Demands', value: availableActiveCount.value.toLocaleString('en-US'), icon: 'mdi-format-list-bulleted' },
-    { label: 'In Progress', value: inProgress.toLocaleString('en-US'), icon: 'mdi-lightning-bolt-outline' },
-    { label: 'Accepted', value: accepted.length.toLocaleString('en-US'), icon: 'mdi-check' },
-    { label: 'Accepted value', value: dollars(acceptedValue / 100), icon: 'mdi-cash-multiple' },
+    { label: 'Available demands', value: availableActiveCount.value.toLocaleString('en-US'), icon: 'mdi-format-list-bulleted', note: 'Open for you to accept', hint: 'Partner requests that still need leads', tone: 'primary' as const, tab: 'available' as const },
+    { label: 'In progress', value: inProgress.toLocaleString('en-US'), icon: 'mdi-lightning-bolt-outline', note: 'Accepted and still receiving leads', hint: '', tone: 'info' as const, tab: 'accepted' as const },
+    { label: 'Accepted', value: accepted.length.toLocaleString('en-US'), icon: 'mdi-check', note: 'All demands you took', hint: '', tone: 'success' as const, tab: null },
+    { label: 'Accepted value', value: dollars(acceptedValue / 100), icon: 'mdi-cash-multiple', note: 'Volume × price of accepted demands', hint: 'The most you can earn on accepted demands at catalog price', tone: 'success' as const, tab: null },
   ]
 })
 
@@ -532,7 +501,7 @@ function remaining(row: DemandRow): number {
 /** On accept, the cap the buyer can still take after their own open offers. */
 function claimable(row: DemandRow): number {
   if (row.kind !== 'cap') return remaining(row)
-  return unclaimed(row.volume, row.supplied, row.presetId, row.serviceOn)
+  return unclaimed(market.offers, row.volume, row.supplied, row.presetId, row.serviceOn)
 }
 
 function shownRemaining(row: DemandRow): number {
@@ -684,13 +653,6 @@ onMounted(() => {
   margin-bottom: 0;
 }
 
-.demands-kpis {
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.demands-kpi,
 .demands-card {
   background: linear-gradient(115deg, #ffffffbc, #ffffffed);
   border: 1px solid #dedbff;
@@ -698,92 +660,8 @@ onMounted(() => {
   box-shadow: 0 5px 12px #2720640d, 0 2px 3px #4b36c005;
 }
 
-.demands-kpi {
-  align-items: center;
-  display: flex;
-  gap: 15px;
-  min-height: 88px;
-  min-width: 0;
-  padding: 18px 20px;
-}
-
-.demands-kpi__icon {
-  align-items: center;
-  background: #eeebff;
-  border-radius: 12px;
-  color: #5b45e8;
-  display: inline-flex;
-  flex-shrink: 0;
-  height: 44px;
-  justify-content: center;
-  width: 44px;
-}
-
-.demands-kpi > div {
-  min-width: 0;
-}
-
-.demands-kpi > div > span {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.demands-kpi strong {
-  display: block;
-  font-size: 26px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: -0.7px;
-  line-height: 1.1;
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-
 .demands-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.demands-tabs > button {
-  align-items: center;
-  background: #ffffffb3;
-  border: 1px solid #dedbff;
-  border-radius: 9px;
-  color: #10132d;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 12px;
-  justify-content: center;
-  min-height: 40px;
-  padding: 10px 24px;
-  transition: background 150ms, color 150ms;
-}
-
-.demands-tabs > button[aria-selected='true'] {
-  background: #5b45e8;
-  border-color: #5b45e8;
-  box-shadow: 0 3px 8px #6635df22;
-  color: #fff;
-}
-
-.demands-tabs > button > span {
-  align-items: center;
-  background: #eeebff;
-  border-radius: 11px;
-  color: #3412b9;
-  display: inline-flex;
-  font-size: 12px;
-  height: 22px;
-  justify-content: center;
-  min-width: 25px;
-  padding: 0 6px;
-}
-
-.demands-tabs > button[aria-selected='true'] > span {
-  background: #f4efff;
+  align-self: flex-start;
 }
 
 .demands-card {
@@ -1257,48 +1135,11 @@ onMounted(() => {
     gap: 8px;
   }
 
-  .demands-kpi {
-    gap: 10px;
-    padding: 16px;
-  }
-
-  .demands-kpi strong {
-    font-size: 24px;
-  }
-}
-
-@media (max-width: 1000px) {
-  .demands-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 600px) {
   .demands-page {
     gap: 12px;
-  }
-
-  .demands-tabs > button {
-    flex: 1;
-    font-size: 12px;
-    gap: 7px;
-    padding: 9px 12px;
-  }
-
-  .demands-kpi {
-    align-items: flex-start;
-    padding: 13px;
-  }
-
-  .demands-kpi strong {
-    font-size: 22px;
-  }
-
-}
-
-@media (max-width: 380px) {
-  .demands-kpis {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

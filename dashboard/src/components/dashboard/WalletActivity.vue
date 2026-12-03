@@ -40,15 +40,19 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { dayTitle } from '@/dates'
 import { dollars } from '@/money'
 import { HOUR, timeOf, type Purchase } from '@/purchases'
+import type { CabinetLead } from '@/stores/leads'
 import type { WalletTransaction } from '@/stores/wallet'
-import { entryTypeOf, entryTypeView } from '@/walletEntries'
+import { entryTypeOf, entryTypeView, type EntryType } from '@/walletEntries'
 
 const props = withDefaults(defineProps<{
   transactions: WalletTransaction[]
-  purchases: Purchase[]
+  purchases?: Purchase[]
+  leads?: CabinetLead[]
   now: number
   loading?: boolean
 }>(), {
+  purchases: () => [],
+  leads: () => [],
   loading: false,
 })
 
@@ -63,17 +67,23 @@ interface Entry {
   meta: string
 }
 
-const countries = computed(() => new Map(props.purchases.map((purchase) => [purchase.lead.uuid, purchase.lead.country])))
+const countries = computed(() => new Map([
+  ...props.purchases.map((purchase) => [purchase.lead.uuid, purchase.lead.country] as const),
+  ...props.leads.map((lead) => [lead.uuid, lead.country] as const),
+]))
 
 const entries = computed(() => {
-  const charges = new Map<number, WalletTransaction[]>()
+  const hours = new Map<string, { hour: number, type: EntryType, list: WalletTransaction[] }>()
   const rows: Entry[] = []
   for (const transaction of props.transactions) {
     const at = Date.parse(transaction.createdAt)
     const type = entryTypeView(entryTypeOf(transaction))
-    if (type.value === 'charge') {
+    if (type.value === 'charge' || type.value === 'payout') {
       const hour = Math.floor(at / HOUR) * HOUR
-      charges.set(hour, [...(charges.get(hour) ?? []), transaction])
+      const key = `${type.value}-${hour}`
+      const group = hours.get(key) ?? { hour, type: type.value, list: [] }
+      group.list.push(transaction)
+      hours.set(key, group)
       continue
     }
     rows.push({
@@ -87,16 +97,17 @@ const entries = computed(() => {
       meta: timeOf(at),
     })
   }
-  for (const [hour, list] of charges) {
+  for (const [key, { hour, type, list }] of hours) {
+    const view = entryTypeView(type)
     const geos = [...new Set(list.map((transaction) => countries.value.get(transaction.leadUuid ?? '') ?? '').filter(Boolean))]
     rows.push({
-      key: `charges-${hour}`,
+      key,
       day: dayTitle(hour, props.now),
       at: hour + HOUR - 1,
-      incoming: false,
+      incoming: view.incoming,
       amount: list.reduce((sum, transaction) => sum + transaction.amountCents / 100, 0),
-      icon: entryTypeView('charge').icon,
-      title: `Lead charges · ${timeOf(hour)}–${timeOf(hour + HOUR)}`,
+      icon: view.icon,
+      title: `${view.plural} · ${timeOf(hour)}–${timeOf(hour + HOUR)}`,
       meta: [`${list.length} ${list.length === 1 ? 'lead' : 'leads'}`, geos.slice(0, 3).join(', ') + (geos.length > 3 ? ` +${geos.length - 3}` : '')]
         .filter(Boolean)
         .join(' · '),

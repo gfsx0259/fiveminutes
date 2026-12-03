@@ -7,45 +7,34 @@
     <div>
       <div class="wallet-hero__label"><v-icon icon="mdi-wallet-outline" size="16" />Wallet balance</div>
       <div class="wallet-hero__amount">{{ whole }}<small>.{{ cents }}</small></div>
-      <div v-if="loading" class="wallet-hero__runway wallet-hero__runway--wait">Counting your spend…</div>
+      <div v-if="loading" class="wallet-hero__runway wallet-hero__runway--wait">{{ buyer ? 'Counting your earnings…' : 'Counting your spend…' }}</div>
       <div v-else class="wallet-hero__runway" :class="{ 'wallet-hero__runway--low': low }">
-        <v-icon :icon="low ? 'mdi-alert-outline' : 'mdi-timer-sand'" size="14" />
+        <v-icon :icon="low ? 'mdi-alert-outline' : buyer ? 'mdi-trending-up' : 'mdi-timer-sand'" size="14" />
         {{ runway }}
       </div>
-      <div v-if="pendingTopUp" class="wallet-hero__pending">
+      <div v-if="pending" class="wallet-hero__pending">
         <v-icon icon="mdi-clock-outline" size="14" />
-        {{ pendingTopUp }}
+        {{ pending }}
       </div>
     </div>
-    <div v-if="loading" class="wallet-hero__stats">
-      <div v-for="label in ['Charged today', 'Open orders need', 'Last top-up']" :key="label" class="wallet-hero__stat">
-        <span>{{ label }}</span>
-        <i class="wallet-hero__shimmer" />
-        <i class="wallet-hero__shimmer wallet-hero__shimmer--short" />
-      </div>
-    </div>
-    <div v-else class="wallet-hero__stats">
-      <div class="wallet-hero__stat">
-        <span>Charged today</span>
-        <strong>{{ dollars(chargedToday.amount) }}</strong>
-        <em>{{ chargedToday.count }} {{ chargedToday.count === 1 ? 'lead' : 'leads' }} since 00:00</em>
-      </div>
-      <div class="wallet-hero__stat">
-        <span>Open orders need</span>
-        <strong>{{ dollars(reserved) }}</strong>
-        <em>{{ open.length }} open {{ open.length === 1 ? 'order' : 'orders' }}, {{ left }} leads left</em>
-      </div>
-      <div class="wallet-hero__stat">
-        <span>Last top-up</span>
-        <strong>{{ lastDeposit ? dollars(lastDeposit.amountCents / 100) : '—' }}</strong>
-        <em>{{ lastDeposit ? momentOf(Date.parse(lastDeposit.createdAt), now) : 'No top-ups yet' }}</em>
+    <div class="wallet-hero__stats">
+      <div v-for="stat in stats" :key="stat.label" class="wallet-hero__stat">
+        <span>{{ stat.label }}</span>
+        <template v-if="loading">
+          <i class="wallet-hero__shimmer" />
+          <i class="wallet-hero__shimmer wallet-hero__shimmer--short" />
+        </template>
+        <template v-else>
+          <strong>{{ stat.value }}</strong>
+          <em>{{ stat.note }}</em>
+        </template>
       </div>
     </div>
     <div v-if="session.can('wallet.manage')" class="wallet-hero__actions">
-      <UiButton variant="ghost" class="wallet-hero__add" icon="mdi-plus" @click="router.push(fundsRoute('deposit'))">
+      <UiButton v-if="!buyer" variant="ghost" class="wallet-hero__add" icon="mdi-plus" @click="router.push(fundsRoute('deposit'))">
         Add funds
       </UiButton>
-      <UiButton variant="ghost" class="wallet-hero__withdraw" @click="router.push(fundsRoute('withdraw'))">
+      <UiButton variant="ghost" :class="buyer ? 'wallet-hero__add' : 'wallet-hero__withdraw'" :icon="buyer ? 'mdi-arrow-top-right' : undefined" @click="router.push(fundsRoute('withdraw'))">
         Withdraw
       </UiButton>
     </div>
@@ -56,7 +45,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
-import { fundsRoute } from '@/funds'
+import { dateTime, fundsRoute } from '@/funds'
 import { dollars, wholeDollars } from '@/money'
 import { leadsLeft, openOrdersOf, reservedOf } from '@/orderBook'
 import { between, DAY, momentOf, startOfDay, totalsOf, type Purchase } from '@/purchases'
@@ -66,12 +55,20 @@ import { useFundsStore } from '@/stores/funds'
 import { useWalletStore } from '@/stores/wallet'
 
 const props = withDefaults(defineProps<{
-  purchases: Purchase[]
-  orders: OrderRow[]
   now: number
+  purchases?: Purchase[]
+  orders?: OrderRow[]
+  waitingCents?: number
+  waitingCount?: number
   loading?: boolean
+  buyer?: boolean
 }>(), {
+  purchases: () => [],
+  orders: () => [],
+  waitingCents: 0,
+  waitingCount: 0,
   loading: false,
+  buyer: false,
 })
 
 const router = useRouter()
@@ -79,16 +76,23 @@ const session = useSessionStore()
 const wallet = useWalletStore()
 const funds = useFundsStore()
 
-const pendingTopUp = computed(() => {
-  const pending = (funds.overview?.requests ?? []).filter((request) => request.kind === 'deposit' && request.status === 'pending')
-  if (!pending.length) return ''
-  const total = pending.reduce((sum, request) => sum + request.amountCents, 0) / 100
-  return `${dollars(total)} top-up in review`
-})
-
 const balance = computed(() => (session.payload?.user?.balanceCents ?? 0) / 100)
 const whole = computed(() => dollars(balance.value).split('.')[0])
 const cents = computed(() => dollars(balance.value).split('.')[1] ?? '00')
+
+const pendingRequests = computed(() => (funds.overview?.requests ?? []).filter((request) => request.status === 'pending' && request.kind === (props.buyer ? 'withdrawal' : 'deposit')))
+const pending = computed(() => {
+  if (!pendingRequests.value.length) return ''
+  const total = pendingRequests.value.reduce((sum, request) => sum + request.amountCents, 0) / 100
+  return props.buyer ? `${dollars(total)} withdrawal held for the payout` : `${dollars(total)} top-up in review`
+})
+
+function creditsSince(from: number): { amount: number, count: number } {
+  const list = wallet.transactions.filter((transaction) => transaction.kind === 'buyer_lead_credit'
+    && transaction.direction === 'credit'
+    && Date.parse(transaction.createdAt) >= from)
+  return { amount: list.reduce((sum, transaction) => sum + transaction.amountCents / 100, 0), count: list.length }
+}
 
 const dailySpend = computed(() => {
   const today = startOfDay(props.now)
@@ -96,24 +100,52 @@ const dailySpend = computed(() => {
 })
 
 const days = computed(() => (dailySpend.value > 0 ? balance.value / dailySpend.value : Infinity))
-const low = computed(() => days.value < 2)
-const runway = computed(() => (Number.isFinite(days.value)
-  ? `Enough for ≈ ${days.value.toFixed(1)} days at your average spend of the last 7 days (${wholeDollars(dailySpend.value)}/day)`
-  : 'No spend in the last 7 days'))
+const low = computed(() => !props.buyer && days.value < 2)
+const runway = computed(() => {
+  if (props.buyer) {
+    const week = creditsSince(startOfDay(props.now) - 6 * DAY)
+    return week.count ? `${dollars(week.amount)} paid to you in the last 7 days` : 'No payouts in the last 7 days'
+  }
+  return Number.isFinite(days.value)
+    ? `Enough for ≈ ${days.value.toFixed(1)} days at your average spend of the last 7 days (${wholeDollars(dailySpend.value)}/day)`
+    : 'No spend in the last 7 days'
+})
 
-const chargedToday = computed(() => {
+const lastDeposit = computed(() => wallet.transactions.find((transaction) => ['deposit', 'adjustment'].includes(transaction.kind) && transaction.direction === 'credit'))
+const lastPayout = computed(() => (funds.overview?.requests ?? [])
+  .filter((request) => request.kind === 'withdrawal' && request.status === 'completed')
+  .sort((left, right) => Date.parse(right.resolvedAt ?? right.createdAt) - Date.parse(left.resolvedAt ?? left.createdAt))[0] ?? null)
+
+const stats = computed(() => {
+  if (props.buyer) {
+    const today = creditsSince(startOfDay(props.now))
+    return [
+      { label: 'Paid today', value: dollars(today.amount), note: `${today.count} ${today.count === 1 ? 'lead' : 'leads'} since 00:00` },
+      { label: 'Waiting for partners', value: dollars(props.waitingCents / 100), note: `${props.waitingCount.toLocaleString('en-US')} CPA ${props.waitingCount === 1 ? 'lead' : 'leads'} to decide` },
+      {
+        label: 'Last payout',
+        value: lastPayout.value ? dollars((lastPayout.value.settledCents ?? lastPayout.value.amountCents) / 100) : '—',
+        note: lastPayout.value ? dateTime(lastPayout.value.resolvedAt ?? lastPayout.value.createdAt) : 'No payouts yet',
+      },
+    ]
+  }
   const today = startOfDay(props.now)
   const charges = wallet.transactions.filter((transaction) => transaction.kind === 'partner_lead_charge'
     && transaction.direction === 'debit'
     && Date.parse(transaction.createdAt) >= today)
-  return { amount: charges.reduce((sum, transaction) => sum + transaction.amountCents / 100, 0), count: charges.length }
+  const charged = charges.reduce((sum, transaction) => sum + transaction.amountCents / 100, 0)
+  const open = openOrdersOf(props.orders)
+  const left = open.reduce((sum, order) => sum + leadsLeft(order), 0).toLocaleString('en-US')
+  return [
+    { label: 'Charged today', value: dollars(charged), note: `${charges.length} ${charges.length === 1 ? 'lead' : 'leads'} since 00:00` },
+    { label: 'Open orders need', value: dollars(reservedOf(props.orders)), note: `${open.length} open ${open.length === 1 ? 'order' : 'orders'}, ${left} leads left` },
+    {
+      label: 'Last top-up',
+      value: lastDeposit.value ? dollars(lastDeposit.value.amountCents / 100) : '—',
+      note: lastDeposit.value ? momentOf(Date.parse(lastDeposit.value.createdAt), props.now) : 'No top-ups yet',
+    },
+  ]
 })
-
-const open = computed(() => openOrdersOf(props.orders))
-const reserved = computed(() => reservedOf(props.orders))
-const left = computed(() => open.value.reduce((sum, order) => sum + leadsLeft(order), 0).toLocaleString('en-US'))
-
-const lastDeposit = computed(() => wallet.transactions.find((transaction) => ['deposit', 'adjustment'].includes(transaction.kind) && transaction.direction === 'credit'))
 </script>
 
 <style scoped>

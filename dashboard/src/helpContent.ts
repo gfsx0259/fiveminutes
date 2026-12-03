@@ -145,6 +145,36 @@ const partnerPages: Record<string, HelpPage> = {
 }
 
 const buyerPages: Record<string, HelpPage> = {
+  '/dashboard': {
+    title: 'Dashboard',
+    icon: 'mdi-view-dashboard-outline',
+    facts: [
+      'Paid to you is the money credited to your balance in the period, whenever the leads were sent.',
+      'Awaiting partners are CPA leads sold to partners without a decision. You are paid once they are approved.',
+      'Click any card, country or demand to open the leads, report or demands behind it.',
+      'The period you pick here is kept on Performance, Transactions and Team.',
+    ],
+    actions: [{ label: 'Open Demands', icon: 'mdi-layers-outline', to: '/demands' }],
+  },
+  '/performance': {
+    title: 'Performance',
+    icon: 'mdi-chart-timeline-variant',
+    facts: [
+      'Your leads by country for the period: sold to partners, approved, rejected and still waiting.',
+      'Paid for these leads counts what was paid so far for the leads sent in the period.',
+      'CR is approved ÷ CPA leads sold to partners, including the ones still waiting.',
+    ],
+    actions: [],
+  },
+  '/leads': {
+    title: 'My leads',
+    icon: 'mdi-account-outline',
+    facts: [
+      'Every lead you sent with its status. In stock means no partner order took it yet.',
+      'Test leads are marked and do not count in your numbers.',
+    ],
+    actions: [{ label: 'Open Integration', icon: 'mdi-code-json', to: '/integration' }],
+  },
   '/integration': {
     title: 'Integration',
     icon: 'mdi-code-json',
@@ -211,7 +241,7 @@ export function topics(context: HelpContext): HelpTopic[] {
     return [
       {
         key: 'money',
-        title: 'Money',
+        title: 'Finance',
         icon: 'mdi-wallet-outline',
         answers: [
           { q: 'When am I paid for a lead?', a: ['A CPL lead is paid when it is delivered to the partner.', 'A CPA lead is paid when the partner approves it.'] },
@@ -242,7 +272,7 @@ export function topics(context: HelpContext): HelpTopic[] {
   return [
     {
       key: 'money',
-      title: 'Money',
+      title: 'Finance',
       icon: 'mdi-wallet-outline',
       answers: [
         { q: 'How do I top up?', a: [`Balance → Add funds. You can pay with ${methods}.`, 'Send the money to the details shown in the form, then paste the transaction hash or the payment reference so we can find it.', 'Any amount from $1 to $1,000,000. We credit it once the payment arrives and you follow every step in the request.'] },
@@ -297,7 +327,13 @@ export function glossary(role: HelpRole): HelpTerm[] {
     { term: 'Held', meaning: 'Money set aside for a withdrawal until it is paid or returned.' },
   ]
   if (role === 'buyer') {
-    return [...shared, { term: 'Demand', meaning: 'What a partner wants to buy: country, volume, price and model.' }, { term: 'Payout', meaning: 'What you earn for a paid lead.' }]
+    return [
+      ...shared,
+      { term: 'Demand', meaning: 'What a partner wants to buy: country, volume, price and model.' },
+      { term: 'Payout', meaning: 'What you earn for a paid lead: catalog price minus the platform fee.' },
+      { term: 'Awaiting partners', meaning: 'CPA leads sold to partners without a decision yet. Paid once approved.' },
+      { term: 'In stock', meaning: 'A lead no partner order took yet. It waits for a matching demand.' },
+    ]
   }
   return [
     ...shared,

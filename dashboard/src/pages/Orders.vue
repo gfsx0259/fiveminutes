@@ -195,7 +195,7 @@
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template v-if="isAdmin" #item.liveInjectNextDueAt="{ item }">
-          <span v-if="!item.stock && item.liveInjectNextDueAt" class="order-live-due">{{ formatIsoDate(item.liveInjectNextDueAt) }}</span>
+          <span v-if="!item.stock && item.liveInjectNextDueAt" class="order-live-due">{{ stamp(item.liveInjectNextDueAt) }}</span>
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.priceCents="{ item }">
@@ -317,6 +317,7 @@
 </template>
 
 <script setup lang="ts">
+import { stamp } from '@/dates'
 import { allowExport } from '@/exports'
 import { computed, onMounted, ref, watch } from 'vue'
 import OrderTeamDialog from '@/components/OrderTeamDialog.vue'
@@ -659,7 +660,7 @@ function orderExportCell(key: string, item: OrderRow): string {
     case 'liveInjectScheduled':
       return !item.stock && item.liveInjectScheduled ? String(item.liveInjectScheduled) : '—'
     case 'liveInjectNextDueAt':
-      return !item.stock && item.liveInjectNextDueAt ? formatIsoDate(item.liveInjectNextDueAt) : '—'
+      return !item.stock && item.liveInjectNextDueAt ? stamp(item.liveInjectNextDueAt) : '—'
     case 'priceCents':
       return dollars(item.priceCents / 100)
     case 'partnerPriceCents':
@@ -752,13 +753,6 @@ function orderCostLabel(item: OrderRow): string {
   return cents % 100 === 0 ? wholeDollars(cents / 100) : dollars(cents / 100)
 }
 
-function formatIsoDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) {
-    return iso
-  }
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(date)
-}
 
 async function refresh(): Promise<void> {
   await market.loadPresets()

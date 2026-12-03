@@ -2,7 +2,7 @@
   <section class="getting-started" aria-label="Getting started">
     <header class="getting-started__head">
       <div>
-        <h2>{{ doneCount ? 'Finish setting up your account' : 'Get your first leads' }}</h2>
+        <h2>{{ doneCount ? 'Finish setting up your account' : firstTitle }}</h2>
         <p>{{ doneCount }} of {{ steps.length }} done</p>
       </div>
       <div class="getting-started__progress" role="progressbar" :aria-valuenow="doneCount" aria-valuemin="0" :aria-valuemax="steps.length">
@@ -57,9 +57,12 @@ export interface StartStep {
   done: boolean
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   steps: StartStep[]
-}>()
+  firstTitle?: string
+}>(), {
+  firstTitle: 'Get your first leads',
+})
 
 const emit = defineEmits<{
   dismiss: []

@@ -5,9 +5,9 @@
         <CountryPick :code="item.country" class="recent-leads__flag" />
         <span class="recent-leads__phone-main">
           <strong>{{ item.name }} <span class="recent-leads__muted">{{ leadDisplayId(item.uuid) }}</span></strong>
-          <small>{{ momentOf(item.at, now) }} · {{ dollars(item.cost) }} · {{ item.model.toUpperCase() }}</small>
+          <small>{{ momentOf(item.at, now) }} · {{ dollars(item.cost) }}{{ item.model ? ` · ${item.model.toUpperCase()}` : '' }}</small>
         </span>
-        <StatusChip :status="item.outcome" :label="outcomeView(item.outcome).label" :tone="outcomeView(item.outcome).tone" />
+        <StatusChip :status="item.status" :label="item.label" :tone="item.tone" />
       </template>
       <template #empty>
         <UiEmpty icon="mdi-account-multiple-outline" title="No leads yet" compact plain />
@@ -40,16 +40,17 @@
         <ModelTag :model="item.model" />
       </template>
       <template #item.cost="{ item }">
-        {{ dollars(item.cost) }}
+        <span v-if="item.cost" :class="{ 'recent-leads__muted': !item.paid }">{{ dollars(item.cost) }}</span>
+        <span v-else class="recent-leads__muted">—</span>
       </template>
-      <template #item.outcome="{ item }">
-        <StatusChip :status="item.outcome" :label="outcomeView(item.outcome).label" :tone="outcomeView(item.outcome).tone" />
+      <template #item.status="{ item }">
+        <StatusChip :status="item.status" :label="item.label" :tone="item.tone" />
       </template>
       <template #no-data>
         <UiEmpty
           icon="mdi-account-multiple-outline"
           title="No leads yet"
-          text="Leads you buy from stock or receive by orders show up here with the status you set."
+          :text="leads ? 'Leads you send show up here with what the partner decided and what you were paid.' : 'Leads you buy from stock or receive by orders show up here with the status you set.'"
           compact
           plain
         />
@@ -70,27 +71,45 @@ import UiRowList from '@/components/ui/UiRowList.vue'
 import { useViewport } from '@/viewport'
 import { dollars } from '@/money'
 import { leadDisplayId } from '@/orderDisplay'
-import { momentOf, outcomeView, type Outcome, type Purchase } from '@/purchases'
+import { momentOf, outcomeView, type Purchase } from '@/purchases'
+import type { CabinetLead } from '@/stores/leads'
+import { buyerNetCents, paidToBuyer } from '@/supply'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { copyTextFromExportCell } from '@/tableCellCopy'
 
 const props = withDefaults(defineProps<{
-  purchases: Purchase[]
+  purchases?: Purchase[]
+  leads?: CabinetLead[] | null
+  models?: Map<string, string>
+  markup?: number
   now: number
   loading?: boolean
 }>(), {
+  purchases: () => [],
+  leads: null,
+  models: () => new Map(),
+  markup: 10,
   loading: false,
 })
 
-const headers = prepareTableHeaders(
+const SUPPLY_STATUS: Record<string, { label: string, tone: string }> = {
+  new: { label: 'New', tone: 'default' },
+  in_stock: { label: 'In stock', tone: 'lavender' },
+  sold: { label: 'Waiting for partner', tone: 'warning' },
+  delivered: { label: 'Paid', tone: 'success' },
+  approved: { label: 'Approved, paid', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'error' },
+}
+
+const headers = computed(() => prepareTableHeaders(
   [
     { title: 'Time', key: 'at', sortable: false },
     { title: 'Lead', key: 'name', sortable: false },
     { title: 'Country', key: 'country', sortable: false },
     { title: 'Traffic', key: 'trafficSource', sortable: false },
     { title: 'Model', key: 'model', sortable: false },
-    { title: 'Price', key: 'cost', sortable: false, align: 'end' as const },
-    { title: 'Status', key: 'outcome', sortable: false },
+    { title: props.leads ? 'Payout' : 'Price', key: 'cost', sortable: false, align: 'end' as const },
+    { title: 'Status', key: 'status', sortable: false },
   ],
   {
     at: 120,
@@ -99,9 +118,9 @@ const headers = prepareTableHeaders(
     trafficSource: 120,
     model: 72,
     cost: 84,
-    outcome: 150,
+    status: 160,
   },
-)
+))
 
 const { mobile } = useViewport()
 
@@ -113,7 +132,10 @@ type RecentLeadRow = {
   trafficSource: string
   model: string
   cost: number
-  outcome: Outcome
+  paid: boolean
+  status: string
+  label: string
+  tone: string
 }
 
 function recentLeadCellCopy(key: string, item: Record<string, unknown>): string | null {
@@ -136,16 +158,46 @@ function recentLeadCellCopy(key: string, item: Record<string, unknown>): string 
   }
 }
 
-const rows = computed((): RecentLeadRow[] => props.purchases.slice(-7).reverse().map((purchase) => ({
-  uuid: purchase.lead.uuid,
-  at: purchase.at,
-  name: `${purchase.lead.firstName} ${purchase.lead.lastName.charAt(0)}.`.trim(),
-  country: purchase.lead.country,
-  trafficSource: purchase.lead.trafficSource,
-  model: purchase.model,
-  cost: purchase.cost,
-  outcome: purchase.outcome,
-})))
+function shortName(lead: CabinetLead): string {
+  return `${lead.firstName} ${lead.lastName.charAt(0)}.`.trim()
+}
+
+const rows = computed((): RecentLeadRow[] => {
+  if (props.leads) {
+    return [...props.leads]
+      .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+      .slice(0, 7)
+      .map((lead) => {
+        const view = SUPPLY_STATUS[lead.status ?? ''] ?? { label: lead.status ?? '—', tone: 'default' }
+        return {
+          uuid: lead.uuid,
+          at: Date.parse(lead.createdAt),
+          name: shortName(lead),
+          country: lead.country,
+          trafficSource: lead.trafficSource,
+          model: props.models.get(lead.presetId ?? '') ?? '',
+          cost: buyerNetCents(lead, props.markup) / 100,
+          paid: paidToBuyer(lead.status ?? ''),
+          status: lead.status ?? '',
+          label: view.label,
+          tone: view.tone,
+        }
+      })
+  }
+  return props.purchases.slice(-7).reverse().map((purchase) => ({
+    uuid: purchase.lead.uuid,
+    at: purchase.at,
+    name: shortName(purchase.lead),
+    country: purchase.lead.country,
+    trafficSource: purchase.lead.trafficSource,
+    model: purchase.model,
+    cost: purchase.cost,
+    paid: true,
+    status: purchase.outcome,
+    label: outcomeView(purchase.outcome).label,
+    tone: outcomeView(purchase.outcome).tone,
+  }))
+})
 </script>
 
 <style scoped>

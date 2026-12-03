@@ -8,9 +8,9 @@
       <PeriodPicker v-model="choice" :now="now" />
     </div>
 
-    <StatGrid :count="flow.lines.length + 1" class="transactions__figures">
+    <StatGrid :count="shownLines.length + 1" class="transactions__figures">
       <StatCard
-        v-for="line in flow.lines"
+        v-for="line in shownLines"
         :key="line.type.value"
         :icon="line.type.icon"
         :label="line.type.plural"
@@ -286,7 +286,7 @@ const types = computed(() => entryTypesFor(session.payload?.user?.role))
 const chartTypes = computed(() => types.value.filter((type) => type.value !== 'deposit'))
 const legend = computed(() => [
   ...chartTypes.value.map((type) => ({ label: type.plural, color: type.color })),
-  { label: 'Top-ups', color: SUCCESS_STRONG },
+  ...(topUpMarkers.value.length || !isBuyer.value ? [{ label: 'Top-ups', color: SUCCESS_STRONG }] : []),
   { label: 'Balance', color: BALANCE_COLOR, line: true },
 ])
 
@@ -303,12 +303,13 @@ const inPeriod = computed(() => entries.value.filter((entry) => entry.at >= peri
 const flowBuckets = computed(() => flowBucketsOf(entries.value, bucketsOf(period.value)))
 
 const reserved = computed(() => reservedOf(market.orders))
+const shownLines = computed(() => flow.value.lines.filter((line) => !(isBuyer.value && line.type.value === 'deposit' && line.count === 0)))
 const partialLast = computed(() => (flowBuckets.value.at(-1)?.bucket.to ?? 0) > now.value)
 const topUpMarkers = computed(() => flowBuckets.value
   .map((item, index) => ({ index, color: SUCCESS_STRONG, amount: item.totals.deposit }))
   .filter((item) => item.amount > 0))
 
-const chartSubtitle = computed(() => `${period.value.title}, ${period.value.unit === 'hour' ? 'by hour' : 'by day'} · bars are ${isBuyer.value ? 'payouts and withdrawals' : 'charges and withdrawals'}, the line is your balance, green marks are top-ups`)
+const chartSubtitle = computed(() => `${period.value.title}, ${period.value.unit === 'hour' ? 'by hour' : 'by day'} · bars are ${isBuyer.value ? 'payouts and withdrawals' : 'charges and withdrawals'}, the line is your balance${topUpMarkers.value.length ? ', green marks are top-ups' : ''}`)
 
 const closingNote = computed(() => {
   if (period.value.to <= now.value) return `At the end of ${new Date(period.value.to - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`

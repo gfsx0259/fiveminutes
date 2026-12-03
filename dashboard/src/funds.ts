@@ -139,11 +139,6 @@ export function monthLabel(now = new Date()): string {
   return now.toLocaleString('en-GB', { month: 'short', year: 'numeric' })
 }
 
-export function isThisMonth(iso: string | null, now = new Date()): boolean {
-  if (!iso) return false
-  const at = new Date(iso)
-  return at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth()
-}
 
 export function matchesSearch(request: FundsRequest, query: string): boolean {
   const needle = query.trim().toLowerCase()
