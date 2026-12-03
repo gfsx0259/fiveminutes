@@ -190,7 +190,7 @@
   min-width: 0;
 }
 
-.page-head > :last-child {
+.page-head > :last-child:not(:first-child) {
   flex-shrink: 0;
 }
 
@@ -201,7 +201,7 @@
     margin-bottom: 12px;
   }
 
-  .page-head > :last-child {
+  .page-head > :last-child:not(:first-child) {
     align-self: stretch;
     width: 100%;
   }

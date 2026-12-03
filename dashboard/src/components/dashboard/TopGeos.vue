@@ -2,34 +2,21 @@
   <div class="top-geos">
     <div class="top-geos__row top-geos__row--head" :class="{ 'top-geos__row--status': status }">
       <span>Country</span>
-      <span>{{ status ? '' : 'Share of spend' }}</span>
-      <template v-if="status">
-        <span class="top-geos__num">CPA leads</span>
-        <span class="top-geos__num">Approved</span>
-        <span class="top-geos__num">Rejected</span>
-        <span class="top-geos__num">Waiting</span>
-        <span class="top-geos__num">CR</span>
-      </template>
-      <template v-else>
-        <span class="top-geos__num">Leads</span>
-        <span class="top-geos__num">Avg cost</span>
-        <span class="top-geos__num">Spent</span>
-      </template>
+      <span>{{ shareTitle }}</span>
+      <span v-for="column in columns" :key="column" class="top-geos__num">{{ column }}</span>
     </div>
     <template v-if="loading">
       <div v-for="index in 5" :key="index" class="top-geos__row" :class="{ 'top-geos__row--status': status }">
         <UiSkeleton width="70%" />
         <UiSkeleton height="6px" />
-        <UiSkeleton />
-        <UiSkeleton />
-        <UiSkeleton />
+        <UiSkeleton v-for="column in columns" :key="column" />
       </div>
     </template>
     <UiEmpty
       v-else-if="rows.length === 0"
-      :icon="status ? 'mdi-check-decagram-outline' : 'mdi-earth'"
-      :title="status ? 'No statuses for the period' : 'No purchases for the period'"
-      :text="status ? 'Mark CPA leads approved or rejected in My leads and CR by country appears here.' : 'Countries you buy leads in show up here with their share of spend.'"
+      :icon="empty.icon"
+      :title="empty.title"
+      :text="empty.text"
       compact
       plain
     />
@@ -45,19 +32,11 @@
         <CountryPick :code="row.country" />
         <span class="top-geos__name">{{ countryName(row.country) }}</span>
       </span>
-      <span class="top-geos__bar" :data-tone="status ? 'own' : 'market'"><i :style="{ width: `${row.share * 100}%` }" /></span>
-      <template v-if="status">
-        <span class="top-geos__num">{{ (row.approved + row.rejected + row.pending).toLocaleString('en-US') }}</span>
-        <span class="top-geos__num top-geos__good">{{ row.approved.toLocaleString('en-US') }}</span>
-        <span class="top-geos__num top-geos__bad">{{ row.rejected.toLocaleString('en-US') }}</span>
-        <span class="top-geos__num">{{ row.pending.toLocaleString('en-US') }}</span>
-        <span class="top-geos__num"><b>{{ percent(row.approvalRate) }}</b></span>
-      </template>
-      <template v-else>
-        <span class="top-geos__num">{{ row.leads.toLocaleString('en-US') }}</span>
-        <span class="top-geos__num">{{ dollars(row.averageCost) }}</span>
-        <span class="top-geos__num"><b>{{ wholeDollars(row.spent) }}</b></span>
-      </template>
+      <span class="top-geos__bar" :data-tone="status || supply ? 'own' : 'market'"><i :style="{ width: `${row.share * 100}%` }" /></span>
+      <span v-for="(cell, index) in row.cells" :key="index" class="top-geos__num" :class="cell.tone ? `top-geos__${cell.tone}` : ''">
+        <b v-if="cell.strong">{{ cell.text }}</b>
+        <template v-else>{{ cell.text }}</template>
+      </span>
     </router-link>
   </div>
 </template>
@@ -71,30 +50,104 @@ import { countryName } from '@/countries'
 import { dollars, wholeDollars } from '@/money'
 import { percent, type Purchase } from '@/purchases'
 import { reportTree } from '@/reportFields'
+import type { CabinetLead } from '@/stores/leads'
+import { supplyTotalsOf } from '@/supply'
+
+interface Cell {
+  text: string
+  strong?: boolean
+  tone?: 'good' | 'bad'
+}
+
+interface Row {
+  country: string
+  share: number
+  cells: Cell[]
+}
 
 const props = withDefaults(defineProps<{
-  purchases: Purchase[]
-  mode?: 'spend' | 'status'
+  purchases?: Purchase[]
+  leads?: CabinetLead[]
+  markup?: number
+  mode?: 'spend' | 'status' | 'supply'
   loading?: boolean
 }>(), {
+  purchases: () => [],
+  leads: () => [],
+  markup: 10,
   mode: 'spend',
   loading: false,
 })
 
 const status = computed(() => props.mode === 'status')
+const supply = computed(() => props.mode === 'supply')
 
-const rows = computed(() => {
+const columns = computed(() => {
+  if (status.value) return ['CPA leads', 'Approved', 'Rejected', 'Waiting', 'CR']
+  if (supply.value) return ['Leads', 'Sold %', 'Paid']
+  return ['Leads', 'Avg cost', 'Spent']
+})
+
+const shareTitle = computed(() => {
+  if (status.value) return ''
+  return supply.value ? 'Share of payouts' : 'Share of spend'
+})
+
+const empty = computed(() => {
+  if (status.value) return { icon: 'mdi-check-decagram-outline', title: 'No statuses for the period', text: 'Mark CPA leads approved or rejected in My leads and CR by country appears here.' }
+  if (supply.value) return { icon: 'mdi-earth', title: 'No leads for the period', text: 'Countries you send leads from show up here with what they earned you.' }
+  return { icon: 'mdi-earth', title: 'No purchases for the period', text: 'Countries you buy leads in show up here with their share of spend.' }
+})
+
+const rows = computed((): Row[] => {
+  if (supply.value) {
+    const grouped = new Map<string, CabinetLead[]>()
+    for (const lead of props.leads) {
+      const country = lead.country || '—'
+      grouped.set(country, [...(grouped.get(country) ?? []), lead])
+    }
+    const all = [...grouped.entries()].map(([country, leads]) => ({ country, ...supplyTotalsOf(leads, props.markup) }))
+    const top = all.sort((left, right) => right.earnedCents - left.earnedCents || right.leads - left.leads).slice(0, 6)
+    const max = Math.max(1, ...top.map((row) => row.earnedCents))
+    return top.map((row) => ({
+      country: row.country,
+      share: row.earnedCents / max,
+      cells: [
+        { text: row.leads.toLocaleString('en-US') },
+        { text: percent(row.soldRate) },
+        { text: wholeDollars(row.earnedCents / 100), strong: true },
+      ],
+    }))
+  }
   const all = reportTree(props.purchases, ['country']).map((node) => ({ country: node.value || '—', ...node.totals }))
   if (status.value) {
     return all
       .filter((row) => row.approved + row.rejected + row.pending > 0)
       .sort((left, right) => right.approvalRate - left.approvalRate || right.approved - left.approved)
       .slice(0, 6)
-      .map((row) => ({ ...row, share: row.approvalRate }))
+      .map((row) => ({
+        country: row.country,
+        share: row.approvalRate,
+        cells: [
+          { text: (row.approved + row.rejected + row.pending).toLocaleString('en-US') },
+          { text: row.approved.toLocaleString('en-US'), tone: 'good' as const },
+          { text: row.rejected.toLocaleString('en-US'), tone: 'bad' as const },
+          { text: row.pending.toLocaleString('en-US') },
+          { text: percent(row.approvalRate), strong: true },
+        ],
+      }))
   }
   const top = all.sort((left, right) => right.spent - left.spent).slice(0, 6)
   const maxSpent = Math.max(1, ...top.map((row) => row.spent))
-  return top.map((row) => ({ ...row, share: row.spent / maxSpent }))
+  return top.map((row) => ({
+    country: row.country,
+    share: row.spent / maxSpent,
+    cells: [
+      { text: row.leads.toLocaleString('en-US') },
+      { text: dollars(row.averageCost) },
+      { text: wholeDollars(row.spent), strong: true },
+    ],
+  }))
 })
 </script>
 

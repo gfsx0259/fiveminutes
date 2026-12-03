@@ -281,7 +281,7 @@
               v-if="item.liveInjectStatus === 'scheduled' && item.liveInjectDueAt"
               class="lead-inject__due text-medium-emphasis"
             >
-              {{ formatIsoDate(item.liveInjectDueAt) }}
+              {{ stamp(item.liveInjectDueAt) }}
             </span>
           </div>
           <span v-else class="text-medium-emphasis">—</span>
@@ -404,6 +404,7 @@
 </template>
 
 <script setup lang="ts">
+import { stamp } from '@/dates'
 import { allowExport } from '@/exports'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -732,13 +733,6 @@ const statusLabels: Record<string, string> = {
   rejected: 'Rejected',
 }
 
-function formatIsoDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) {
-    return iso
-  }
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(date)
-}
 
 function liveInjectHint(item: CabinetLead): string | undefined {
   if (item.liveInjectStatus === 'published' && item.status === 'in_stock') {
@@ -748,7 +742,7 @@ function liveInjectHint(item: CabinetLead): string | undefined {
     return 'Error while selling into the day order.'
   }
   if (item.liveInjectStatus === 'scheduled' && item.liveInjectDueAt) {
-    return `Scheduled for ${formatIsoDate(item.liveInjectDueAt)}`
+    return `Scheduled for ${stamp(item.liveInjectDueAt)}`
   }
   return undefined
 }
@@ -979,7 +973,7 @@ function csvRow(lead: LeadTableRow): string[] {
   if (isAdmin.value) {
     row.push(lead.buyerEmail ?? '', lead.sellerEmail ?? '')
     const inject = lead.liveInjectStatus
-      ? [lead.liveInjectStatus, lead.liveInjectDueAt ? formatIsoDate(lead.liveInjectDueAt) : ''].filter(Boolean).join(' ')
+      ? [lead.liveInjectStatus, lead.liveInjectDueAt ? stamp(lead.liveInjectDueAt) : ''].filter(Boolean).join(' ')
       : '—'
     row.push(inject)
   }

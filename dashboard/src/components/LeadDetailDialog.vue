@@ -125,6 +125,7 @@
 </template>
 
 <script setup lang="ts">
+import { stamp } from '@/dates'
 import CopyableText from '@/components/CopyableText.vue'
 import CountryFlag from '@/components/CountryFlag.vue'
 import ModelTag from '@/components/ModelTag.vue'
@@ -336,10 +337,7 @@ function genderLabel(value: string): string {
 }
 
 function when(value: string | null | undefined): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(undefined, { hour12: false })
+  return value ? stamp(value) : '—'
 }
 
 function rowValue(row: DetailRow): string {

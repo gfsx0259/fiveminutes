@@ -7,7 +7,7 @@
       </div>
       <div v-if="overview?.canManage" class="balance-page__actions">
         <UiButton v-if="takesDeposits" icon="mdi-plus" @click="open('deposit')">Add funds</UiButton>
-        <UiButton variant="outline" icon="mdi-arrow-top-right" :disabled="(overview?.balanceCents ?? 0) < 100" @click="open('withdraw')">Withdraw</UiButton>
+        <UiButton :variant="takesDeposits ? 'outline' : 'primary'" icon="mdi-arrow-top-right" :disabled="(overview?.balanceCents ?? 0) < 100" @click="open('withdraw')">Withdraw</UiButton>
       </div>
     </div>
 
@@ -163,7 +163,6 @@ import { copyText } from '@/copyText'
 import {
   dateTime,
   destinationLabel,
-  isThisMonth,
   matchesSearch,
   money,
   referenceLabel,
@@ -212,9 +211,26 @@ const figures = computed((): FundsFigure[] => {
   const data = overview.value
   const all = data?.requests ?? []
   const waiting = all.filter((request) => request.status === 'pending').length
+  const since = Date.now() - 30 * 86_400_000
   const paidOut = all
-    .filter((request) => request.kind === 'withdrawal' && request.status === 'completed' && isThisMonth(request.resolvedAt))
+    .filter((request) => request.kind === 'withdrawal' && request.status === 'completed' && Date.parse(request.resolvedAt ?? request.createdAt) >= since)
     .reduce((total, request) => total + (request.settledCents ?? request.amountCents), 0)
+  const lastTopUp = all
+    .filter((request) => request.kind === 'deposit' && request.status === 'completed')
+    .sort((left, right) => Date.parse(right.resolvedAt ?? right.createdAt) - Date.parse(left.resolvedAt ?? left.createdAt))[0]
+  const third: FundsFigure = takesDeposits.value
+    ? {
+        label: 'Last top-up',
+        value: lastTopUp ? money(lastTopUp.settledCents ?? lastTopUp.amountCents) : '—',
+        note: lastTopUp ? `Credited ${dateTime(lastTopUp.resolvedAt)}` : 'No top-ups yet',
+        icon: 'mdi-wallet-plus-outline',
+      }
+    : {
+        label: 'Paid out',
+        value: money(paidOut),
+        note: 'In the last 30 days',
+        icon: 'mdi-bank-transfer-out',
+      }
   return [
     {
       label: 'Available balance',
@@ -229,12 +245,7 @@ const figures = computed((): FundsFigure[] => {
       note: waiting ? `${waiting} awaiting approval` : 'Nothing awaiting approval',
       icon: 'mdi-timer-sand',
     },
-    {
-      label: 'Total withdrawals',
-      value: money(paidOut),
-      note: 'Paid out this month',
-      icon: 'mdi-open-in-new',
-    },
+    third,
   ]
 })
 

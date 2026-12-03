@@ -32,10 +32,11 @@ defineProps<{
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-width: 100%;
+  max-width: 360px;
   min-width: 0;
   overflow: hidden;
   padding: 6px 0;
+  white-space: normal;
 }
 
 .funds-details small > * {

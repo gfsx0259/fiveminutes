@@ -49,7 +49,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
-import { BALANCE_PATH, fundsRoute } from '@/funds'
+import { useCommandPalette } from '@/composables/useCommandPalette'
+import { fundsRoute } from '@/funds'
+import { navSections, pageAllowed, type NavPage } from '@/navigation'
 import { leadDisplayId, matchesLeadDisplayId, matchesOrderDisplayId, orderDisplayId } from '@/orderDisplay'
 import { useLeadStore } from '@/stores/leads'
 import { useMarketStore } from '@/stores/market'
@@ -66,7 +68,7 @@ interface PaletteItem {
   words: string
 }
 
-const open = defineModel<boolean>({ required: true })
+const { open } = useCommandPalette()
 
 const router = useRouter()
 const session = useSessionStore()
@@ -79,31 +81,11 @@ const cursor = ref(0)
 
 const role = computed(() => session.payload?.user?.role ?? '')
 
-const pages = computed((): PaletteItem[] => {
-  const partner = [
-    { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline', note: 'Spend, leads and statuses at a glance' },
-    { title: 'Integration', to: '/integration', icon: 'mdi-code-json', note: 'Connect your CRM and postbacks' },
-    { title: 'Buy leads', to: '/stock', icon: 'mdi-cart-outline', note: 'Leads in stock and new orders' },
-    { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: 'Open, paused and finished orders' },
-    { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', note: 'Every lead you bought, set statuses' },
-    { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant', note: 'Group and filter your leads' },
-  ]
-  const buyer = [
-    { title: 'Integration', to: '/integration', icon: 'mdi-code-json', note: 'Send leads by API' },
-    { title: 'Demands', to: '/demands', icon: 'mdi-layers-outline', note: 'What partners buy right now' },
-    { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', note: 'Leads you sent' },
-    { title: 'Performance', to: '/performance', icon: 'mdi-chart-timeline-variant', note: 'Your results' },
-  ]
-  const shared = [
-    { title: 'Balance', to: BALANCE_PATH, icon: 'mdi-wallet-outline', note: 'Top-ups, withdrawals and requests' },
-    { title: 'Transactions', to: '/transactions', icon: 'mdi-swap-vertical', note: 'Every movement of your wallet' },
-    { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline', note: 'Teams, people, budgets' },
-    { title: 'Account settings', to: '/account', icon: 'mdi-cog-outline', note: 'Profile and security' },
-  ]
-  return [...(role.value === 'buyer' ? buyer : partner), ...shared]
-    .filter((page) => session.canOpen(page.to))
-    .map((page) => ({ key: `page:${page.to}`, group: 'Pages', words: `${page.title} ${page.note}`.toLowerCase(), ...page }))
-})
+const account: NavPage = { title: 'Account settings', to: '/account', icon: 'mdi-cog-outline', note: 'Profile and security' }
+
+const pages = computed((): PaletteItem[] => [...navSections(role.value).flatMap((section) => section.pages), account]
+  .filter((page) => pageAllowed(page, session))
+  .map((page) => ({ key: `page:${page.to}`, group: 'Pages', words: `${page.title} ${page.note}`.toLowerCase(), title: page.title, note: page.note, icon: page.icon, to: page.to })))
 
 const actions = computed((): PaletteItem[] => {
   const list: PaletteItem[] = []
