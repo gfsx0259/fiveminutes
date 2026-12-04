@@ -27,29 +27,18 @@
           <UiLabeledField label="Scope">
             <UiSelect v-model="filterScope" :items="scopeItems" />
           </UiLabeledField>
-          <UiField label="Date" icon="mdi-calendar-range">
-            <UiDateField v-model="filterServiceOn" label="Date" class="orders-filter-date" />
-          </UiField>
-          <UiLabeledField label="Type">
+          <UiLabeledField label="Country">
+            <CountryMultiSelect v-model="filterCountries" />
+          </UiLabeledField>
+          <UiLabeledField label="Payment model">
             <UiSelect
-              v-model="filterOrderType"
-              :items="orderTypeItems"
-              placeholder="Any type"
-              empty-label="Any type"
+              v-model="filterPaymentModel"
+              :items="paymentModels"
+              placeholder="Any model"
+              empty-label="Any model"
               clearable
             />
           </UiLabeledField>
-        </div>
-        <div v-if="!filterPanelCompact" class="orders-filters__toolbar-end">
-          <UiButton
-            variant="outline"
-            :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
-            @click="advancedOpen = !advancedOpen"
-          >
-            More filters
-            <span v-if="advancedFiltersCount > 0" class="orders-filters__badge">{{ advancedFiltersCount }}</span>
-          </UiButton>
-          <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
         </div>
       </div>
       <div v-show="filterPanelCompact || advancedOpen" class="orders-filters__advanced">
@@ -77,9 +66,6 @@
             </template>
           </UiSelect>
         </UiLabeledField>
-        <UiLabeledField label="Country">
-          <CountryMultiSelect v-model="filterCountries" />
-        </UiLabeledField>
         <UiLabeledField label="Traffic source">
           <UiSelect
             v-model="filterTraffics"
@@ -104,15 +90,40 @@
             </template>
           </UiSelect>
         </UiLabeledField>
-        <UiLabeledField label="Payment model">
+        <UiLabeledField label="Type">
           <UiSelect
-            v-model="filterPaymentModel"
-            :items="paymentModels"
-            placeholder="Any model"
-            empty-label="Any model"
+            v-model="filterOrderType"
+            :items="orderTypeItems"
+            placeholder="Any type"
+            empty-label="Any type"
             clearable
           />
         </UiLabeledField>
+      </div>
+      <div class="orders-filters__bar">
+        <PeriodPicker
+          :model-value="periodModel"
+          :now="now"
+          :all="period === null"
+          allow-all
+          future
+          align="left"
+          bar
+          v-model:zone="zone"
+          @update:model-value="period = $event"
+          @clear="period = null"
+        />
+        <div v-if="!filterPanelCompact" class="orders-filters__toolbar-end">
+          <UiButton
+            variant="outline"
+            :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
+            @click="advancedOpen = !advancedOpen"
+          >
+            More filters
+            <span v-if="advancedFiltersCount > 0" class="orders-filters__badge">{{ advancedFiltersCount }}</span>
+          </UiButton>
+          <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
+        </div>
       </div>
     </CollapsibleFilterPanel>
 
@@ -331,10 +342,9 @@ import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
+import PeriodPicker from '@/components/PeriodPicker.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
-import UiDateField from '@/components/ui/UiDateField.vue'
-import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -364,11 +374,17 @@ import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showErrorToast, showToast } from '@/composables/useToast'
 import { matchesOrderDisplayId, orderDisplayId, orderWhenDay } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
+import { type PeriodChoice } from '@/purchases'
+import { browserZone, zonedRange } from '@/zonedPeriod'
 import {
   applyOrdersTableShareFromQuery,
   assistQuery,
   ordersTableShareToQuery,
+  defaultPeriod,
+  periodFromToken,
+  periodToToken,
   shouldDeferTableShareAssist,
+  zoneFromLink,
 } from '@/tableViewShare'
 import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
@@ -429,7 +445,12 @@ const filterCountries = ref<string[]>([])
 const filterTraffics = ref<string[]>([])
 const filterPaymentModel = ref<string | null>(null)
 const filterOrderType = ref<'live' | 'stock' | null>(null)
-const filterServiceOn = ref('')
+/** The day an order is for; the last week by default, null is "all time". */
+const period = ref<PeriodChoice | null>(defaultPeriod())
+const periodModel = computed<PeriodChoice>(() => period.value ?? defaultPeriod())
+/** The time zone the days of the filter are counted in. */
+const zone = ref(browserZone)
+const now = ref(Date.now())
 const filterPanelCompact = useFilterPanelCollapse()
 const advancedOpen = ref(false)
 
@@ -446,16 +467,16 @@ const orderTypeItems = [
 
 const advancedFiltersCount = computed(() => (
   filterVerticals.value.length
-  + filterCountries.value.length
   + filterTraffics.value.length
-  + (filterPaymentModel.value ? 1 : 0)
+  + (filterOrderType.value ? 1 : 0)
 ))
 
 const activeFilterCount = computed(() => (
   countFilledFilters({
     orderId: filterOrderId.value,
-    serviceOn: filterServiceOn.value,
-    orderType: filterOrderType.value,
+    countries: filterCountries.value,
+    period: periodToToken(period.value) === periodToToken(defaultPeriod()) && zone.value === browserZone ? '' : 'on',
+    paymentModel: filterPaymentModel.value,
     scope: filterScope.value === 'active' ? '' : filterScope.value,
   }) + advancedFiltersCount.value
 ))
@@ -476,6 +497,18 @@ const ordersForTable = computed(() => {
     whenDay: orderWhenDay(row),
   }))
 })
+
+/** An order is for a day, so the range is compared by days, from the first to the last one. */
+function inPeriod(day: string): boolean {
+  if (period.value === null) {
+    return true
+  }
+  if (day === '') {
+    return false
+  }
+  const range = zonedRange(period.value, Date.now(), zone.value)
+  return day >= range.first && day <= range.last
+}
 
 const filteredOrders = computed(() => {
   return ordersForTable.value.filter((row) => {
@@ -503,7 +536,7 @@ const filteredOrders = computed(() => {
     if (filterOrderType.value === 'stock' && !row.stock) {
       return false
     }
-    if (filterServiceOn.value && row.whenDay !== filterServiceOn.value) {
+    if (!inPeriod(row.whenDay)) {
       return false
     }
     if (filterPaymentModel.value && row.paymentModel !== filterPaymentModel.value) {
@@ -521,7 +554,7 @@ watch(filteredOrders, () => {
   }
 })
 
-const ORDERS_FILTER_QUERY_KEYS = ['view', 'oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'svc'] as const
+const ORDERS_FILTER_QUERY_KEYS = ['view', 'oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'per', 'tz'] as const
 
 function filterQuery(): Record<string, string> {
   return ordersTableShareToQuery({
@@ -532,7 +565,8 @@ function filterQuery(): Record<string, string> {
     traffics: filterTraffics.value,
     paymentModel: filterPaymentModel.value,
     orderType: filterOrderType.value,
-    serviceOn: filterServiceOn.value,
+    period: periodToToken(period.value),
+    timeZone: zone.value,
   })
 }
 
@@ -561,7 +595,8 @@ function resetFilters(): void {
   filterTraffics.value = []
   filterPaymentModel.value = null
   filterOrderType.value = null
-  filterServiceOn.value = ''
+  period.value = defaultPeriod()
+  zone.value = browserZone
   advancedOpen.value = false
 }
 
@@ -577,7 +612,8 @@ function applyOrdersTableShareLink(): void {
     traffics: [] as string[],
     paymentModel: null as string | null,
     orderType: null as 'live' | 'stock' | null,
-    serviceOn: '',
+    period: '',
+    timeZone: '',
   }
   if (!applyOrdersTableShareFromQuery(route.query, state)) {
     return
@@ -589,7 +625,8 @@ function applyOrdersTableShareLink(): void {
   filterTraffics.value = state.traffics
   filterPaymentModel.value = state.paymentModel
   filterOrderType.value = state.orderType
-  filterServiceOn.value = state.serviceOn
+  period.value = periodFromToken(state.period)
+  zone.value = zoneFromLink(state.timeZone)
   page.value = 1
 }
 
@@ -620,7 +657,7 @@ watch(
 )
 
 watch(
-  [filterOrderId, filterScope, filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterOrderType, filterServiceOn],
+  [filterOrderId, filterScope, filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterOrderType, period, zone],
   () => {
     publishPageQuery()
   },
@@ -714,11 +751,13 @@ const headers = computed(() => {
   const orderActionsMin = compactTableActions.value ? 56 : (isPartner.value ? 88 : 72)
   const actionMins = { ...orderColumnMins, orderActions: orderActionsMin }
   if (isPartner.value) {
+    /* Status takes the place of Supplied, and the progress bar closes the row, next to the actions. */
+    const supplied = partnerLeadColumns.find((column) => column.key === 'supplied')!
     return prepareTableHeaders([
-      ...partnerLeadColumns,
+      ...partnerLeadColumns.map((column) => (column.key === 'supplied' ? { title: 'Status', key: 'status', align: 'center' as const } : column)),
       { title: 'Team', key: 'teamId', align: 'start' as const },
       { title: 'Opened by', key: 'openedBy', align: 'start' as const },
-      { title: 'Status', key: 'status', align: 'center' as const },
+      supplied,
       { title: '', key: 'orderActions', sortable: false, align: 'end' as const },
     ], actionMins)
   }
@@ -842,6 +881,14 @@ onMounted(() => {
   min-width: 0;
 }
 
+.orders-filters__bar {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
 .orders-filters__toolbar-end {
   align-items: center;
   display: flex;
@@ -878,17 +925,12 @@ onMounted(() => {
   align-items: flex-end;
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
   width: 100%;
 }
 
 .orders-filter-order-id {
-  width: 100%;
-}
-
-.orders-filter-date {
-  display: block;
   width: 100%;
 }
 
@@ -922,6 +964,11 @@ onMounted(() => {
   .orders-filters__advanced {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     order: 2;
+  }
+
+  .orders-filters__bar {
+    order: 3;
+    width: 100%;
   }
 }
 

@@ -9,7 +9,7 @@
         </span>
         <span v-if="badge" class="preset-offer-summary__badge">{{ badge }}</span>
       </div>
-      <span v-if="paymentModel" class="preset-offer-summary__model">{{ modelLabel(paymentModel) }}</span>
+        <ModelTag v-if="paymentModel" :model="paymentModel" class="preset-offer-summary__model" />
     </header>
     <div class="preset-offer-summary__body">
       <div class="preset-offer-summary__row preset-offer-summary__row--meta">
@@ -45,8 +45,8 @@
 
 <script setup lang="ts">
 import CountryPick from '@/components/CountryPick.vue'
+import ModelTag from '@/components/ModelTag.vue'
 import {
-  modelLabel,
   trafficColor,
   trafficIcon,
   trafficLabel,
@@ -122,12 +122,7 @@ const props = withDefaults(
 }
 
 .preset-offer-summary__model {
-  background: rgb(91 69 232 / 12%);
-  border-radius: 999px;
-  color: #5b45e8;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 

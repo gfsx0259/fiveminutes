@@ -1,11 +1,12 @@
 <template>
   <div
     class="ui-field"
-    :class="{ 'ui-field--icon': icon, 'ui-field--error': Boolean(error) }"
+    :class="{ 'ui-field--icon': hasIcon, 'ui-field--error': Boolean(error) }"
   >
     <span class="ui-field__label">{{ label }}</span>
     <div class="ui-field__control">
-      <v-icon v-if="icon" class="ui-field__icon" :icon="icon" size="18" />
+      <span v-if="$slots.icon" class="ui-field__icon" aria-hidden="true"><slot name="icon" /></span>
+      <v-icon v-else-if="icon" class="ui-field__icon" :icon="icon" size="18" />
       <slot />
     </div>
     <p v-if="error" class="ui-field__error" role="alert">{{ error }}</p>
@@ -13,11 +14,16 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed, useSlots } from 'vue'
+
+const props = defineProps<{
   label: string
   icon?: string
   error?: string
 }>()
+
+const slots = useSlots()
+const hasIcon = computed(() => Boolean(props.icon || slots.icon))
 </script>
 
 <style scoped>
@@ -44,7 +50,9 @@ defineProps<{
 }
 
 .ui-field__icon {
+  align-items: center;
   color: var(--lm-primary-deep);
+  display: inline-flex;
   left: 12px;
   pointer-events: none;
   position: absolute;

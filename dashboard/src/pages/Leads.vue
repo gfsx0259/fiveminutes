@@ -35,20 +35,14 @@
           <UiLabeledField label="Country">
             <CountryMultiSelect v-model="filterCountries" />
           </UiLabeledField>
+          <UiLabeledField label="Name">
+            <UiInput v-model="filterName" placeholder="Contains…" />
+          </UiLabeledField>
           <UiLabeledField label="Email">
             <UiInput v-model="filterEmail" placeholder="Contains…" />
           </UiLabeledField>
           <UiLabeledField label="Partner status">
             <UiInput v-model="filterClientStatus" placeholder="Contains…" />
-          </UiLabeledField>
-          <UiLabeledField label="Deposit">
-            <UiSelect
-              v-model="filterDeposit"
-              :items="depositFilterItems"
-              placeholder="Any"
-              empty-label="Any"
-              clearable
-            />
           </UiLabeledField>
         </div>
         <div v-else class="leads-filters__main">
@@ -111,17 +105,6 @@
             </UiSelect>
           </UiLabeledField>
         </div>
-        <div v-if="!filterPanelCompact" class="leads-filters__toolbar-end">
-          <UiButton
-            variant="outline"
-            :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
-            @click="advancedOpen = !advancedOpen"
-          >
-            More filters
-            <span v-if="advancedFiltersCount > 0" class="leads-filters__badge">{{ advancedFiltersCount }}</span>
-          </UiButton>
-          <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
-        </div>
       </div>
       <div
         v-show="filterPanelCompact || advancedOpen"
@@ -129,6 +112,15 @@
         :class="{ 'leads-filters__advanced--partner': isPartner }"
       >
         <template v-if="isPartner">
+          <UiLabeledField label="Deposit">
+            <UiSelect
+              v-model="filterDeposit"
+              :items="depositFilterItems"
+              placeholder="Any"
+              empty-label="Any"
+              clearable
+            />
+          </UiLabeledField>
           <UiLabeledField label="Vertical">
             <UiSelect
               v-model="filterVerticals"
@@ -177,18 +169,6 @@
               </template>
             </UiSelect>
           </UiLabeledField>
-          <UiLabeledField label="Gender">
-            <UiSelect
-              v-model="filterGender"
-              :items="genderFilterItems"
-              placeholder="Any gender"
-              empty-label="Any gender"
-              clearable
-            />
-          </UiLabeledField>
-          <UiLabeledField label="Age">
-            <UiInput v-model="filterAge" placeholder="Contains…" />
-          </UiLabeledField>
         </template>
         <template v-else>
           <UiLabeledField label="Phone">
@@ -198,6 +178,30 @@
             <UiInput v-model="filterEmail" placeholder="Contains…" />
           </UiLabeledField>
         </template>
+      </div>
+      <div class="leads-filters__bar">
+        <PeriodPicker
+          :model-value="periodModel"
+          :now="now"
+          :all="period === null"
+          allow-all
+          align="left"
+          bar
+          v-model:zone="zone"
+          @update:model-value="period = $event"
+          @clear="period = null"
+        />
+        <div v-if="!filterPanelCompact" class="leads-filters__toolbar-end">
+          <UiButton
+            variant="outline"
+            :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
+            @click="advancedOpen = !advancedOpen"
+          >
+            More filters
+            <span v-if="advancedFiltersCount > 0" class="leads-filters__badge">{{ advancedFiltersCount }}</span>
+          </UiButton>
+          <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
+        </div>
       </div>
     </CollapsibleFilterPanel>
 
@@ -414,6 +418,7 @@ import CountryPick from '@/components/CountryPick.vue'
 import LeadDetailDialog from '@/components/LeadDetailDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
+import PeriodPicker from '@/components/PeriodPicker.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -430,7 +435,6 @@ import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showToast } from '@/composables/useToast'
 import { downloadCsv } from '@/csv'
 import {
-  genders,
   trafficColor,
   trafficIcon,
   trafficLabel,
@@ -447,11 +451,17 @@ import {
   orderDisplayId,
 } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
+import { type PeriodChoice } from '@/purchases'
+import { browserZone, zonedRange } from '@/zonedPeriod'
 import {
   applyLeadsTableShareFromQuery,
   assistQuery,
   leadsTableShareToQuery,
+  defaultPeriod,
+  periodFromToken,
+  periodToToken,
   shouldDeferTableShareAssist,
+  zoneFromLink,
 } from '@/tableViewShare'
 import { HIDDEN_CONTACT, useLeadStore, type CabinetLead } from '@/stores/leads'
 import { useMarketStore, type OrderRow } from '@/stores/market'
@@ -488,11 +498,16 @@ const filterVerticals = ref<string[]>([])
 const filterCountries = ref<string[]>([])
 const filterTraffics = ref<string[]>([])
 const filterPhone = ref('')
+const filterName = ref('')
 const filterEmail = ref('')
 const filterClientStatus = ref('')
 const filterDeposit = ref<'yes' | 'no' | null>(null)
-const filterGender = ref<string | null>(null)
-const filterAge = ref('')
+/** The date a lead was bought on; the last week by default, null is "all time". */
+const period = ref<PeriodChoice | null>(defaultPeriod())
+const periodModel = computed<PeriodChoice>(() => period.value ?? defaultPeriod())
+/** The time zone the days of the filter are counted in. */
+const zone = ref(browserZone)
+const now = ref(Date.now())
 const filterPanelCompact = useFilterPanelCollapse()
 const advancedOpen = ref(false)
 
@@ -501,16 +516,11 @@ const depositFilterItems = [
   { title: 'No', value: 'no' as const },
 ]
 
-const genderFilterItems = computed(() =>
-  genders.filter((item) => item.value !== 'all').map((item) => ({ title: item.title, value: item.value })),
-)
-
 const advancedFiltersCount = computed(() => {
   if (isPartner.value) {
-    return filterVerticals.value.length
+    return (filterDeposit.value ? 1 : 0)
+      + filterVerticals.value.length
       + filterTraffics.value.length
-      + (filterGender.value ? 1 : 0)
-      + (filterAge.value.trim() !== '' ? 1 : 0)
   }
   let count = 0
   if (filterPhone.value.trim() !== '') {
@@ -526,10 +536,11 @@ const activeFilterCount = computed(() => (
   countFilledFilters({
     leadId: filterLeadId.value,
     countries: filterCountries.value,
+    name: filterName.value,
     email: filterEmail.value,
     clientStatus: filterClientStatus.value,
-    deposit: filterDeposit.value,
     phone: filterPhone.value,
+    period: periodToToken(period.value) === periodToToken(defaultPeriod()) && zone.value === browserZone ? '' : 'on',
   }) + advancedFiltersCount.value
 ))
 
@@ -553,7 +564,7 @@ const leadLine = computed(() => {
   return line
 })
 
-const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fem', 'fcs', 'fdp', 'fgen', 'fage'] as const
+const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'] as const
 
 function filterQuery(): Record<string, string> {
   return leadsTableShareToQuery({
@@ -563,11 +574,12 @@ function filterQuery(): Record<string, string> {
     countries: filterCountries.value,
     traffics: filterTraffics.value,
     phone: filterPhone.value,
+    name: filterName.value,
     email: filterEmail.value,
     clientStatus: filterClientStatus.value,
     deposit: filterDeposit.value,
-    gender: filterGender.value,
-    age: filterAge.value,
+    period: periodToToken(period.value),
+    timeZone: zone.value,
   })
 }
 
@@ -599,11 +611,12 @@ function applyLeadsTableShareLink(): void {
     countries: [] as string[],
     traffics: [] as string[],
     phone: '',
+    name: '',
     email: '',
     clientStatus: '',
     deposit: null as 'yes' | 'no' | null,
-    gender: null as string | null,
-    age: '',
+    period: '',
+    timeZone: '',
   }
   if (!applyLeadsTableShareFromQuery(route.query, state)) {
     return
@@ -614,11 +627,12 @@ function applyLeadsTableShareLink(): void {
   filterCountries.value = state.countries
   filterTraffics.value = state.traffics
   filterPhone.value = state.phone
+  filterName.value = state.name
   filterEmail.value = state.email
   filterClientStatus.value = state.clientStatus
   filterDeposit.value = state.deposit
-  filterGender.value = state.gender
-  filterAge.value = state.age
+  period.value = periodFromToken(state.period)
+  zone.value = zoneFromLink(state.timeZone)
   page.value = 1
 }
 
@@ -649,7 +663,7 @@ watch(
 )
 
 watch(
-  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterPhone, filterEmail, filterClientStatus, filterDeposit, filterGender, filterAge],
+  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterPhone, filterName, filterEmail, filterClientStatus, filterDeposit, period, zone],
   () => {
     publishPageQuery()
   },
@@ -786,6 +800,16 @@ function contains(value: string, query: string): boolean {
   return value.toLowerCase().includes(q)
 }
 
+/** The purchase moment decides the day, the same as in the statistics. */
+function inPeriod(lead: CabinetLead): boolean {
+  if (period.value === null) {
+    return true
+  }
+  const range = zonedRange(period.value, Date.now(), zone.value)
+  const at = Date.parse(lead.soldAt ?? lead.createdAt)
+  return at >= range.from && at < range.to
+}
+
 const filtered = computed(() => leadsForTable.value.filter((lead) => {
   if (isAdmin.value && leadScope.value === 'review' && !(lead.status === 'in_stock' && !lead.presetId)) {
     return false
@@ -810,6 +834,9 @@ const filtered = computed(() => leadsForTable.value.filter((lead) => {
   if (!contains(lead.phone, filterPhone.value)) {
     return false
   }
+  if (!contains(`${lead.firstName} ${lead.lastName}`.trim(), filterName.value)) {
+    return false
+  }
   if (!contains(lead.email, filterEmail.value)) {
     return false
   }
@@ -822,10 +849,7 @@ const filtered = computed(() => leadsForTable.value.filter((lead) => {
   if (filterDeposit.value === 'no' && lead.clientDeposit) {
     return false
   }
-  if (filterGender.value && lead.gender !== filterGender.value) {
-    return false
-  }
-  if (!contains(lead.age, filterAge.value)) {
+  if (!inPeriod(lead)) {
     return false
   }
   return true
@@ -846,11 +870,12 @@ function resetFilters(): void {
   filterCountries.value = []
   filterTraffics.value = []
   filterPhone.value = ''
+  filterName.value = ''
   filterEmail.value = ''
   filterClientStatus.value = ''
   filterDeposit.value = null
-  filterGender.value = null
-  filterAge.value = ''
+  period.value = defaultPeriod()
+  zone.value = browserZone
   advancedOpen.value = false
 }
 
@@ -1072,6 +1097,14 @@ onMounted(() => {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.leads-filters__bar {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
 .leads-filters__toolbar-end {
   align-items: center;
   display: flex;
@@ -1114,7 +1147,7 @@ onMounted(() => {
 }
 
 .leads-filters__advanced.leads-filters__advanced--partner {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .lead-order-filter-input {
@@ -1304,14 +1337,19 @@ onMounted(() => {
     width: 100%;
   }
 
-  .leads-filters__main.leads-filters__main--partner > :last-child {
-    grid-column: 1 / -1;
-  }
-
   .leads-filters__advanced,
   .leads-filters__advanced.leads-filters__advanced--partner {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     order: 2;
+    width: 100%;
+  }
+
+  .leads-filters__main.leads-filters__main--partner > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .leads-filters__bar {
+    order: 3;
     width: 100%;
   }
 }

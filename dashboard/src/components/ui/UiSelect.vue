@@ -273,8 +273,18 @@ const clearAll = () => {
   align-items: center;
   display: flex;
   flex: 1;
+  gap: 9px;
   min-width: 0;
   overflow: hidden;
+}
+
+.ui-select__value > span:not([aria-hidden='true']),
+.ui-select__value :slotted(span:not([aria-hidden='true'])) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ui-select__text {
@@ -377,9 +387,10 @@ const clearAll = () => {
   width: 100%;
 }
 
-.ui-select__option > span,
-.ui-select__option :slotted(span) {
+.ui-select__option > span:not([aria-hidden='true']),
+.ui-select__option :slotted(span:not([aria-hidden='true'])) {
   flex: 1;
+  font-weight: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

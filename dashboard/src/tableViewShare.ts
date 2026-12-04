@@ -1,3 +1,5 @@
+import type { PeriodChoice } from '@/purchases'
+import { browserZone, isValidZone } from '@/zonedPeriod'
 import {
   parseStockShareAssist,
   type StockShareAssist,
@@ -32,6 +34,52 @@ function put(out: Record<string, string>, key: string, value: string | undefined
 function readString(raw: unknown): string {
   return typeof raw === 'string' ? raw.trim() : ''
 }
+
+const PERIOD_KEYS = new Set(['today', 'yesterday', '7', '30', 'month'])
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** Lists open on the last week; anything else is written to the link. */
+export function defaultPeriod(): PeriodChoice {
+  return { key: '7', from: '', to: '' }
+}
+
+/** A date filter in a link: `all` for all time, a preset key, or `from..to` for a custom range. */
+export function periodToToken(choice: PeriodChoice | null): string {
+  if (choice === null) {
+    return 'all'
+  }
+  return choice.key === 'custom' ? `${choice.from}..${choice.to}` : choice.key
+}
+
+/** `null` is all time; a missing or unknown token is the default week. */
+export function periodFromToken(token: string): PeriodChoice | null {
+  if (token === 'all') {
+    return null
+  }
+  if (PERIOD_KEYS.has(token)) {
+    return { key: token as PeriodChoice['key'], from: '', to: '' }
+  }
+  const [from = '', to = ''] = token.split('..')
+  return ISO_DAY.test(from) && ISO_DAY.test(to) ? { key: 'custom', from, to } : defaultPeriod()
+}
+
+/** The zone of the browser stays out of the link; a zone nobody knows falls back to it. */
+function zoneForLink(zone: string): string | undefined {
+  const trimmed = zone.trim()
+  return trimmed === '' || trimmed === browserZone ? undefined : trimmed
+}
+
+export function zoneFromLink(raw: string): string {
+  return raw !== '' && isValidZone(raw) ? raw : browserZone
+}
+
+/** The default week stays out of the link. */
+function periodForLink(token: string): string | undefined {
+  const trimmed = token.trim()
+  return trimmed === '' || trimmed === defaultPeriodToken ? undefined : trimmed
+}
+
+const defaultPeriodToken = '7'
 
 export function tableViewShareAssist(user: { id: string; role: string } | null | undefined): StockShareAssist | undefined {
   if (!user || user.role !== 'partner') {
@@ -155,7 +203,9 @@ export type OrdersTableShareState = {
   traffics: string[]
   paymentModel: string | null
   orderType: 'live' | 'stock' | null
-  serviceOn: string
+  /** The date filter as a link token, see periodToToken. */
+  period: string
+  timeZone: string
 }
 
 export function ordersTableShareToQuery(state: OrdersTableShareState): Record<string, string> {
@@ -169,7 +219,8 @@ export function ordersTableShareToQuery(state: OrdersTableShareState): Record<st
   put(out, 'ft', joinList(state.traffics))
   put(out, 'fpm', state.paymentModel ?? undefined)
   put(out, 'otyp', state.orderType ?? undefined)
-  put(out, 'svc', state.serviceOn.trim() || undefined)
+  put(out, 'per', periodForLink(state.period))
+  put(out, 'tz', zoneForLink(state.timeZone))
   return out
 }
 
@@ -177,7 +228,7 @@ export function applyOrdersTableShareFromQuery(
   query: Record<string, unknown>,
   target: OrdersTableShareState,
 ): boolean {
-  if (!isTableViewShareQuery(query) && !queryLists(query, ['oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'svc'])) {
+  if (!isTableViewShareQuery(query) && !queryLists(query, ['oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'per', 'tz'])) {
     return false
   }
   target.orderId = readString(query.oid)
@@ -189,7 +240,8 @@ export function applyOrdersTableShareFromQuery(
   target.paymentModel = readString(query.fpm) || null
   const otyp = readString(query.otyp)
   target.orderType = otyp === 'live' || otyp === 'stock' ? otyp : null
-  target.serviceOn = readString(query.svc)
+  target.period = readString(query.per)
+  target.timeZone = readString(query.tz)
   return true
 }
 
@@ -202,7 +254,8 @@ export const ORDERS_TABLE_SHARE_QUERY_KEYS = [
   'ft',
   'fpm',
   'otyp',
-  'svc',
+  'per',
+  'tz',
 ] as const
 
 /** My leads (/leads) */
@@ -213,11 +266,13 @@ export type LeadsTableShareState = {
   countries: string[]
   traffics: string[]
   phone: string
+  name: string
   email: string
   clientStatus: string
   deposit: 'yes' | 'no' | null
-  gender: string | null
-  age: string
+  /** The date filter as a link token, see periodToToken. */
+  period: string
+  timeZone: string
 }
 
 export function leadsTableShareToQuery(state: LeadsTableShareState): Record<string, string> {
@@ -228,11 +283,12 @@ export function leadsTableShareToQuery(state: LeadsTableShareState): Record<stri
   put(out, 'fc', joinList(state.countries))
   put(out, 'ft', joinList(state.traffics))
   put(out, 'fph', state.phone.trim() || undefined)
+  put(out, 'fnm', state.name.trim() || undefined)
   put(out, 'fem', state.email.trim() || undefined)
   put(out, 'fcs', state.clientStatus.trim() || undefined)
   put(out, 'fdp', state.deposit ?? undefined)
-  put(out, 'fgen', state.gender ?? undefined)
-  put(out, 'fage', state.age.trim() || undefined)
+  put(out, 'per', periodForLink(state.period))
+  put(out, 'tz', zoneForLink(state.timeZone))
   return out
 }
 
@@ -240,7 +296,7 @@ export function applyLeadsTableShareFromQuery(
   query: Record<string, unknown>,
   target: LeadsTableShareState,
 ): boolean {
-  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fem', 'fcs', 'fdp', 'fgen', 'fage'])) {
+  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'])) {
     return false
   }
   target.orderFilter = readString(query.order)
@@ -249,12 +305,13 @@ export function applyLeadsTableShareFromQuery(
   target.countries = splitList(query.fc)
   target.traffics = splitList(query.ft)
   target.phone = readString(query.fph)
+  target.name = readString(query.fnm)
   target.email = readString(query.fem)
   target.clientStatus = readString(query.fcs)
   const dep = readString(query.fdp)
   target.deposit = dep === 'yes' || dep === 'no' ? dep : null
-  target.gender = readString(query.fgen) || null
-  target.age = readString(query.fage)
+  target.period = readString(query.per)
+  target.timeZone = readString(query.tz)
   return true
 }
 
@@ -266,11 +323,12 @@ export const LEADS_TABLE_SHARE_QUERY_KEYS = [
   'fc',
   'ft',
   'fph',
+  'fnm',
   'fem',
   'fcs',
   'fdp',
-  'fgen',
-  'fage',
+  'per',
+  'tz',
 ] as const
 
 export function assistPresent(query: Record<string, unknown>): boolean {

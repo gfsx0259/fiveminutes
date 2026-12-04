@@ -4,7 +4,7 @@ import { BALANCE_PATH, BALANCES_PATH } from '@/funds'
 import { TEAM_PATH } from '@/team'
 import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 import { createRouter, createWebHistory } from 'vue-router'
-import DashboardHome from '@/pages/DashboardHome.vue'
+import Dashboard from '@/pages/Dashboard.vue'
 import Demands from '@/pages/Demands.vue'
 import Integration from '@/pages/Integration.vue'
 import Home from '@/pages/Home.vue'
@@ -45,7 +45,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Home },
-    { path: '/dashboard', component: DashboardHome },
+    { path: '/dashboard', component: Dashboard },
     { path: '/reports', component: Reports },
     { path: '/transactions', component: Transactions },
     {

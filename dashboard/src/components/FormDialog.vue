@@ -17,12 +17,27 @@
       }"
       :style="{ '--form-dialog-main-w': `${maxWidth}px` }"
     >
-      <v-card class="form-dialog__main-card" elevation="8" rounded="lg">
-        <v-card-title class="form-dialog__title">
+      <v-card
+        class="form-dialog__main-card"
+        :class="{ 'form-dialog--featured': icon }"
+        elevation="8"
+        rounded="lg"
+      >
+        <header v-if="icon" class="form-dialog__head">
+          <span class="form-dialog__badge"><v-icon :icon="icon" size="26" /></span>
+          <div class="form-dialog__heading">
+            <h2>{{ title }}</h2>
+            <p v-if="hint">{{ hint }}</p>
+          </div>
+          <button type="button" class="form-dialog__close" aria-label="Close" :disabled="loading" @click="emit('update:modelValue', false)">
+            <v-icon icon="mdi-close" size="22" />
+          </button>
+        </header>
+        <v-card-title v-else class="form-dialog__title">
           <span>{{ title }}</span>
         </v-card-title>
         <v-card-text class="form-dialog__main-body">
-          <p v-if="hint" class="form-dialog__hint">{{ hint }}</p>
+          <p v-if="hint && !icon" class="form-dialog__hint">{{ hint }}</p>
           <div v-if="error" class="form-dialog__error ui-notice ui-notice--error" role="alert">
             {{ error }}
           </div>
@@ -381,7 +396,8 @@ watch(() => props.modelValue, (open) => {
   gap: 8px;
 }
 
-.form-dialog--featured :deep(.ui-field__label) {
+.form-dialog--featured :deep(.ui-field__label),
+.form-dialog--featured :deep(.stock-pick__label) {
   color: var(--lm-foreground);
   font-size: 13px;
 }

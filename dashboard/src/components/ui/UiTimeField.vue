@@ -194,6 +194,7 @@ function onType(raw: string): void {
 
 function onInputFocus(event: FocusEvent): void {
   const el = event.target as HTMLInputElement
+  openPicker()
   if (!el.value) {
     return
   }
@@ -207,6 +208,7 @@ function onInputFocus(event: FocusEvent): void {
 function onInputMouseDown(event: MouseEvent): void {
   const el = event.target as HTMLInputElement
   if (document.activeElement === el) {
+    openPicker()
     return
   }
   event.preventDefault()
@@ -352,11 +354,11 @@ function scrollSelectionIntoView(): void {
   }
 }
 
-function toggle(): void {
-  open.value = !open.value
-  if (!open.value) {
+function openPicker(): void {
+  if (open.value) {
     return
   }
+  open.value = true
   if (!parsed.value && model.value) {
     syncFromModel(model.value)
   }
@@ -368,6 +370,14 @@ function toggle(): void {
     scrollSelectionIntoView()
     bindWheelScrollHandlers()
   })
+}
+
+function toggle(): void {
+  if (open.value) {
+    open.value = false
+    return
+  }
+  openPicker()
 }
 
 function onPointerDown(event: MouseEvent): void {

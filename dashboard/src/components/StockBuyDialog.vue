@@ -3,6 +3,7 @@
     :model-value="open"
     title="Buy leads"
     hint="Buy leads now from marketplace stock for the selected offer."
+    icon="mdi-cart-outline"
     submit-label="Confirm purchase"
     submit-icon="mdi-cart-outline"
     :error="formError"
@@ -35,7 +36,7 @@
             <MetaFields v-model="metaRows" />
           </UiField>
         </div>
-        <UiField label="Quantity *" icon="mdi-counter" :error="fieldErrors.volume">
+        <UiField label="Quantity" icon="mdi-counter" :error="fieldErrors.volume">
           <UiInput v-model="volume" type="number" :placeholder="String(target.available)" />
         </UiField>
         <StockPickControls v-model:pick-zone="pickZone" class="stock-buy__pick" />

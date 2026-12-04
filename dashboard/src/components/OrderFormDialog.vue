@@ -3,6 +3,7 @@
     :model-value="open"
     title="Create order"
     hint="Open a day order with your targeting and volume — leads are generated for you."
+    icon="mdi-calendar-plus"
     submit-label="Create order"
     submit-icon="mdi-cart-outline"
     :error="formError"
@@ -119,7 +120,7 @@
         <MetaFields v-model="metaRows" />
       </UiField>
     </div>
-    <UiField label="Quantity *" icon="mdi-counter" :error="fieldErrors.volume">
+    <UiField label="Quantity" icon="mdi-counter" :error="fieldErrors.volume">
       <UiInput v-model="volume" type="number" placeholder="10" />
     </UiField>
 
@@ -130,30 +131,56 @@
       Base price for this preset: {{ dollars(matchedPreset.basePriceCents / 100) }}
     </p>
 
-    <UiField label="Date" :error="fieldErrors.serviceOn">
-      <div class="order-form__date">
-        <UiSegmented v-model="serviceQuick" :items="serviceQuickItems" class="order-form__segmented" />
-        <UiDateField v-model="serviceOn" label="Date" class="order-form__date-field" :min="earliestServiceDay" />
+    <div
+      class="order-form__schedule"
+      :class="{ 'order-form__schedule--error': Boolean(fieldErrors.serviceOn || fieldErrors.timezone) }"
+    >
+      <span class="order-form__schedule-label">Schedule</span>
+      <div class="order-form__schedule-box" role="group" aria-label="Order schedule">
+        <div class="order-form__schedule-row order-form__schedule-row--date">
+          <UiSegmented v-model="serviceQuick" :items="serviceQuickItems" class="order-form__segmented" />
+          <div class="order-form__date-field">
+            <UiDateField v-model="serviceOn" label="Date" :min="earliestServiceDay" />
+          </div>
+        </div>
+        <div
+          class="order-form__schedule-row order-form__schedule-row--hours"
+          :class="{ 'order-form__schedule-row--zone-error': Boolean(fieldErrors.timezone) }"
+        >
+          <label class="order-form__schedule-cell order-form__schedule-cell--time">
+            <span class="order-form__schedule-key">Opens</span>
+            <span class="order-form__time-field">
+              <UiTimeField v-model="opensAt" label="Opens" />
+            </span>
+          </label>
+          <label class="order-form__schedule-cell order-form__schedule-cell--time">
+            <span class="order-form__schedule-key">Closes</span>
+            <span class="order-form__time-field">
+              <UiTimeField v-model="closesAt" label="Closes" :minute-step="15" :extra-minutes="[59]" />
+            </span>
+          </label>
+          <div class="order-form__schedule-cell order-form__schedule-cell--zone">
+            <UiSelect
+              v-model="timezone"
+              :items="zoneItems"
+              searchable
+              search-placeholder="Search timezone"
+              placeholder="Timezone"
+              aria-label="Timezone"
+              class="order-form__zone-select"
+            >
+              <template #value="{ items }">
+                <span class="order-form__zone-ico" aria-hidden="true"><GlobeIcon :size="18" /></span>
+                <span class="order-form__zone-text">{{ items[0]?.title ?? 'Timezone' }}</span>
+              </template>
+            </UiSelect>
+          </div>
+        </div>
       </div>
-    </UiField>
-    <div class="ui-form__row">
-      <UiField label="Opens" icon="mdi-clock-time-four-outline">
-        <UiTimeField v-model="opensAt" label="Opens" />
-      </UiField>
-      <UiField label="Closes" icon="mdi-clock-time-four-outline">
-        <UiTimeField v-model="closesAt" label="Closes" :minute-step="15" :extra-minutes="[59]" />
-      </UiField>
+      <p v-if="fieldErrors.serviceOn" class="order-form__schedule-error" role="alert">{{ fieldErrors.serviceOn }}</p>
+      <p v-if="fieldErrors.timezone" class="order-form__schedule-error" role="alert">{{ fieldErrors.timezone }}</p>
     </div>
     <TeamField v-if="isPartnerOrder" v-model="teamId" />
-    <UiField label="Timezone" icon="mdi-earth" :error="fieldErrors.timezone">
-      <UiSelect
-        v-model="timezone"
-        :items="zoneItems"
-        searchable
-        search-placeholder="Search timezone"
-        placeholder="Timezone"
-      />
-    </UiField>
 
     <OrderCheckoutSummary
       v-if="showCheckoutSummary"
@@ -171,6 +198,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CountryFlag from '@/components/CountryFlag.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import GlobeIcon from '@/components/GlobeIcon.vue'
 import OrderCheckoutSummary from '@/components/OrderCheckoutSummary.vue'
 import PresetOfferSummary from '@/components/PresetOfferSummary.vue'
 import StockOrderNudge from '@/components/StockOrderNudge.vue'
@@ -341,7 +369,7 @@ const matchedPreset = computed(() => {
   })[0]
 })
 
-const priceLabel = computed(() => 'Price (per lead) *')
+const priceLabel = computed(() => 'Price (per lead)')
 
 const pricePlaceholder = computed(() => {
   const base = matchedPreset.value?.basePriceCents
@@ -793,29 +821,252 @@ async function create(): Promise<void> {
   margin: -8px 0 12px;
 }
 
-.order-form__date {
-  display: grid;
-  gap: 10px;
+.order-form__schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 1px;
+}
+
+.order-form__schedule-label {
+  color: var(--lm-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.order-form__schedule-box {
+  background: #fff;
+  border: 1px solid #cdd0e6;
+  border-radius: 10px;
+  box-shadow: 0 2px 3px #22225504;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.order-form__schedule-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+.order-form__schedule-row--date {
+  border-bottom: 1px solid #e8eaf4;
+}
+
+.order-form__schedule-row--hours {
+  gap: 4px;
+  padding-inline-start: 18px;
+}
+
+.order-form__zone-ico {
+  align-items: center;
+  color: var(--lm-primary-deep);
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.order-form__zone-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-form__schedule-box :deep(.order-form__zone-select.ui-select) {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  flex: 1 1 auto;
+  height: 34px;
+  min-width: 0;
+  padding: 0 2px 0 4px;
   width: 100%;
 }
 
-.order-form__date :deep(.order-form__segmented.ui-segmented) {
+.order-form__schedule-box :deep(.order-form__zone-select.ui-select:focus-visible),
+.order-form__schedule-box :deep(.order-form__zone-select.ui-select[aria-expanded='true']) {
+  background: #f4f5fb;
+  border: 0;
+  box-shadow: none;
+}
+
+.order-form__schedule-row--zone-error {
+  background: #fff5f7;
+}
+
+.order-form__segmented.ui-segmented {
+  background: #f4f5fb;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
   display: flex;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 2px;
+  position: relative;
+  z-index: 1;
 }
 
 .order-form__segmented :deep(.ui-segmented__item) {
   flex: 1 1 0;
+  height: 30px;
   min-width: 0;
+  padding-inline: 4px;
   text-align: center;
 }
 
 .order-form__date-field {
-  display: block;
-  width: 100%;
+  flex: 0 0 9.75rem;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .order-form__date-field :deep(.ui-date) {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  height: 34px;
+  max-width: 100%;
   width: 100%;
+}
+
+.order-form__date-field :deep(.ui-date--open),
+.order-form__date-field :deep(.ui-date:focus-within) {
+  background: #f4f5fb;
+  box-shadow: none;
+}
+
+.order-form__schedule-cell {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.order-form__schedule-cell--time {
+  flex: 0 0 auto;
+}
+
+.order-form__schedule-cell--zone {
+  flex: 0 1 16.5rem;
+  margin-inline-start: auto;
+  max-width: 16.5rem;
+  min-width: 0;
+}
+
+.order-form__schedule-key {
+  color: #8b90a8;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline-start: 2px;
+}
+
+.order-form__time-field {
+  display: block;
+  flex: 0 0 5.5rem;
+  min-width: 5.5rem;
+  width: 5.5rem;
+}
+
+.order-form__time-field :deep(.ui-time) {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  height: 34px;
+  overflow: visible;
+  width: 100%;
+}
+
+.order-form__time-field :deep(.ui-time--open),
+.order-form__time-field :deep(.ui-time:focus-within) {
+  background: #f4f5fb;
+  box-shadow: none;
+}
+
+.order-form__time-field :deep(.ui-time__input) {
+  /* Toggle sits in flex flow here — no overlay padding. */
+  min-width: 0;
+  overflow: visible;
+  padding-inline: 2px 0;
+}
+
+.order-form__time-field :deep(.ui-time__toggle) {
+  flex-basis: 22px;
+  height: 22px;
+  margin-right: 0;
+  width: 22px;
+}
+
+.order-form__schedule-error {
+  color: #c42f50;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.order-form__schedule--error .order-form__schedule-label {
+  color: #a82a46;
+}
+
+.order-form__schedule--error .order-form__schedule-box {
+  border-color: #e04d6a;
+}
+
+@media (max-width: 560px) {
+  .order-form__schedule-box {
+    overflow: visible;
+  }
+
+  .order-form__schedule-row--date {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .order-form__segmented.ui-segmented {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .order-form__date-field {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .order-form__schedule-row--hours {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+    padding-inline-start: 8px;
+  }
+
+  .order-form__schedule-cell--time,
+  .order-form__schedule-cell--zone {
+    flex: 0 0 auto;
+    margin-inline-start: 0;
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .order-form__schedule-cell--time .order-form__time-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+
+  .order-form__schedule-box :deep(.order-form__zone-select.ui-select) {
+    width: 100%;
+  }
 }
 </style>

@@ -74,54 +74,25 @@
       </router-link>
     </div>
 
-    <button
-      v-if="role === 'partner' || role === 'buyer'"
-      type="button"
-      class="lm-search"
-      :class="{ 'lm-search--light': light }"
-      :title="`Search pages, actions, leads and orders · ${paletteShortcut}`"
-      aria-label="Search"
-      @click="openSearch"
-    >
-      <v-icon icon="mdi-magnify" size="18" />
-      <span class="lm-search__text">Search</span>
-      <kbd class="lm-search__kbd">{{ paletteShortcut }}</kbd>
-    </button>
-
-    <nav
-      ref="navEl"
-      class="lm-nav"
-      :class="{ 'lm-mobile-nav__links': light, 'lm-nav--more': more }"
-      @scroll.passive="measure"
-    >
-      <div
-        v-for="section in sections"
-        :key="section.title"
-        class="lm-nav__section"
-        role="group"
-        :aria-label="section.title"
+    <nav class="lm-nav" :class="{ 'lm-mobile-nav__links': light }">
+      <router-link
+        v-for="item in menu"
+        :key="item.to"
+        :to="item.to"
+        class="lm-nav__item"
+        :class="{
+          'lm-nav__item--active': route.path === item.to,
+          'lm-nav__item--section-end': item.sectionAfter,
+          'lm-nav__item--attention': item.attention,
+        }"
+        :title="item.title"
+        :aria-label="item.title"
+        @click="emit('navigate')"
       >
-        <span class="lm-nav__label">{{ section.title }}</span>
-        <div class="lm-nav__items">
-          <router-link
-            v-for="item in section.items"
-            :key="item.to"
-            :to="item.to"
-            class="lm-nav__item"
-            :class="{
-              'lm-nav__item--active': route.path === item.to,
-              'lm-nav__item--attention': item.attention,
-            }"
-            :title="item.title"
-            :aria-label="item.title"
-            @click="emit('navigate')"
-          >
-            <v-icon :icon="item.icon" size="18" />
-            <span class="lm-nav__text">{{ item.title }}</span>
-            <span v-if="item.attention || item.flag" class="lm-nav__flag">{{ item.flag ?? 'Set up' }}</span>
-          </router-link>
-        </div>
-      </div>
+        <v-icon :icon="item.icon" size="18" />
+        <span class="lm-nav__text">{{ item.title }}</span>
+        <span v-if="item.attention || item.flag" class="lm-nav__flag">{{ item.flag ?? 'Set up' }}</span>
+      </router-link>
     </nav>
 
     <svg v-if="!sheet && !light" class="lm-sidebar__wave" viewBox="0 0 280 400" preserveAspectRatio="none" aria-hidden="true">
@@ -139,31 +110,29 @@
 
     <div class="lm-sidebar__footer">
       <span class="lm-role">{{ role }}</span>
-      <div class="lm-sidebar__tools">
-        <button v-if="role === 'partner' || role === 'buyer'" type="button" class="lm-help-button" title="Help" aria-label="Help" @click="helpOpen = true">
-          <v-icon icon="mdi-lifebuoy" size="18" />
-          <span>Help</span>
-        </button>
-        <button type="button" class="lm-logout" title="Log out" aria-label="Log out" @click="emit('logout')">
-          <v-icon icon="mdi-logout" size="18" />
-          <span>Log out</span>
-        </button>
-      </div>
+      <button v-if="role === 'partner' || role === 'buyer'" type="button" class="lm-help-button" title="Help" aria-label="Help" @click="helpOpen = true">
+        <v-icon icon="mdi-lifebuoy" size="18" />
+        <span>Help</span>
+      </button>
+      <button type="button" class="lm-logout" title="Logout" aria-label="Logout" @click="emit('logout')">
+        <v-icon icon="mdi-logout" size="18" />
+        <span>Logout</span>
+      </button>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { paletteShortcut, useCommandPalette } from '@/composables/useCommandPalette'
+import { computed, watch } from 'vue'
 import { useHelp } from '@/composables/useHelp'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
-import { BALANCES_PATH, fundsRoute } from '@/funds'
+import { BALANCE_PATH, BALANCES_PATH, fundsRoute } from '@/funds'
 import { dollars } from '@/money'
-import { navSections, pageAllowed, type NavPage } from '@/navigation'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
 import { useSessionStore } from '@/stores/session'
+import { TEAM_PATH } from '@/team'
+import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
 
 defineProps<{
   showToggle?: boolean
@@ -183,12 +152,6 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const { open: helpOpen } = useHelp()
-const { open: paletteOpen } = useCommandPalette()
-
-function openSearch(): void {
-  emit('navigate')
-  paletteOpen.value = true
-}
 const fundsDesk = useFundsDeskStore()
 
 const walletBalance = computed(() => dollars((session.spend?.cents ?? 0) / 100))
@@ -203,48 +166,79 @@ function onBuyLeads(): void {
   void router.push('/stock')
 }
 
-interface NavItem extends NavPage {
+interface NavItem {
+  title: string
+  to: string
+  icon: string
+  sectionAfter?: boolean
+  /** Marks a step the user still has to do. */
   attention?: boolean
   flag?: string
 }
 
-const sections = computed(() => {
-  const user = session.payload?.user
-  const pending = fundsDesk.pending.length
-  return navSections(user?.role)
-    .map((section) => ({
-      title: section.title,
-      items: section.pages
-        .filter((page) => pageAllowed(page, session))
-        .map((page): NavItem => ({
-          ...page,
-          attention: user?.role === 'buyer' && page.to === '/integration' && user.integrationCompletedAt === null,
-          flag: user?.role === 'admin' && page.to === BALANCES_PATH && pending ? String(pending) : undefined,
-        })),
-    }))
-    .filter((section) => section.items.length > 0)
-})
-
-const navEl = ref<HTMLElement | null>(null)
-const more = ref(false)
-let resize: ResizeObserver | null = null
-
-function measure(): void {
-  const el = navEl.value
-  more.value = el !== null && el.scrollHeight - el.scrollTop - el.clientHeight > 4
+const leads: NavItem = {
+  title: 'Leads',
+  to: '/leads',
+  icon: 'mdi-format-list-bulleted',
 }
+const performance: NavItem = { title: 'Performance', to: '/performance', icon: 'mdi-chart-timeline-variant' }
+/** Admins and partners only subscribe to lead events; the send-lead guide is for buyers. */
+const subscribe: NavItem = { title: 'Integration', to: '/integration', icon: 'mdi-code-json' }
+/** The mock partner CRM of a local setup, at the very bottom of the admin menu. */
+const dummy: NavItem[] = [
+  { title: 'Dummy leads', to: DUMMY_LEADS_PATH, icon: 'mdi-test-tube' },
+  { title: 'Dummy contracts', to: DUMMY_CONTRACTS_PATH, icon: 'mdi-file-cog-outline' },
+]
+const transactions: NavItem = { title: 'Transactions', to: '/transactions', icon: 'mdi-swap-vertical' }
+const balance: NavItem = { title: 'Balance', to: BALANCE_PATH, icon: 'mdi-wallet-outline' }
 
-watch(sections, () => nextTick(measure))
+const menu = computed((): NavItem[] => {
+  const role = session.payload?.user?.role
+  if (role === 'admin') {
+    const items: NavItem[] = [
+      { title: 'Presets', to: '/presets', icon: 'mdi-shape-outline' },
+      { title: 'Rotation', to: '/rotation', icon: 'mdi-file-tree-outline' },
+      { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
+      { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline' },
+      { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline' },
+      { title: 'Balances', to: BALANCES_PATH, icon: 'mdi-scale-balance', flag: fundsDesk.pending.length ? String(fundsDesk.pending.length) : undefined },
+      { title: 'Users', to: '/users', icon: 'mdi-account-group-outline', sectionAfter: true },
+      leads,
+      performance,
+      ...(session.can('leads.manage') ? [subscribe] : []),
+    ]
+    if (!showTrackingDummy) return items
 
-onMounted(() => {
-  measure()
-  if (navEl.value && typeof ResizeObserver !== 'undefined') {
-    resize = new ResizeObserver(measure)
-    resize.observe(navEl.value)
+    return [...items.slice(0, -1), { ...items[items.length - 1], sectionAfter: true }, ...dummy]
   }
-})
+  if (role === 'partner') {
+    const integrates = session.can('leads.manage')
 
-onBeforeUnmount(() => resize?.disconnect())
+    const work: NavItem[] = [
+      { title: 'Dashboard', to: '/dashboard', icon: 'mdi-view-dashboard-outline', sectionAfter: !integrates },
+      ...(integrates ? [{ ...subscribe, sectionAfter: true }] : []),
+      { title: 'Buy leads', to: '/stock', icon: 'mdi-cart-outline' },
+      { title: 'My orders', to: '/orders', icon: 'mdi-clipboard-text-outline' },
+      { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
+      { title: 'Reports', to: '/reports', icon: 'mdi-chart-timeline-variant' },
+      { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
+    ].filter((item) => session.canOpen(item.to))
+    const money = [balance, transactions].filter((item) => session.canOpen(item.to))
+    if (money.length === 0 || work.length === 0) return [...work, ...money]
+
+    /* Balance and Transactions close the menu, set apart by a gap after the last working item. */
+    return [...work.slice(0, -1), { ...work[work.length - 1], sectionAfter: true }, ...money]
+  }
+  return [
+    { title: 'Integration', to: '/integration', icon: 'mdi-code-json', attention: session.payload?.user?.integrationCompletedAt === null },
+    { title: 'Demands', to: '/demands', icon: 'mdi-layers-outline' },
+    { title: 'My leads', to: '/leads', icon: 'mdi-account-outline', sectionAfter: true },
+    performance,
+    balance,
+    transactions,
+    { title: 'Team', to: TEAM_PATH, icon: 'mdi-account-group-outline' },
+  ].filter((item) => session.canOpen(item.to))
+})
 
 const email = computed(() => {
   const identity = session.payload?.session.identity
