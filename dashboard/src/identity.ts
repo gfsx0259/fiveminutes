@@ -1,3 +1,4 @@
+import { stamp } from '@/dates'
 import { api, apiDelete, apiPost } from '@/api'
 
 /** The authenticator app. While it is off the flow carries a fresh key and its QR picture. */
@@ -93,6 +94,5 @@ export async function revokeOtherIdentitySessions(): Promise<number> {
 }
 
 export function sessionWhen(value: string): string {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return value ? stamp(value) : '—'
 }
