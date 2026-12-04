@@ -57,36 +57,6 @@
       </UiField>
     </FormDialog>
 
-    <section v-if="isAdmin" class="ui-filter-panel presets__markup-panel">
-      <h2 class="presets__markup-title">Shelf age &amp; discounts</h2>
-      <p class="presets__markup-hint">
-        Leads on the shelf are priced by age. Live (0–{{ boundaryLiveEnd }}m) is reserved for day orders only; older zones get stock discounts.
-      </p>
-      <ShelfAgePolicyPanel
-        :policy="shelfDraft"
-        :loading="shelfPolicyLoading"
-        @update:policy="onShelfDraft"
-      />
-      <div class="presets__markup-row">
-        <UiButton variant="outline" :loading="shelfPolicyBusy" @click="saveShelfPolicy">Save shelf policy</UiButton>
-      </div>
-      <p v-if="shelfPolicyError" class="presets__markup-error">{{ shelfPolicyError }}</p>
-    </section>
-
-    <section v-if="isAdmin" class="ui-filter-panel presets__markup-panel">
-      <h2 class="presets__markup-title">Platform fee</h2>
-      <p class="presets__markup-hint">
-        Percent withheld from the buyer on each sold lead. Partners pay the order or stock catalog price.
-      </p>
-      <div class="presets__markup-row">
-        <UiField label="Buyer fee, %" class="presets__markup-field">
-          <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
-        </UiField>
-        <UiButton variant="outline" :loading="markupBusy" @click="saveMarkup">Save</UiButton>
-      </div>
-      <p v-if="markupError" class="presets__markup-error">{{ markupError }}</p>
-    </section>
-
     <UiTableCard title="Presets">
       <template #actions>
         <UiButton variant="outline" icon="mdi-refresh" :loading="market.loading" @click="market.loadPresets()">
@@ -161,14 +131,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
-import { api } from '@/api'
 import CountryFlag from '@/components/CountryFlag.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import FormDialog from '@/components/FormDialog.vue'
-import ShelfAgePolicyPanel from '@/components/ShelfAgePolicyPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -179,7 +147,7 @@ import { COUNTRY_SELECT_ITEMS, countryName } from '@/countries'
 import { exportTableCsv, cellToString } from '@/tableCsvExport'
 import { genders, genderLabel, modelLabel, paymentModels, trafficLabel, trafficSources, verticalLabel, verticals } from '@/marketOptions'
 import { dollars } from '@/money'
-import { useMarketStore, type PresetRow, type ShelfAgePolicy } from '@/stores/market'
+import { useMarketStore, type PresetRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { tableCellCopyFromExport } from '@/tableCellCopy'
@@ -190,78 +158,6 @@ const market = useMarketStore()
 const presetsLoadError = computed(() => market.error)
 useLoadErrorToast(presetsLoadError, () => { void market.loadPresets() })
 const isAdmin = computed(() => session.payload?.user?.role === 'admin')
-const markupPercent = ref('10')
-const markupBusy = ref(false)
-const markupError = ref('')
-const shelfPolicyLoading = ref(false)
-const shelfPolicyBusy = ref(false)
-const shelfPolicyError = ref('')
-const shelfDraft = ref<ShelfAgePolicy | null>(null)
-
-function onShelfDraft(policy: ShelfAgePolicy): void {
-  shelfDraft.value = policy
-}
-
-function defaultShelfPolicy(): ShelfAgePolicy {
-  return {
-    horizonMinutes: 2880,
-    zones: [
-      { id: 'live', label: 'Live', startMinutes: 0, endMinutes: 30, discountPercent: 0, sellableOnShelf: false },
-      { id: 'fresh', label: 'Fresh', startMinutes: 30, endMinutes: 120, discountPercent: 10, sellableOnShelf: true },
-      { id: 'good', label: 'Aged', startMinutes: 120, endMinutes: 360, discountPercent: 30, sellableOnShelf: true },
-      { id: 'expired', label: 'Expired', startMinutes: 360, endMinutes: null, discountPercent: 70, sellableOnShelf: true },
-    ],
-  }
-}
-
-async function loadShelfPolicy(): Promise<void> {
-  shelfPolicyLoading.value = true
-  shelfPolicyError.value = ''
-  try {
-    const response = await api('/organization/shelf-age-policy')
-    if (!response.ok) {
-      shelfPolicyError.value = `Could not load shelf policy: ${response.status}`
-      return
-    }
-    const body = await response.json() as { shelfAgePolicy?: ShelfAgePolicy }
-    if (body.shelfAgePolicy) {
-      shelfDraft.value = body.shelfAgePolicy
-    }
-  } catch {
-    shelfPolicyError.value = 'Could not load shelf policy'
-  } finally {
-    shelfPolicyLoading.value = false
-  }
-}
-
-async function saveShelfPolicy(): Promise<void> {
-  shelfPolicyBusy.value = true
-  shelfPolicyError.value = ''
-  try {
-    const shelf_age_policy = shelfDraft.value ?? defaultShelfPolicy()
-    const response = await api('/organization/shelf-age-policy', {
-      method: 'PATCH',
-      body: JSON.stringify({ shelf_age_policy }),
-    })
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string }
-      shelfPolicyError.value = body.error ?? `Save failed: ${response.status}`
-      return
-    }
-    const body = await response.json() as { shelfAgePolicy?: ShelfAgePolicy }
-    if (body.shelfAgePolicy) {
-      shelfDraft.value = body.shelfAgePolicy
-      market.shelfAgePolicy = body.shelfAgePolicy
-    }
-    if (session.payload?.user?.organization) {
-      session.payload.user.organization.shelfAgePolicy = body.shelfAgePolicy ?? shelfDraft.value ?? defaultShelfPolicy()
-    }
-  } catch {
-    shelfPolicyError.value = 'Save failed'
-  } finally {
-    shelfPolicyBusy.value = false
-  }
-}
 const open = ref(false)
 const busy = ref(false)
 const formError = ref('')
@@ -382,51 +278,8 @@ async function create(): Promise<void> {
   }
 }
 
-watch(
-  () => session.payload?.user?.organization?.markupPercent,
-  (value) => {
-    if (value != null) {
-      markupPercent.value = String(value)
-    }
-  },
-  { immediate: true },
-)
-
-async function saveMarkup(): Promise<void> {
-  markupBusy.value = true
-  markupError.value = ''
-  try {
-    const response = await api('/organization/markup', {
-      method: 'POST',
-      body: JSON.stringify({ markup_percent: Number(markupPercent.value) }),
-    })
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string }
-      markupError.value = body.error ?? `Не сохранилось: ${response.status}`
-      return
-    }
-    const body = await response.json() as { markupPercent?: number }
-    if (session.payload?.user?.organization && body.markupPercent != null) {
-      session.payload.user.organization.markupPercent = body.markupPercent
-    }
-  } catch {
-    markupError.value = 'Не сохранилось'
-  } finally {
-    markupBusy.value = false
-  }
-}
-
 onMounted(() => {
   void market.loadPresets()
-  if (isAdmin.value) {
-    const fromSession = session.payload?.user?.organization?.shelfAgePolicy as ShelfAgePolicy | undefined
-    if (fromSession?.zones?.length) {
-      shelfDraft.value = fromSession
-    } else {
-      shelfDraft.value = defaultShelfPolicy()
-    }
-    void loadShelfPolicy()
-  }
 })
 </script>
 
@@ -442,39 +295,6 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.presets__markup-title {
-  color: #101024;
-  font-size: var(--lm-font-section);
-  font-weight: 700;
-  letter-spacing: -0.5px;
-  margin: 0 0 8px;
-}
-
-.presets__markup-hint {
-  color: var(--lm-muted);
-  font-size: 13px;
-  margin: 0 0 16px;
-}
-
-.presets__markup-row {
-  align-items: flex-end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.presets__markup-field {
-  flex: 0 0 auto;
-  min-width: 11rem;
-  width: 11rem;
-}
-
-.presets__markup-error {
-  color: rgb(var(--v-theme-error));
-  font-size: 13px;
-  margin: 8px 0 0;
 }
 
 .preset-row-actions {

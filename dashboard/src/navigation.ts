@@ -88,13 +88,26 @@ const buyer: NavSection[] = [
 
 const admin: NavSection[] = [
   {
-    title: 'Marketplace',
+    title: 'Analytics',
+    pages: [
+      { title: 'Dashboard', to: '/dashboard', icon: DASHBOARD_ICON, note: '' },
+      { title: 'Performance', to: '/performance', icon: REPORT_ICON, note: '' },
+    ],
+  },
+  {
+    title: 'Organization',
     pages: [
       { title: 'Presets', to: '/presets', icon: 'mdi-shape-outline', note: '' },
+      { title: 'Settings', to: '/settings', icon: 'mdi-cog-outline', note: '' },
+    ],
+  },
+  {
+    title: 'Management',
+    pages: [
       { title: 'Rotation', to: '/rotation', icon: 'mdi-file-tree-outline', note: '' },
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: '' },
+      { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
       { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline', note: '' },
-      { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline', note: '' },
     ],
   },
   {
@@ -105,11 +118,10 @@ const admin: NavSection[] = [
     ],
   },
   {
-    title: 'Leads',
+    title: 'Integrations',
     pages: [
-      { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
-      { title: 'Performance', to: '/performance', icon: REPORT_ICON, note: '' },
-      { title: 'Integration', to: '/integration', icon: INTEGRATION_ICON, note: '', permission: 'leads.manage' },
+      { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline', note: '' },
+      { title: 'Postbacks', to: '/integration', icon: INTEGRATION_ICON, note: '', permission: 'leads.manage' },
     ],
   },
   ...(showTrackingDummy

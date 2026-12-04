@@ -285,6 +285,7 @@ onMounted(() => store.load())
 }
 
 .list ul {
+  align-content: start;
   display: grid;
   gap: 4px;
   list-style: none;

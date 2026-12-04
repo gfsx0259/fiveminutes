@@ -11,10 +11,11 @@ import Home from '@/pages/Home.vue'
 import Leads from '@/pages/Leads.vue'
 import Offers from '@/pages/Offers.vue'
 import Orders from '@/pages/Orders.vue'
+import OrganizationSettings from '@/pages/OrganizationSettings.vue'
 import Performance from '@/pages/Performance.vue'
 import PresetPage from '@/pages/PresetPage.vue'
 import Rotation from '@/pages/Rotation.vue'
-import Reports from '@/pages/Reports.vue'
+import ReportsHome from '@/pages/ReportsHome.vue'
 import Stock from '@/pages/Stock.vue'
 import Team from '@/pages/Team.vue'
 import Transactions from '@/pages/Transactions.vue'
@@ -46,7 +47,7 @@ export const router = createRouter({
   routes: [
     { path: '/', component: Home },
     { path: '/dashboard', component: DashboardHome },
-    { path: '/reports', component: Reports },
+    { path: '/reports', component: ReportsHome },
     { path: '/transactions', component: Transactions },
     {
       path: BALANCE_PATH,
@@ -62,6 +63,7 @@ export const router = createRouter({
     { path: '/connections', redirect: '/demands' },
     { path: '/send-lead', redirect: '/demands' },
     { path: '/presets', component: PresetPage },
+    { path: '/settings', component: OrganizationSettings, beforeEnter: adminOnly },
     { path: '/rotation', component: Rotation },
     { path: '/orders', component: Orders },
     { path: '/stock', component: Stock },
