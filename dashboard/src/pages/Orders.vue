@@ -4,13 +4,65 @@
       <div>
         <h1>{{ isPartner ? 'My orders' : 'Orders' }}</h1>
         <p v-if="isPartner">Day and stock orders you opened. Create new day orders from Buy leads.</p>
-        <p v-else>Day orders for today or tomorrow. Partner payout is at or above the preset floor; the platform fee is charged to the buyer.</p>
+        <p v-else>Day and stock orders. Tree groups the same rows by the organization rotation axes.</p>
       </div>
       <UiButton v-if="!isPartner && canManageOrders" variant="outline" icon="mdi-plus" @click="show">Create</UiButton>
     </div>
 
     <OrderFormDialog v-if="!isPartner" v-model="open" />
 
+    <div v-if="isAdmin" class="orders-view-tabs">
+      <UiSegmented
+        v-model="layout"
+        variant="tabs"
+        :items="layoutItems"
+      />
+    </div>
+
+    <UiTableCard v-if="isAdmin && layout === 'tree'" title="Rotation">
+      <template #actions>
+        <div class="orders-rotation-tools">
+          <div class="orders-rotation-day">
+            <UiSelect
+              v-model="rotationDay"
+              :items="rotationDayItems"
+              :menu-min-width="160"
+              aria-label="Day"
+            >
+              <template #value="{ items }">
+                <span class="orders-rotation-day__value">
+                  <v-icon icon="mdi-calendar-month-outline" size="16" />
+                  <span>{{ items[0]?.title ?? 'All' }}</span>
+                </span>
+              </template>
+            </UiSelect>
+          </div>
+          <div class="orders-rotation-stock">
+            <UiSelect
+              v-model="rotationStock"
+              :items="rotationStockItems"
+              :menu-min-width="140"
+              aria-label="Order type"
+            />
+          </div>
+          <UiButton
+            variant="outline"
+            icon="mdi-refresh"
+            :loading="rotationBusy"
+            @click="refreshRotation"
+          >
+            Refresh
+          </UiButton>
+        </div>
+      </template>
+      <RotationPanel
+        ref="rotationPanel"
+        :day-filter="rotationDay"
+        :stock-filter="rotationStock"
+      />
+    </UiTableCard>
+
+    <template v-else>
     <CollapsibleFilterPanel
       class="orders-filter-panel"
       aria-label="Order filters"
@@ -324,6 +376,7 @@
       :current="moving.teamId ?? null"
       @saved="onMoved"
     />
+    </template>
   </div>
 </template>
 
@@ -343,10 +396,12 @@ import StatusChip from '@/components/StatusChip.vue'
 import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
+import RotationPanel from '@/components/RotationPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
@@ -390,8 +445,6 @@ import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 
-const { tableListLayoutClass } = useTableListLayout()
-
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
@@ -423,6 +476,43 @@ const compactTableActions = useCompactTableActions()
 const open = ref(false)
 const acting = ref('')
 const actionError = ref('')
+
+type OrdersLayout = 'table' | 'tree'
+const layout = ref<OrdersLayout>('tree')
+const layoutItems = [
+  { title: 'Tree', value: 'tree' },
+  { title: 'Table', value: 'table' },
+]
+type RotationDay = 'all' | 'today' | 'tomorrow'
+type RotationStock = 'day' | 'stock' | 'all'
+const rotationDay = ref<RotationDay>('all')
+const rotationDayItems = [
+  { title: 'All', value: 'all' as const },
+  { title: 'Today', value: 'today' as const },
+  { title: 'Tomorrow', value: 'tomorrow' as const },
+]
+const rotationStock = ref<RotationStock>('day')
+const rotationStockItems = [
+  { title: 'Day', value: 'day' as const },
+  { title: 'Stock', value: 'stock' as const },
+  { title: 'All types', value: 'all' as const },
+]
+const rotationPanel = ref<{ load: () => Promise<void> } | null>(null)
+const rotationBusy = ref(false)
+
+async function refreshRotation(): Promise<void> {
+  if (!rotationPanel.value) {
+    return
+  }
+  rotationBusy.value = true
+  try {
+    await rotationPanel.value.load()
+  } finally {
+    rotationBusy.value = false
+  }
+}
+
+const { tableListLayoutClass } = useTableListLayout(computed(() => layout.value !== 'tree'))
 
 const marketLoadError = computed(() => market.error)
 useLoadErrorToast(marketLoadError, () => { void market.loadOrders() })
@@ -554,10 +644,10 @@ watch(filteredOrders, () => {
   }
 })
 
-const ORDERS_FILTER_QUERY_KEYS = ['view', 'oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'per', 'tz'] as const
+const ORDERS_FILTER_QUERY_KEYS = ['view', 'layout', 'oid', 'scope', 'fv', 'fc', 'ft', 'fpm', 'otyp', 'per', 'tz'] as const
 
 function filterQuery(): Record<string, string> {
-  return ordersTableShareToQuery({
+  const query = ordersTableShareToQuery({
     orderId: filterOrderId.value,
     scope: filterScope.value,
     verticals: filterVerticals.value,
@@ -568,6 +658,10 @@ function filterQuery(): Record<string, string> {
     period: periodToToken(period.value),
     timeZone: zone.value,
   })
+  if (isAdmin.value && layout.value === 'table') {
+    query.layout = 'table'
+  }
+  return query
 }
 
 function currentPageQuery(): Record<string, string> {
@@ -600,10 +694,19 @@ function resetFilters(): void {
   advancedOpen.value = false
 }
 
+function applyLayoutFromQuery(): void {
+  if (!isAdmin.value) {
+    layout.value = 'table'
+    return
+  }
+  layout.value = route.query.layout === 'table' ? 'table' : 'tree'
+}
+
 function applyOrdersTableShareLink(): void {
   if (shouldDeferTableShareAssist(session.payload?.user, route.query)) {
     return
   }
+  applyLayoutFromQuery()
   const state = {
     orderId: '',
     scope: 'active' as OrderListScope,
@@ -649,6 +752,8 @@ watch(
     }
     if (!sameQuery(routeFilterQuery(), filterQuery())) {
       applyOrdersTableShareLink()
+    } else {
+      applyLayoutFromQuery()
     }
     pageReady.value = true
     publishPageQuery()
@@ -657,7 +762,7 @@ watch(
 )
 
 watch(
-  [filterOrderId, filterScope, filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterOrderType, period, zone],
+  [filterOrderId, filterScope, filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterOrderType, period, zone, layout],
   () => {
     publishPageQuery()
   },
@@ -843,6 +948,55 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.orders-view-tabs {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.orders-rotation-tools {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  height: var(--lm-control-height);
+}
+
+.orders-rotation-day,
+.orders-rotation-stock {
+  flex: 0 0 auto;
+}
+
+.orders-rotation-day {
+  width: 148px;
+}
+
+.orders-rotation-stock {
+  width: 128px;
+}
+
+.orders-rotation-day :deep(.ui-select),
+.orders-rotation-stock :deep(.ui-select) {
+  width: 100%;
+}
+
+.orders-rotation-day__value {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.orders-rotation-day__value > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orders-rotation-tools :deep(.ui-btn) {
+  flex: 0 0 auto;
+  height: var(--lm-control-height);
+}
+
 .orders-filter-panel {
   margin-bottom: 16px;
 }

@@ -150,7 +150,10 @@ final readonly class RotationPicture
                 'serviceOn' => $serviceOn?->format('Y-m-d'),
                 'volume' => $order->getVolume(),
                 'supplied' => $order->getSuppliedCount(),
+                'status' => $order->getStatus()->value,
+                'partnerId' => $order->getPartnerId(),
                 'partnerEmail' => $emails[$order->getPartnerId()] ?? '',
+                'timezone' => $order->getTimezone(),
                 'opensAt' => $order->getOpensAt(),
                 'closesAt' => $order->getClosesAt(),
             ];

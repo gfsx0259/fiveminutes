@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Context\Market;
 
 use App\Context\User\User;
+use App\Context\Lead\ConversionStats;
+use App\Context\Lead\ConversionStatsRepository;
 use App\Context\Lead\LiveDayInjectStore;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
@@ -21,6 +23,7 @@ final readonly class Cabinet
         private OrganizationMarkup $markup,
         private OrderCost $orderCost,
         private LiveDayInjectStore $liveInject,
+        private ConversionStatsRepository $conversionStats,
     ) {}
 
     /**
@@ -153,19 +156,36 @@ final readonly class Cabinet
         $source = $user->getRole() === UserRole::Buyer
             ? $this->offers->findByBuyer($user->getOrganizationId(), $user->getId())
             : $this->offers->findByOrganization($user->getOrganizationId());
-        $presets = $this->presetIndex($user->getOrganizationId());
-        $emails = $this->emails($user->getOrganizationId());
+        $organizationId = $user->getOrganizationId();
+        $presets = $this->presetIndex($organizationId);
+        $emails = $this->emails($organizationId);
+        $buyerIds = [];
+        foreach ($source as $offer) {
+            $buyerIds[] = $offer->getBuyerId();
+        }
+        $buyerStats = $this->conversionStats->forBuyers($organizationId, $buyerIds);
         $rows = [];
         foreach ($source as $offer) {
             $preset = $presets[$offer->getPresetId()] ?? null;
+            $vertical = $preset?->getVertical() ?? '';
+            $trafficSource = $preset?->getTrafficSource() ?? '';
+            $geo = $offer->getGeo();
+            $statsKey = $this->conversionStats->key(
+                $offer->getBuyerId(),
+                $vertical,
+                $geo,
+                $trafficSource,
+            );
+            $buyer = $buyerStats[$statsKey] ?? ConversionStats::empty();
             $serviceOn = $offer->getServiceOn();
             $rows[] = [
                 'id' => $offer->getId(),
                 'presetId' => $offer->getPresetId(),
-                'trafficSource' => $preset?->getTrafficSource() ?? '',
+                'vertical' => $vertical,
+                'trafficSource' => $trafficSource,
                 'age' => $preset?->getAge() ?? '',
                 'gender' => $preset?->getGender() ?? '',
-                'geo' => $offer->getGeo(),
+                'geo' => $geo,
                 'volume' => $offer->getVolume(),
                 'supplied' => $offer->getSuppliedCount(),
                 'stock' => $offer->isStock(),
@@ -173,6 +193,13 @@ final readonly class Cabinet
                 'status' => $offer->getStatus()->value,
                 'buyerId' => $offer->getBuyerId(),
                 'buyerEmail' => $emails[$offer->getBuyerId()] ?? '',
+                'presetCr' => $preset?->getCr() ?? 0,
+                'buyerCr' => $buyer->crPercent(),
+                'buyerSold' => $buyer->sold,
+                'buyerApproved' => $buyer->approved,
+                'buyerRejected' => $buyer->rejected,
+                'buyerWaiting' => $buyer->waiting,
+                'buyerDecided' => $buyer->decided(),
                 'createdAt' => $offer->getCreatedAt()->format(DATE_ATOM),
             ];
         }

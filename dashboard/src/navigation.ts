@@ -104,7 +104,6 @@ const admin: NavSection[] = [
   {
     title: 'Management',
     pages: [
-      { title: 'Rotation', to: '/rotation', icon: 'mdi-file-tree-outline', note: '' },
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: '' },
       { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
       { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline', note: '' },

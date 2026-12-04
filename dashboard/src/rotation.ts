@@ -1,5 +1,6 @@
 import { countryName } from '@/countries'
 import { genderLabel, modelLabel, trafficLabel, verticalLabel } from '@/marketOptions'
+import { clockIn, dayIn } from '@/zonedPeriod'
 
 export const rotationAxisOptions = [
   { title: 'Vertical', value: 'vertical', onLead: true },
@@ -21,9 +22,38 @@ export interface RotationOrder {
   serviceOn: string | null
   volume: number
   supplied: number
+  status: string
+  partnerId: string
   partnerEmail: string
+  timezone: string
   opensAt: string
   closesAt: string
+}
+
+export type RotationDeliveryChip = 'live' | 'wait' | 'stock'
+
+function minutesOf(hm: string): number {
+  const [hours = 0, minutes = 0] = hm.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+/** Live = day order accepting leads right now in its call-center timezone. */
+export function rotationDeliveryChip(order: RotationOrder, now = Date.now()): RotationDeliveryChip {
+  if (order.stock) {
+    return 'stock'
+  }
+  const zone = order.timezone || 'UTC'
+  if (!order.serviceOn || order.serviceOn !== dayIn(now, zone)) {
+    return 'wait'
+  }
+  const clock = clockIn(now, zone)
+  const at = clock.hour * 60 + clock.minute
+  const opens = minutesOf(order.opensAt)
+  const closes = minutesOf(order.closesAt)
+  if (at >= opens && at < closes) {
+    return 'live'
+  }
+  return 'wait'
 }
 
 export interface RotationPreset {

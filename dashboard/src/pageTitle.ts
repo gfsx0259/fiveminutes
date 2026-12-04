@@ -15,7 +15,6 @@ export function routePageTitle(path: string, role?: string): string | null {
     '/performance': 'Performance',
     '/presets': 'Presets',
     '/settings': 'Settings',
-    '/rotation': 'Rotation',
     '/offers': 'Offers',
     '/demands': 'Demands',
     '/integration': role === 'admin' ? 'Postbacks' : 'Integration',

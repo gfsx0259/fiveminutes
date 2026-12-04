@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Command\ClickHouseMigrateCommand;
+use App\Command\RebuildConversionStatsCommand;
 use App\Command\LiveDayInjectCommand;
 use App\Command\MatchLeadsCommand;
 use App\Command\PostbackDeliverCommand;
@@ -23,6 +24,7 @@ return [
     'yiisoft/yii-console' => [
         'commands' => [
             'clickhouse:migrate' => ClickHouseMigrateCommand::class,
+            'clickhouse:rebuild-conversion-stats' => RebuildConversionStatsCommand::class,
             'lead:match' => MatchLeadsCommand::class,
             'wallet:settle' => SettleLeadsCommand::class,
             'crm:import-adapters' => CrmImportAdaptersCommand::class,

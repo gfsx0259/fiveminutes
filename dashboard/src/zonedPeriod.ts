@@ -60,6 +60,11 @@ function partsIn(ms: number, zone: string) {
   return { year: read('year'), month: read('month'), day: read('day'), hour: read('hour'), minute: read('minute'), second: read('second') }
 }
 
+/** Wall-clock parts of `ms` in the given zone. */
+export function clockIn(ms: number, zone: string) {
+  return partsIn(ms, zone)
+}
+
 /** How far the wall clock of the zone is ahead of UTC at this moment, in milliseconds. */
 function offsetAt(ms: number, zone: string): number {
   const at = partsIn(ms, zone)

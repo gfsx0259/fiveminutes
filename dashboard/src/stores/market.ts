@@ -141,6 +141,7 @@ function applyWarehouseDemoDailyCaps(rows: StockOfferRow[]): StockOfferRow[] {
 export interface OfferRow {
   id: string
   presetId: string
+  vertical: string
   trafficSource: string
   age: string
   gender: string
@@ -152,6 +153,13 @@ export interface OfferRow {
   status: string
   buyerId: string
   buyerEmail: string
+  presetCr: number
+  buyerCr: number | null
+  buyerSold: number
+  buyerApproved: number
+  buyerRejected: number
+  buyerWaiting: number
+  buyerDecided: number
   createdAt: string
   teamId?: string | null
   openedBy?: string | null
