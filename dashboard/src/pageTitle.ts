@@ -1,3 +1,5 @@
+import { navPage } from '@/navigation'
+
 export const APP_NAME = 'Rider'
 
 /** Sidebar / browser tab label for a route path. */
@@ -27,7 +29,7 @@ export function routePageTitle(path: string, role?: string): string | null {
     '/account': 'User settings',
   }
 
-  return byPath[path] ?? null
+  return byPath[path] ?? navPage(path, role)?.title ?? null
 }
 
 export function documentTitle(path: string, role?: string): string {

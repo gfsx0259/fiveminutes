@@ -95,30 +95,44 @@ const admin: NavSection[] = [
     ],
   },
   {
-    title: 'Organization',
+    title: 'Clients',
     pages: [
-      { title: 'Presets', to: '/presets', icon: 'mdi-shape-outline', note: '' },
-      { title: 'Settings', to: '/settings', icon: 'mdi-cog-outline', note: '' },
-    ],
-  },
-  {
-    title: 'Management',
-    pages: [
-      { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: '' },
-      { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
-      { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline', note: '' },
-    ],
-  },
-  {
-    title: 'Accounts',
-    pages: [
-      { title: 'Balances', to: BALANCES_PATH, icon: 'mdi-scale-balance', note: '' },
+      { title: 'Pipeline', to: '/pipeline', icon: 'mdi-view-column-outline', note: '' },
+      { title: 'Companies', to: '/companies', icon: 'mdi-domain', note: '' },
       { title: 'Users', to: '/users', icon: 'mdi-account-group-outline', note: '' },
     ],
   },
   {
-    title: 'Integrations',
+    title: 'Control',
     pages: [
+      { title: 'Approvals', to: '/approvals', icon: 'mdi-shield-check-outline', note: '' },
+      { title: 'Wallets', to: '/wallets', icon: 'mdi-wallet-outline', note: '' },
+      { title: 'Activity', to: '/activity', icon: 'mdi-history', note: '' },
+    ],
+  },
+  {
+    title: 'Money',
+    pages: [
+      { title: 'Balances', to: BALANCES_PATH, icon: 'mdi-scale-balance', note: '' },
+      { title: 'Transactions', to: '/ledger', icon: 'mdi-swap-vertical', note: '' },
+    ],
+  },
+  {
+    title: 'Traffic',
+    pages: [
+      { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: '' },
+      { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
+      { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline', note: '' },
+      { title: 'Stock', to: '/warehouse', icon: 'mdi-warehouse', note: '' },
+      { title: 'Deliveries', to: '/deliveries', icon: 'mdi-send-check-outline', note: '' },
+    ],
+  },
+  {
+    title: 'Setup',
+    pages: [
+      { title: 'Presets', to: '/presets', icon: 'mdi-shape-outline', note: '' },
+      { title: 'Settings', to: '/settings', icon: 'mdi-cog-outline', note: '' },
+      { title: 'Managers', to: '/managers', icon: 'mdi-account-tie-outline', note: '' },
       { title: 'Adapters', to: '/adapters', icon: 'mdi-puzzle-outline', note: '' },
       { title: 'Postbacks', to: '/integration', icon: INTEGRATION_ICON, note: '', permission: 'leads.manage' },
     ],
@@ -141,6 +155,10 @@ interface Access {
 
 export function pageAllowed(page: NavPage, access: Access): boolean {
   return access.canOpen(page.to) && (!page.permission || access.can(page.permission))
+}
+
+export function navPage(path: string, role: string | undefined): NavPage | undefined {
+  return navSections(role).flatMap((section) => section.pages).find((page) => page.to === path)
 }
 
 export function navSections(role: string | undefined): NavSection[] {

@@ -1049,6 +1049,11 @@ html:has(.lm-nav-dialog) {
   display: inline-block !important;
 }
 
+.lm-mobile-nav .lm-account {
+  margin: 0 0 16px;
+  width: 100%;
+}
+
 .lm-mobile-nav__header {
   display: flex;
   flex-direction: column;
