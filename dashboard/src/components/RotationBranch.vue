@@ -9,37 +9,45 @@
       <button
         type="button"
         class="rt-folder"
+        :class="`rt-folder--depth-${Math.min(depth, 3)}`"
+        :data-fill="fillLevel(node)"
         :aria-expanded="isOpen(node)"
         @click="emitToggle(node)"
       >
         <span class="rt-folder__chevron" :class="{ 'rt-folder__chevron--open': isOpen(node) }">
           <v-icon icon="mdi-chevron-right" size="18" />
         </span>
-        <span class="rt-folder__label">
-          <CountryPick v-if="node.axis === 'country'" :code="node.value" label="name" :size="16" />
-          <template v-else>
-            <v-icon
-              v-if="node.axis === 'vertical'"
-              :icon="verticalIcon(node.value)"
-              :color="verticalColor(node.value)"
-              size="18"
-            />
-            <v-icon
-              v-else-if="node.axis === 'traffic_source'"
-              :icon="trafficIcon(node.value)"
-              :color="trafficColor(node.value)"
-              size="18"
-            />
-            <span>{{ rotationValueLabel(node.axis, node.value) }}</span>
-          </template>
+        <span class="rt-folder__icon" aria-hidden="true">
+          <CountryPick v-if="node.axis === 'country'" :code="node.value" :show-label="false" :size="18" />
+          <v-icon
+            v-else-if="node.axis === 'vertical'"
+            :icon="verticalIcon(node.value)"
+            :color="verticalColor(node.value)"
+            size="18"
+          />
+          <v-icon
+            v-else-if="node.axis === 'traffic_source'"
+            :icon="trafficIcon(node.value)"
+            :color="trafficColor(node.value)"
+            size="18"
+          />
+          <v-icon v-else icon="mdi-folder-outline" size="18" />
         </span>
-        <span class="rt-folder__spacer" />
-        <span class="rt-cap" :title="`${cap(node).supplied} / ${cap(node).volume}`">
-          <span class="rt-cap__nums">{{ cap(node).supplied }}/{{ cap(node).volume }}</span>
-          <span class="rt-cap__track" aria-hidden="true">
-            <span class="rt-cap__fill" :style="{ width: `${capPct(node)}%` }" />
+        <span class="rt-folder__who">
+          <strong class="rt-folder__title">{{ rotationValueLabel(node.axis, node.value) }}</strong>
+          <small class="rt-folder__axis">{{ rotationAxisLabel(node.axis) }}</small>
+        </span>
+        <span class="rt-folder__facts" :title="`${cap(node).supplied} / ${cap(node).volume}`">
+          <span class="rt-folder__fact">
+            <span class="rt-folder__fact-label">Filled</span>
+            <strong>{{ cap(node).supplied }}/{{ cap(node).volume }}</strong>
           </span>
-          <span class="rt-cap__pct">{{ capPct(node) }}%</span>
+          <span class="rt-folder__meter">
+            <span class="rt-folder__track" aria-hidden="true">
+              <span class="rt-folder__fill" :style="{ width: `${capPct(node)}%` }" />
+            </span>
+            <span class="rt-folder__pct">{{ capPct(node) }}%</span>
+          </span>
         </span>
       </button>
 
@@ -56,90 +64,87 @@
         />
 
         <ul v-if="leafRows(node).length" class="rt-orders">
-          <li v-for="row in leafRows(node)" :key="row.order.id" class="rt-order">
-            <CopyableText class="rt-order__id" :text="orderDisplayId(row.order.id)" />
-            <StatusChip
-              :status="deliveryChip(row.order)"
-              :label="deliveryLabel(row.order)"
-              :tone="deliveryTone(row.order)"
-              :title="deliveryTitle(row.order)"
-            />
-            <span
-              class="rt-order__cap"
-              :title="`${row.order.supplied} / ${row.order.volume}`"
-            >
-              <span class="rt-order__cap-track" aria-hidden="true">
-                <span
-                  class="rt-order__cap-fill"
-                  :style="{ width: `${orderPct(row.order)}%` }"
-                />
-              </span>
-              <span class="rt-order__cap-pct">{{ orderPct(row.order) }}%</span>
-            </span>
-            <span class="rt-order__preset" :title="row.presetLabel">{{ row.presetLabel }}</span>
-            <span class="rt-order__tail">
-              <RouterLink
-                v-if="row.order.partnerId"
-                class="rt-order__partner"
-                :to="`/users/${row.order.partnerId}`"
-                :title="row.order.partnerEmail || 'Open partner'"
-                @click.stop
-              >
-                <v-icon icon="mdi-account-outline" size="16" />
-                <span>{{ row.order.partnerEmail || 'Partner' }}</span>
-              </RouterLink>
-              <span v-else-if="row.order.partnerEmail" class="rt-order__partner" :title="row.order.partnerEmail">
-                {{ row.order.partnerEmail }}
-              </span>
-              <span class="rt-order__window">{{ row.order.opensAt }}–{{ row.order.closesAt }}</span>
-            </span>
+          <li
+            v-for="row in leafRows(node)"
+            :key="row.order.id"
+            class="rt-order"
+            :data-state="deliveryChip(row.order)"
+          >
+            <header class="rt-order__head">
+              <CopyableText class="rt-order__id" :text="orderDisplayId(row.order.id)" />
+              <StatusChip
+                :status="deliveryChip(row.order)"
+                :label="deliveryLabel(row.order)"
+                :tone="deliveryTone(row.order)"
+                :title="deliveryTitle(row.order)"
+              />
+              <span class="rt-order__tag" :title="row.presetLabel">{{ row.presetLabel }}</span>
+            </header>
+
+            <div class="rt-order__facts">
+              <div class="rt-order__fact rt-order__fact--fill">
+                <span class="rt-order__fact-label">Fill</span>
+                <span class="rt-order__cap" :title="`${row.order.supplied} / ${row.order.volume}`">
+                  <strong>{{ row.order.supplied }}/{{ row.order.volume }}</strong>
+                  <span class="rt-order__cap-track" aria-hidden="true">
+                    <span class="rt-order__cap-fill" :style="{ width: `${orderPct(row.order)}%` }" />
+                  </span>
+                  <span class="rt-order__cap-pct">{{ orderPct(row.order) }}%</span>
+                </span>
+              </div>
+              <div class="rt-order__fact">
+                <span class="rt-order__fact-label">Window</span>
+                <strong class="rt-order__window">{{ row.order.opensAt }}–{{ row.order.closesAt }}</strong>
+              </div>
+              <div class="rt-order__fact rt-order__fact--partner">
+                <span class="rt-order__fact-label">Partner</span>
+                <RouterLink
+                  v-if="row.order.partnerId"
+                  class="rt-order__partner"
+                  :to="`/users/${row.order.partnerId}`"
+                  :title="row.order.partnerEmail || 'Open partner'"
+                  @click.stop
+                >
+                  <v-icon icon="mdi-account-outline" size="16" />
+                  <span>{{ row.order.partnerEmail || 'Partner' }}</span>
+                </RouterLink>
+                <span v-else-if="row.order.partnerEmail" class="rt-order__partner" :title="row.order.partnerEmail">
+                  {{ row.order.partnerEmail }}
+                </span>
+                <span v-else class="rt-order__partner">—</span>
+              </div>
+            </div>
+
             <div v-if="canManageOrders" class="rt-order__actions" @click.stop>
-              <v-menu location="bottom end" content-class="rt-order-menu">
-                <template #activator="{ props: menuProps }">
-                  <button
-                    type="button"
-                    class="rt-order__more"
-                    :disabled="acting === row.order.id"
-                    :aria-label="`More actions for order ${orderDisplayId(row.order.id)}`"
-                    title="More"
-                    v-bind="menuProps"
-                  >
-                    <v-icon icon="mdi-dots-horizontal" size="20" />
-                  </button>
-                </template>
-                <div class="rt-order-menu__list">
-                  <button
-                    v-if="(row.order.status || 'in_progress') === 'in_progress'"
-                    type="button"
-                    class="rt-order-menu__item"
-                    :disabled="acting === row.order.id"
-                    @click="act(row.order.id, 'pause')"
-                  >
-                    <v-icon icon="mdi-pause-circle-outline" size="18" class="rt-order-menu__icon" />
-                    Pause
-                  </button>
-                  <button
-                    v-if="row.order.status === 'paused'"
-                    type="button"
-                    class="rt-order-menu__item"
-                    :disabled="acting === row.order.id"
-                    @click="act(row.order.id, 'resume')"
-                  >
-                    <v-icon icon="mdi-play-circle-outline" size="18" class="rt-order-menu__icon" />
-                    Resume
-                  </button>
-                  <button
-                    v-if="(row.order.status || 'in_progress') !== 'finished'"
-                    type="button"
-                    class="rt-order-menu__item"
-                    :disabled="acting === row.order.id"
-                    @click="act(row.order.id, 'finish')"
-                  >
-                    <v-icon icon="mdi-flag-checkered" size="18" class="rt-order-menu__icon" />
-                    Finish
-                  </button>
-                </div>
-              </v-menu>
+              <UiButton
+                v-if="(row.order.status || 'in_progress') === 'in_progress'"
+                class="rt-order__btn"
+                variant="outline"
+                icon="mdi-pause-circle-outline"
+                :loading="acting === row.order.id"
+                @click="act(row.order.id, 'pause')"
+              >
+                Pause
+              </UiButton>
+              <UiButton
+                v-if="row.order.status === 'paused'"
+                class="rt-order__btn"
+                variant="outline"
+                icon="mdi-play-circle-outline"
+                :loading="acting === row.order.id"
+                @click="act(row.order.id, 'resume')"
+              >
+                Resume
+              </UiButton>
+              <UiButton
+                v-if="(row.order.status || 'in_progress') !== 'finished'"
+                class="rt-order__btn"
+                icon="mdi-flag-checkered"
+                :loading="acting === row.order.id"
+                @click="act(row.order.id, 'finish')"
+              >
+                Finish
+              </UiButton>
             </div>
           </li>
         </ul>
@@ -155,6 +160,7 @@ import { RouterLink } from 'vue-router'
 import CopyableText from '@/components/CopyableText.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import { showErrorToast, showToast } from '@/composables/useToast'
 import { orderDisplayId, presetDisplayId } from '@/orderDisplay'
 import {
@@ -166,6 +172,7 @@ import {
 import {
   nodeCap,
   presetRemainder,
+  rotationAxisLabel,
   rotationDeliveryChip,
   rotationValueLabel,
   type RotationCap,
@@ -251,6 +258,13 @@ function orderPct(order: RotationOrder): number {
   return Math.round(Math.max(0, Math.min(100, (order.supplied / order.volume) * 100)))
 }
 
+function fillLevel(node: RotationNode): 'high' | 'mid' | 'low' {
+  const pct = capPct(node)
+  if (pct >= 70) return 'high'
+  if (pct >= 30) return 'mid'
+  return 'low'
+}
+
 async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<void> {
   acting.value = id
   try {
@@ -320,14 +334,14 @@ function leafRows(node: RotationNode): LeafRow[] {
 .rt-branch {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .rt-branch--root {
-  gap: 10px;
+  gap: 12px;
 }
 
 .rt-node {
@@ -338,32 +352,43 @@ function leafRows(node: RotationNode): LeafRow[] {
   align-items: center;
   appearance: none;
   background: #fff;
-  border: 1px solid #ebeaf2;
-  border-radius: 10px;
-  color: #101024;
+  border: 1px solid var(--lm-border);
+  border-radius: 12px;
+  box-shadow: none;
+  color: var(--lm-foreground);
   cursor: pointer;
   display: flex;
-  gap: 8px;
-  min-height: 42px;
-  padding: 6px 12px 6px 6px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px 10px 10px;
   text-align: left;
   transition: border-color 0.15s ease, background 0.15s ease;
   width: 100%;
 }
 
+.rt-folder--depth-0 {
+  min-height: 56px;
+}
+
+.rt-folder--depth-1,
+.rt-folder--depth-2,
+.rt-folder--depth-3 {
+  min-height: 48px;
+}
+
 .rt-folder:hover {
-  background: #faf9fd;
-  border-color: #ddd9ec;
+  background: #fbfaff;
+  border-color: #d9d6ea;
 }
 
 .rt-folder:focus-visible {
-  outline: 2px solid #3512bc;
+  outline: 2px solid var(--lm-primary);
   outline-offset: 2px;
 }
 
 .rt-folder__chevron {
   align-items: center;
-  color: #7a7598;
+  color: var(--lm-muted);
   display: inline-flex;
   flex-shrink: 0;
   height: 28px;
@@ -376,104 +401,207 @@ function leafRows(node: RotationNode): LeafRow[] {
   transform: rotate(90deg);
 }
 
-.rt-folder__label {
+.rt-folder__icon {
   align-items: center;
+  background: #f4f3fb;
+  border-radius: 10px;
   display: inline-flex;
-  flex-wrap: nowrap;
-  font-size: 14px;
-  font-weight: 700;
-  gap: 8px;
-  letter-spacing: -0.2px;
-  min-width: 0;
-  white-space: nowrap;
+  flex-shrink: 0;
+  height: 34px;
+  justify-content: center;
+  overflow: hidden;
+  width: 34px;
 }
 
-.rt-folder__label :deep(.country-pick) {
+.rt-folder__icon :deep(.country-pick),
+.rt-folder__icon :deep(.country-pick__flag) {
+  display: inline-flex;
+  justify-content: center;
   width: auto;
 }
 
-.rt-folder__spacer {
+.rt-folder__who {
+  display: flex;
   flex: 1 1 auto;
-  min-width: 8px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.rt-cap {
+.rt-folder__title {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.2px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-folder--depth-0 .rt-folder__title {
+  font-size: 16px;
+}
+
+.rt-folder__axis {
+  color: var(--lm-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.rt-folder__facts {
   align-items: center;
   display: inline-flex;
   flex-shrink: 0;
-  gap: 10px;
-  min-width: 220px;
+  gap: 14px;
+  margin-left: auto;
 }
 
-.rt-cap__nums {
-  color: #3d3760;
-  font-size: 12px;
+.rt-folder__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+}
+
+.rt-folder__fact-label,
+.rt-order__fact-label {
+  color: var(--lm-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rt-folder__fact strong {
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  min-width: 52px;
-  text-align: right;
+  font-weight: 750;
 }
 
-.rt-cap__track {
-  background: #ebe8f6;
+.rt-folder__meter {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.rt-folder__track,
+.rt-order__cap-track {
+  background: var(--lm-lavender);
   border-radius: 999px;
   flex: 1 1 auto;
-  height: 6px;
-  min-width: 120px;
+  height: 7px;
+  min-width: 88px;
   overflow: hidden;
-  width: 140px;
 }
 
-.rt-cap__fill {
-  background: #3512bc;
+.rt-folder__fill,
+.rt-order__cap-fill {
+  background: var(--lm-primary);
   border-radius: inherit;
   display: block;
   height: 100%;
   transition: width 0.25s ease;
 }
 
-.rt-cap__pct {
+.rt-folder[data-fill='high'] .rt-folder__fill {
+  background: var(--success-strong);
+}
+
+.rt-folder[data-fill='mid'] .rt-folder__fill {
+  background: #e3a21a;
+}
+
+.rt-folder__pct,
+.rt-order__cap-pct {
   color: var(--lm-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  min-width: 32px;
+  min-width: 34px;
 }
 
 .rt-body {
-  border-left: 2px solid #e4e0f4;
+  border-left: 2px solid #e8e5f4;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 6px 0 2px 20px;
-  padding: 4px 0 2px 12px;
+  gap: 10px;
+  margin: 8px 0 2px 22px;
+  padding: 2px 0 2px 14px;
 }
 
 .rt-orders {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .rt-order {
-  align-items: center;
   background: #fff;
-  border: 1px solid #f0eef7;
-  border-radius: 10px;
+  border: 1px solid var(--lm-border);
+  border-radius: 12px;
+  box-shadow: none;
   display: grid;
-  gap: 8px 12px;
-  grid-template-columns: minmax(72px, auto) auto minmax(120px, 160px) minmax(0, 1fr) auto auto;
-  padding: 8px 10px;
+  gap: 12px 18px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto;
+  padding: 14px 16px;
+}
+
+.rt-order__head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
 }
 
 .rt-order__id {
   color: var(--lm-primary-deep);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   font-weight: 750;
+}
+
+.rt-order__tag {
+  background: #f4f3fb;
+  border-radius: 999px;
+  color: var(--lm-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-order__facts {
+  display: grid;
+  gap: 10px 28px;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+  min-width: 0;
+}
+
+.rt-order__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rt-order__fact strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+.rt-order__fact--fill {
+  min-width: 140px;
+  padding-right: 8px;
 }
 
 .rt-order__cap {
@@ -481,66 +609,23 @@ function leafRows(node: RotationNode): LeafRow[] {
   display: inline-flex;
   gap: 8px;
   min-width: 0;
+  width: 100%;
 }
 
-.rt-order__cap-track {
-  background: #ebe8f6;
-  border-radius: 999px;
-  flex: 1 1 auto;
-  height: 6px;
-  min-width: 72px;
-  overflow: hidden;
-}
-
-.rt-order__cap-fill {
-  background: #3512bc;
-  border-radius: inherit;
-  display: block;
-  height: 100%;
-  transition: width 0.25s ease;
-}
-
-.rt-order__cap-pct {
-  color: var(--lm-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  min-width: 28px;
+.rt-order__cap strong {
+  flex: 0 0 auto;
+  line-height: 1.2;
 }
 
 .rt-order__window {
-  color: #3d3760;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
   white-space: nowrap;
-}
-
-.rt-order__preset {
-  color: var(--lm-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 550;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rt-order__tail {
-  align-items: center;
-  display: inline-flex;
-  gap: 12px;
-  justify-content: flex-end;
-  min-width: 0;
 }
 
 .rt-order__partner {
   color: var(--lm-muted);
-  font-size: 12px;
-  font-weight: 550;
-  max-width: 220px;
-  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -548,7 +633,7 @@ function leafRows(node: RotationNode): LeafRow[] {
 
 a.rt-order__partner {
   align-items: center;
-  color: var(--lm-muted);
+  color: var(--lm-foreground);
   display: inline-flex;
   gap: 5px;
   text-decoration: none;
@@ -563,128 +648,65 @@ a.rt-order__partner > span {
 
 a.rt-order__partner:hover,
 a.rt-order__partner:focus-visible {
-  color: #3512bc;
+  color: var(--lm-primary-deep);
   outline: none;
 }
 
 .rt-order__actions {
+  align-items: center;
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
 }
 
-.rt-order__more {
-  align-items: center;
-  appearance: none;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: #5c6078;
-  cursor: pointer;
-  display: inline-flex;
-  flex-shrink: 0;
+.rt-order__actions :deep(.rt-order__btn.ui-btn) {
   height: 34px;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  width: 28px;
-}
-
-.rt-order__more:hover:not(:disabled),
-.rt-order__more:focus-visible:not(:disabled),
-.rt-order__more[aria-expanded='true'] {
-  background: #efecff;
-  color: #3512bc;
-  outline: none;
-}
-
-.rt-order__more:disabled {
-  cursor: default;
-  opacity: 0.38;
-  pointer-events: none;
-}
-
-.rt-order-menu__list {
-  background: #fff;
-  border: 1px solid #e6e7f2;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgb(16 24 40 / 10%);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 148px;
-  padding: 6px;
-}
-
-.rt-order-menu__item {
-  align-items: center;
-  appearance: none;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: #070916;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  line-height: 20px;
-  min-height: 36px;
-  padding: 7px 12px;
-  text-align: left;
-  width: 100%;
-}
-
-.rt-order-menu__icon {
-  color: #6b628a;
-  flex-shrink: 0;
-}
-
-.rt-order-menu__item:hover:not(:disabled),
-.rt-order-menu__item:focus-visible:not(:disabled) {
-  background: #efecff;
-  color: #3512bc;
-  outline: none;
-}
-
-.rt-order-menu__item:hover:not(:disabled) .rt-order-menu__icon,
-.rt-order-menu__item:focus-visible:not(:disabled) .rt-order-menu__icon {
-  color: #3512bc;
-}
-
-.rt-order-menu__item:disabled {
-  cursor: default;
-  opacity: 0.5;
+  min-width: 0;
+  padding-inline: 12px;
 }
 
 .rt-orders__empty {
   color: var(--lm-muted);
-  font-size: 12px;
-  margin: 8px 0 0;
+  font-size: 13px;
+  margin: 4px 0 0;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 980px) {
   .rt-order {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-order__facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .rt-cap {
-    min-width: 140px;
+  .rt-order__actions {
+    justify-content: flex-start;
   }
 
-  .rt-cap__track {
-    min-width: 72px;
-    width: 88px;
+  .rt-folder__facts {
+    width: 100%;
+  }
+
+  .rt-folder {
+    flex-wrap: wrap;
   }
 }
-</style>
 
-<style>
-.rt-order-menu.v-overlay__content {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  overflow: visible;
-  padding: 0;
+@media (max-width: 640px) {
+  .rt-order__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-folder__meter {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .rt-body {
+    margin-left: 12px;
+    padding-left: 10px;
+  }
 }
 </style>
