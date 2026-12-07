@@ -122,7 +122,7 @@ const admin: NavSection[] = [
     pages: [
       { title: 'Orders', to: '/orders', icon: 'mdi-clipboard-text-outline', note: '' },
       { title: 'Leads', to: '/leads', icon: 'mdi-format-list-bulleted', note: '' },
-      { title: 'Offers', to: '/offers', icon: 'mdi-check-decagram-outline', note: '' },
+      // Offers stays routed at /offers; hidden from the menu so it is opened by URL.
       { title: 'Stock', to: '/warehouse', icon: 'mdi-warehouse', note: '' },
       { title: 'Deliveries', to: '/deliveries', icon: 'mdi-send-check-outline', note: '' },
     ],

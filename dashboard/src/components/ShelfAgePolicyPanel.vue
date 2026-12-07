@@ -371,29 +371,42 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-width: 0;
   overflow: hidden;
-  padding: 14px 16px 14px 14px;
+  padding: 20px 16px 14px 14px;
   position: relative;
 }
 
 
+.shelf-policy__seg {
+  background: #fff;
+  color: #101024;
+}
+
 .shelf-policy__seg--live {
-  background: var(--lavender-strong);
-  color: #fff;
+  background:
+    linear-gradient(var(--lavender-strong), var(--lavender-strong)) top / 100% 8px no-repeat,
+    #fff;
 }
 
 .shelf-policy__seg--fresh {
-  background: var(--success-strong);
-  color: #fff;
+  background:
+    linear-gradient(var(--success-strong), var(--success-strong)) top / 100% 8px no-repeat,
+    #fff;
 }
 
 .shelf-policy__seg--good {
-  background: var(--yellow-strong);
-  color: #fff;
+  background:
+    linear-gradient(var(--yellow-strong), var(--yellow-strong)) top / 100% 8px no-repeat,
+    #fff;
 }
 
 .shelf-policy__seg--expired {
-  background: #c42f50;
-  color: #fff;
+  background:
+    linear-gradient(#c42f50, #c42f50) top / 100% 8px no-repeat,
+    #fff;
+}
+
+.shelf-policy__seg + .shelf-policy__seg {
+  box-shadow: inset 1px 0 0 var(--lm-border);
 }
 
 .shelf-policy__seg-head {
@@ -411,17 +424,13 @@ onBeforeUnmount(() => {
 }
 
 .shelf-policy__seg-head small {
+  color: var(--lm-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
-  opacity: 0.78;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.shelf-policy__seg--live .shelf-policy__seg-head small {
-  opacity: 0.86;
 }
 
 .shelf-policy__seg-price {
@@ -433,6 +442,7 @@ onBeforeUnmount(() => {
 }
 
 .shelf-policy__price-value {
+  color: var(--lm-primary-deep);
   font-size: 20px;
   font-variant-numeric: tabular-nums;
   font-weight: 750;
@@ -441,9 +451,9 @@ onBeforeUnmount(() => {
 }
 
 .shelf-policy__price-note {
+  color: var(--lm-muted);
   font-size: 12px;
   font-weight: 650;
-  opacity: 0.78;
   white-space: nowrap;
 }
 
@@ -453,12 +463,11 @@ onBeforeUnmount(() => {
 }
 
 .shelf-policy__discount-label {
-  color: inherit;
+  color: var(--lm-muted);
   display: block;
   font-size: 11px;
   font-weight: 650;
   margin-bottom: 5px;
-  opacity: 0.72;
 }
 
 .shelf-policy__discount-row {
@@ -475,9 +484,9 @@ onBeforeUnmount(() => {
 
 input.shelf-policy__discount-input {
   background: #fff;
-  border: 0;
+  border: 1px solid #cdd0e6;
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgb(16 16 36 / 16%);
+  box-shadow: none;
   color: #101024;
   font-variant-numeric: tabular-nums;
   font-weight: 750;
@@ -488,23 +497,24 @@ input.shelf-policy__discount-input {
 
 input.shelf-policy__discount-input:focus,
 input.shelf-policy__discount-input:focus-visible {
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 45%);
+  border-color: #9486ff;
+  box-shadow: 0 0 0 3px rgb(148 134 255 / 38%);
   outline: none;
 }
 
 .shelf-policy__discount-suffix {
+  color: var(--lm-muted);
   font-size: 12px;
   font-weight: 650;
-  opacity: 0.78;
   white-space: nowrap;
 }
 
 .shelf-policy__live-note {
+  color: var(--lm-muted);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
   margin: 0;
-  opacity: 0.88;
 }
 
 .shelf-policy__handle {
@@ -524,9 +534,8 @@ input.shelf-policy__discount-input:focus-visible {
 
 .shelf-policy__handle-grip {
   background: transparent;
-  color: #fff;
+  color: rgb(16 16 36 / 95%);
   display: block;
-  filter: drop-shadow(0 1px 1px rgb(16 16 36 / 35%));
   height: 21px;
   left: 50%;
   position: absolute;
@@ -538,8 +547,7 @@ input.shelf-policy__discount-input:focus-visible {
 .shelf-policy__handle:hover .shelf-policy__handle-grip,
 .shelf-policy__handle:focus-visible .shelf-policy__handle-grip,
 .shelf-policy__handle--active .shelf-policy__handle-grip {
-  color: #fff;
-  filter: drop-shadow(0 0 2px rgb(16 16 36 / 55%));
+  color: var(--lm-primary);
 }
 
 .shelf-policy__handle:focus-visible {
