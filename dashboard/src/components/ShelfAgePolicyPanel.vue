@@ -2,66 +2,38 @@
   <div class="shelf-policy">
     <p v-if="loading" class="shelf-policy__loading">Loading…</p>
     <template v-else>
-      <div class="shelf-policy__bar" aria-hidden="true">
-        <span
-          v-for="zone in zones"
-          :key="zone.id"
-          class="shelf-policy__seg"
-          :class="`shelf-policy__seg--${zone.id}`"
-          :style="{ width: `${zone.barPct}%` }"
-        />
-      </div>
-      <div class="shelf-policy__scale">
-        <span>0</span>
-        <span>{{ formatMinutes(HORIZON) }} max</span>
-      </div>
-
-      <div class="shelf-policy__zones">
-        <article
-          v-for="zone in zones"
-          :key="zone.id"
-          class="shelf-policy__zone"
-          :data-zone="zone.id"
-        >
-          <header class="shelf-policy__zone-head">
-            <span class="shelf-policy__swatch" :data-zone="zone.id" aria-hidden="true" />
-            <div class="shelf-policy__zone-who">
+      <div
+        ref="trackEl"
+        class="shelf-policy__track"
+        :class="{ 'shelf-policy__track--dragging': dragIndex !== null }"
+        role="group"
+        aria-label="Shelf age zones. Drag boundaries to resize."
+      >
+        <div class="shelf-policy__segs">
+          <article
+            v-for="zone in zones"
+            :key="zone.id"
+            class="shelf-policy__seg"
+            :class="`shelf-policy__seg--${zone.id}`"
+            :style="{ width: `${zone.barPct}%` }"
+            :data-zone="zone.id"
+          >
+            <header class="shelf-policy__seg-head">
               <strong>{{ zone.label }}</strong>
               <small>{{ zone.rangeLabel }}</small>
-            </div>
-            <div class="shelf-policy__zone-price">
+            </header>
+            <div class="shelf-policy__seg-price">
               <span class="shelf-policy__price-value">${{ zone.price }}</span>
-              <span class="shelf-policy__price-note">at ${{ exampleBase }} catalog</span>
+              <span class="shelf-policy__price-note">at ${{ exampleBase }}</span>
             </div>
-          </header>
-
-          <div class="shelf-policy__zone-body">
-            <div class="shelf-policy__zone-age">
-              <span class="shelf-policy__field-label">Age window</span>
-              <template v-if="zone.boundaryIndex !== null">
-                <input
-                  v-model.number="boundaries[zone.boundaryIndex]"
-                  class="shelf-policy__range"
-                  type="range"
-                  :min="zone.boundaryMin"
-                  :max="zone.boundaryMax"
-                  step="5"
-                  :aria-label="`${zone.label} ends at`"
-                >
-                <span class="shelf-policy__boundary">
-                  Ends at <strong>{{ formatMinutes(boundaries[zone.boundaryIndex]) }}</strong>
-                </span>
-              </template>
-              <span v-else class="shelf-policy__boundary shelf-policy__boundary--fixed">
-                From <strong>{{ formatMinutes(boundaries[2]) }}</strong> onward
-              </span>
-            </div>
-
-            <div class="shelf-policy__zone-discount">
-              <span class="shelf-policy__field-label">Stock price</span>
+            <div class="shelf-policy__seg-discount">
               <template v-if="zone.discountKey">
+                <label class="shelf-policy__discount-label" :for="`zone-discount-${zone.id}`">
+                  Stock price
+                </label>
                 <div class="shelf-policy__discount-row">
                   <UiInput
+                    :id="`zone-discount-${zone.id}`"
                     v-model="discounts[zone.discountKey]"
                     class="shelf-policy__discount-input"
                     type="number"
@@ -72,22 +44,55 @@
                   <span class="shelf-policy__discount-suffix">% off</span>
                 </div>
               </template>
-              <p v-else class="shelf-policy__live-note">0% · day orders only, not sold from shelf</p>
+              <p v-else class="shelf-policy__live-note">Day orders only · 0% off</p>
             </div>
-          </div>
-        </article>
+          </article>
+        </div>
+
+        <button
+          v-for="handle in handles"
+          :key="handle.index"
+          type="button"
+          class="shelf-policy__handle"
+          :class="{ 'shelf-policy__handle--active': dragIndex === handle.index }"
+          :style="{ left: `${handle.leftPct}%` }"
+          :aria-label="handle.ariaLabel"
+          :aria-valuemin="handle.min"
+          :aria-valuemax="handle.max"
+          :aria-valuenow="handle.value"
+          :aria-valuetext="formatMinutes(handle.value)"
+          role="slider"
+          @pointerdown="startDrag(handle.index, $event)"
+          @keydown="onHandleKey(handle.index, $event)"
+        >
+          <svg class="shelf-policy__handle-grip" viewBox="0 0 34 26" fill="none" aria-hidden="true">
+            <path d="M11 6 5 13l6 7" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M17 5v16" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+            <path d="M23 6l6 7-6 7" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span
+            v-if="dragIndex === handle.index"
+            class="shelf-policy__handle-tip"
+          >
+            {{ formatMinutes(handle.value) }}
+          </span>
+        </button>
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import type { ShelfAgePolicy } from '@/stores/market'
 
 const HORIZON = 2880
 const MIN_GAP = 5
+const STEP = 5
+/** Soft floor so Live/Fresh stay readable on a long horizon. */
+const FLOOR_PCT = 9
+const REMAIN_PCT = 100 - FLOOR_PCT * 4
 const exampleBase = 1
 
 const props = defineProps<{
@@ -99,6 +104,8 @@ const emit = defineEmits<{
   'update:policy': [ShelfAgePolicy]
 }>()
 
+const trackEl = ref<HTMLElement | null>(null)
+const dragIndex = ref<number | null>(null)
 const boundaries = reactive([30, 120, 360])
 
 const discounts = reactive({
@@ -124,11 +131,46 @@ function effectivePrice(base: number, discountPercent: number): string {
   return (cents / 100).toFixed(2)
 }
 
+function spanMinutes(): number[] {
+  const [liveEnd, freshEnd, goodEnd] = boundaries
+  return [liveEnd, freshEnd - liveEnd, goodEnd - freshEnd, HORIZON - goodEnd]
+}
+
+/** Display width % with a soft floor so early zones stay editable. */
+function displayPcts(spans: number[]): number[] {
+  return spans.map((span) => FLOOR_PCT + (span / HORIZON) * REMAIN_PCT)
+}
+
+/** Cumulative display % at the end of zone `index` (0..3). */
+function displayCumAt(index: number, spans: number[] = spanMinutes()): number {
+  return displayPcts(spans).slice(0, index + 1).reduce((sum, pct) => sum + pct, 0)
+}
+
+/**
+ * Invert displayCumAt(i) → minutes for boundary i.
+ * cum = (i+1)*FLOOR + boundary/HORIZON*REMAIN
+ */
+function minutesFromDisplayCum(index: number, cumPct: number): number {
+  return ((cumPct - (index + 1) * FLOOR_PCT) / REMAIN_PCT) * HORIZON
+}
+
+function clampBoundary(index: number, raw: number): number {
+  const min = index === 0 ? MIN_GAP : boundaries[index - 1] + MIN_GAP
+  const max = index === 2 ? HORIZON - MIN_GAP : boundaries[index + 1] - MIN_GAP
+  const snapped = Math.round(raw / STEP) * STEP
+  return Math.min(max, Math.max(min, snapped))
+}
+
+function setBoundary(index: number, value: number): void {
+  boundaries[index] = clampBoundary(index, value)
+}
+
 type DiscountKey = 'fresh' | 'good' | 'expired'
 
 const zones = computed(() => {
   const [liveEnd, freshEnd, goodEnd] = boundaries
-  const span = HORIZON
+  const spans = spanMinutes()
+  const pcts = displayPcts(spans)
   const freshDiscount = Number(discounts.fresh) || 0
   const goodDiscount = Number(discounts.good) || 0
   const expiredDiscount = Number(discounts.expired) || 0
@@ -138,48 +180,115 @@ const zones = computed(() => {
       id: 'live' as const,
       label: 'Live',
       rangeLabel: `0 – ${formatMinutes(liveEnd)}`,
-      barPct: (liveEnd / span) * 100,
+      barPct: pcts[0],
       price: effectivePrice(exampleBase, 0),
-      boundaryIndex: 0 as number | null,
-      boundaryMin: MIN_GAP,
-      boundaryMax: freshEnd - MIN_GAP,
       discountKey: null as DiscountKey | null,
     },
     {
       id: 'fresh' as const,
       label: 'Fresh',
       rangeLabel: `${formatMinutes(liveEnd)} – ${formatMinutes(freshEnd)}`,
-      barPct: ((freshEnd - liveEnd) / span) * 100,
+      barPct: pcts[1],
       price: effectivePrice(exampleBase, freshDiscount),
-      boundaryIndex: 1,
-      boundaryMin: liveEnd + MIN_GAP,
-      boundaryMax: goodEnd - MIN_GAP,
       discountKey: 'fresh' as DiscountKey,
     },
     {
       id: 'good' as const,
       label: 'Aged',
       rangeLabel: `${formatMinutes(freshEnd)} – ${formatMinutes(goodEnd)}`,
-      barPct: ((goodEnd - freshEnd) / span) * 100,
+      barPct: pcts[2],
       price: effectivePrice(exampleBase, goodDiscount),
-      boundaryIndex: 2,
-      boundaryMin: freshEnd + MIN_GAP,
-      boundaryMax: HORIZON - MIN_GAP,
       discountKey: 'good' as DiscountKey,
     },
     {
       id: 'expired' as const,
       label: 'Expired',
       rangeLabel: `${formatMinutes(goodEnd)} – ${formatMinutes(HORIZON)}+`,
-      barPct: ((span - goodEnd) / span) * 100,
+      barPct: pcts[3],
       price: effectivePrice(exampleBase, expiredDiscount),
-      boundaryIndex: null,
-      boundaryMin: 0,
-      boundaryMax: 0,
       discountKey: 'expired' as DiscountKey,
     },
   ]
 })
+
+const handles = computed(() => {
+  const labels = ['Live ends', 'Fresh ends', 'Aged ends']
+  const spans = spanMinutes()
+  return boundaries.map((value, index) => {
+    const min = index === 0 ? MIN_GAP : boundaries[index - 1] + MIN_GAP
+    const max = index === 2 ? HORIZON - MIN_GAP : boundaries[index + 1] - MIN_GAP
+    return {
+      index,
+      value,
+      min,
+      max,
+      leftPct: displayCumAt(index, spans),
+      ariaLabel: `${labels[index]} at ${formatMinutes(value)}. Drag to resize.`,
+    }
+  })
+})
+
+function minutesFromClientX(index: number, clientX: number): number {
+  const track = trackEl.value
+  if (!track) {
+    return boundaries[index]
+  }
+  const rect = track.getBoundingClientRect()
+  if (rect.width <= 0) {
+    return boundaries[index]
+  }
+  const cumPct = ((clientX - rect.left) / rect.width) * 100
+  return minutesFromDisplayCum(index, cumPct)
+}
+
+function onPointerMove(event: PointerEvent): void {
+  if (dragIndex.value === null) {
+    return
+  }
+  setBoundary(dragIndex.value, minutesFromClientX(dragIndex.value, event.clientX))
+}
+
+function stopDrag(): void {
+  dragIndex.value = null
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', stopDrag)
+  window.removeEventListener('pointercancel', stopDrag)
+}
+
+function startDrag(index: number, event: PointerEvent): void {
+  if (event.button !== 0) {
+    return
+  }
+  event.preventDefault()
+  dragIndex.value = index
+  setBoundary(index, minutesFromClientX(index, event.clientX))
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', stopDrag)
+  window.addEventListener('pointercancel', stopDrag)
+  ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
+}
+
+function onHandleKey(index: number, event: KeyboardEvent): void {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    setBoundary(index, boundaries[index] - STEP)
+    return
+  }
+  if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    setBoundary(index, boundaries[index] + STEP)
+    return
+  }
+  if (event.key === 'Home') {
+    event.preventDefault()
+    setBoundary(index, 0)
+    return
+  }
+  if (event.key === 'End') {
+    event.preventDefault()
+    setBoundary(index, HORIZON)
+  }
+}
 
 function applyPolicy(policy: ShelfAgePolicy): void {
   const byId = Object.fromEntries(policy.zones.map((z) => [z.id, z]))
@@ -220,6 +329,10 @@ watch(
     emit('update:policy', buildPolicy())
   },
 )
+
+onBeforeUnmount(() => {
+  stopDrag()
+})
 </script>
 
 <style scoped>
@@ -229,190 +342,251 @@ watch(
   margin: 0;
 }
 
-.shelf-policy__bar {
-  background: rgb(91 69 232 / 8%);
-  border-radius: 999px;
+.shelf-policy__track {
+  isolation: isolate;
+  margin-bottom: 8px;
+  position: relative;
+  user-select: none;
+  width: 100%;
+}
+
+.shelf-policy__track--dragging {
+  cursor: ew-resize;
+}
+
+.shelf-policy__segs {
+  background: rgb(91 69 232 / 6%);
+  border: 1px solid var(--lm-border);
+  border-radius: 16px;
   display: flex;
-  height: 10px;
-  margin-bottom: 6px;
+  min-height: 188px;
   overflow: hidden;
   width: 100%;
 }
 
 .shelf-policy__seg {
-  display: block;
-  height: 100%;
-  min-width: 2px;
-}
-
-.shelf-policy__seg--live,
-.shelf-policy__swatch[data-zone='live'] {
-  background: #5b45e8;
-}
-
-.shelf-policy__seg--fresh,
-.shelf-policy__swatch[data-zone='fresh'] {
-  background: var(--stock-fresh);
-}
-
-.shelf-policy__seg--good,
-.shelf-policy__swatch[data-zone='good'] {
-  background: var(--stock-aged);
-}
-
-.shelf-policy__seg--expired,
-.shelf-policy__swatch[data-zone='expired'] {
-  background: var(--stock-expired);
-}
-
-.shelf-policy__scale {
-  color: var(--lm-muted);
-  display: flex;
-  font-size: 12px;
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-
-.shelf-policy__zones {
+  box-sizing: border-box;
   display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.shelf-policy__zone {
-  background: #fafaff;
-  border: 1px solid var(--lm-border);
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
   min-width: 0;
-  padding: 12px 14px;
+  overflow: hidden;
+  padding: 14px 16px 14px 14px;
+  position: relative;
 }
 
-.shelf-policy__zone-head {
-  align-items: flex-start;
+
+.shelf-policy__seg--live {
+  background: var(--lavender-strong);
+  color: #fff;
+}
+
+.shelf-policy__seg--fresh {
+  background: var(--success-strong);
+  color: #fff;
+}
+
+.shelf-policy__seg--good {
+  background: var(--yellow-strong);
+  color: #fff;
+}
+
+.shelf-policy__seg--expired {
+  background: #c42f50;
+  color: #fff;
+}
+
+.shelf-policy__seg-head {
   display: flex;
-  gap: 10px;
-  min-width: 0;
-}
-
-.shelf-policy__swatch {
-  border-radius: 999px;
-  flex: 0 0 auto;
-  height: 12px;
-  margin-top: 5px;
-  width: 12px;
-}
-
-.shelf-policy__zone-who {
-  display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.shelf-policy__zone-who strong {
+.shelf-policy__seg-head strong {
   font-size: 14px;
   font-weight: 750;
+  letter-spacing: -0.2px;
+  line-height: 1.2;
 }
 
-.shelf-policy__zone-who small {
-  color: var(--lm-muted);
+.shelf-policy__seg-head small {
   font-size: 12px;
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  opacity: 0.78;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.shelf-policy__zone-price {
+.shelf-policy__seg--live .shelf-policy__seg-head small {
+  opacity: 0.86;
+}
+
+.shelf-policy__seg-price {
+  align-items: baseline;
   display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  text-align: right;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 10px;
 }
 
 .shelf-policy__price-value {
-  color: var(--lm-primary-deep);
-  font-size: 18px;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
   font-weight: 750;
-  letter-spacing: -0.3px;
-  line-height: 1.1;
+  letter-spacing: -0.4px;
+  line-height: 1.05;
 }
 
 .shelf-policy__price-note {
-  color: var(--lm-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 650;
+  opacity: 0.78;
+  white-space: nowrap;
 }
 
-.shelf-policy__zone-body {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+.shelf-policy__seg-discount {
+  align-self: end;
+  min-width: 0;
 }
 
-.shelf-policy__field-label {
-  color: var(--lm-muted);
+.shelf-policy__discount-label {
+  color: inherit;
   display: block;
   font-size: 11px;
   font-weight: 650;
-  margin-bottom: 6px;
-}
-
-.shelf-policy__range {
-  accent-color: var(--lm-primary);
-  display: block;
-  margin-bottom: 6px;
-  width: 100%;
-}
-
-.shelf-policy__boundary {
-  color: var(--lm-muted);
-  font-size: 12px;
-}
-
-.shelf-policy__boundary strong {
-  color: #101024;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  margin-bottom: 5px;
+  opacity: 0.72;
 }
 
 .shelf-policy__discount-row {
   align-items: center;
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .shelf-policy__discount-input {
-  max-width: 5.5rem;
+  flex: 0 0 4.25rem;
+  max-width: 4.25rem;
+}
+
+input.shelf-policy__discount-input {
+  background: #fff;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(16 16 36 / 16%);
+  color: #101024;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  height: 32px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+input.shelf-policy__discount-input:focus,
+input.shelf-policy__discount-input:focus-visible {
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 45%);
+  outline: none;
 }
 
 .shelf-policy__discount-suffix {
-  color: var(--lm-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 650;
+  opacity: 0.78;
   white-space: nowrap;
 }
 
 .shelf-policy__live-note {
-  color: var(--lm-muted);
   font-size: 12px;
+  font-weight: 600;
   line-height: 1.35;
   margin: 0;
+  opacity: 0.88;
 }
 
-@media (max-width: 900px) {
-  .shelf-policy__zones {
-    grid-template-columns: 1fr;
+.shelf-policy__handle {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: ew-resize;
+  height: 100%;
+  padding: 0;
+  position: absolute;
+  top: 0;
+  transform: translateX(calc(-50% + 1px));
+  touch-action: none;
+  width: 32px;
+  z-index: 2;
+}
+
+.shelf-policy__handle-grip {
+  background: transparent;
+  color: #fff;
+  display: block;
+  filter: drop-shadow(0 1px 1px rgb(16 16 36 / 35%));
+  height: 21px;
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, calc(-50% + 10px));
+  width: 27px;
+}
+
+.shelf-policy__handle:hover .shelf-policy__handle-grip,
+.shelf-policy__handle:focus-visible .shelf-policy__handle-grip,
+.shelf-policy__handle--active .shelf-policy__handle-grip {
+  color: #fff;
+  filter: drop-shadow(0 0 2px rgb(16 16 36 / 55%));
+}
+
+.shelf-policy__handle:focus-visible {
+  outline: none;
+}
+
+.shelf-policy__handle-tip {
+  background: #101024;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  left: 50%;
+  padding: 4px 8px;
+  pointer-events: none;
+  position: absolute;
+  top: -10px;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+}
+
+.shelf-policy__handle-tip::after {
+  border: 5px solid transparent;
+  border-top-color: #101024;
+  content: '';
+  left: 50%;
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 720px) {
+  .shelf-policy__segs {
+    min-height: 196px;
   }
-}
 
-@media (max-width: 560px) {
-  .shelf-policy__zone-body {
-    grid-template-columns: 1fr;
+  .shelf-policy__seg {
+    padding: 10px 8px;
+  }
+
+  .shelf-policy__price-value {
+    font-size: 16px;
+  }
+
+  .shelf-policy__discount-input {
+    max-width: 4rem;
   }
 }
 </style>

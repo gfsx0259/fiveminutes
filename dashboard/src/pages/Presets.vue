@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="presets-page" :class="tableListLayoutClass">
     <div class="page-head">
       <div>
         <h1>Presets</h1>
@@ -57,28 +57,110 @@
       </UiField>
     </FormDialog>
 
+    <CollapsibleFilterPanel
+      class="presets-filter-panel"
+      aria-label="Preset filters"
+      :active-count="activeFilterCount"
+    >
+      <template #mobile-actions>
+        <UiButton variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
+      </template>
+      <div class="presets-filters__row">
+        <UiLabeledField label="Vertical">
+          <UiSelect
+            v-model="filterVerticals"
+            :items="verticals"
+            placeholder="All verticals"
+            empty-label="All verticals"
+            multiple
+            clearable
+          >
+            <template #value="{ items }">
+              <span v-if="items.length === 0" class="stock-select__placeholder">All verticals</span>
+              <span v-else class="stock-select-picks">
+                <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
+                  <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="14" />
+                  {{ item.title }}
+                </span>
+              </span>
+            </template>
+            <template #option="{ item }">
+              <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
+              <span>{{ item.title }}</span>
+            </template>
+          </UiSelect>
+        </UiLabeledField>
+        <UiLabeledField label="Country">
+          <CountryMultiSelect v-model="filterCountries" />
+        </UiLabeledField>
+        <UiLabeledField label="Traffic source">
+          <UiSelect
+            v-model="filterTraffics"
+            :items="trafficSources"
+            placeholder="All sources"
+            empty-label="All sources"
+            multiple
+            clearable
+          >
+            <template #value="{ items }">
+              <span v-if="items.length === 0" class="stock-select__placeholder">All sources</span>
+              <span v-else class="stock-select-picks">
+                <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
+                  <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="14" />
+                  {{ item.title }}
+                </span>
+              </span>
+            </template>
+            <template #option="{ item }">
+              <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="16" />
+              <span>{{ item.title }}</span>
+            </template>
+          </UiSelect>
+        </UiLabeledField>
+        <UiLabeledField label="Payment model">
+          <UiSelect
+            v-model="filterPaymentModel"
+            :items="paymentModels"
+            placeholder="All models"
+            empty-label="All models"
+            clearable
+          />
+        </UiLabeledField>
+        <div class="presets-filter-panel__reset">
+          <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
+        </div>
+      </div>
+    </CollapsibleFilterPanel>
+
     <UiTableCard title="Presets">
       <template #actions>
-        <UiButton variant="outline" icon="mdi-refresh" :loading="market.loading" @click="market.loadPresets()">
-          Refresh
-        </UiButton>
-        <UiButton variant="outline" icon="mdi-download" :disabled="market.presets.length === 0" @click="exportCsv">
-          Export
-        </UiButton>
+        <TableCardToolbar
+          :refresh-loading="market.loading"
+          :export-disabled="filtered.length === 0"
+          @refresh="market.loadPresets()"
+          @export="exportCsv"
+        />
       </template>
       <UiDataTable
+        v-model:page="page"
+        v-model:items-per-page="itemsPerPage"
         :headers="headers"
-        :items="market.presets"
+        :items="filtered"
         :loading="market.loading"
+        :items-per-page-options="[100, 200, 500]"
         item-value="id"
         hover
+        fixed-header
         :cell-copy-value="presetTableCellCopy"
       >
         <template #item.country="{ item }">
           <CountryPick :code="item.country" />
         </template>
         <template #item.trafficSource="{ item }">
-          {{ trafficLabel(item.trafficSource) }}
+          <span class="presets-entity">
+            <v-icon :icon="trafficIcon(item.trafficSource)" :color="trafficColor(item.trafficSource)" size="16" />
+            {{ trafficLabel(item.trafficSource) }}
+          </span>
         </template>
         <template #item.age="{ item }">
           {{ item.age ? item.age : 'Any age' }}
@@ -87,7 +169,10 @@
           {{ genderLabel(item.gender) }}
         </template>
         <template #item.vertical="{ item }">
-          {{ verticalLabel(item.vertical) }}
+          <span class="presets-entity">
+            <v-icon :icon="verticalIcon(item.vertical)" :color="verticalColor(item.vertical)" size="16" />
+            {{ verticalLabel(item.vertical) }}
+          </span>
         </template>
         <template #item.paymentModel="{ item }">
           <ModelTag :model="item.paymentModel" />
@@ -103,8 +188,8 @@
                   type="button"
                   class="preset-row-actions__btn"
                   v-bind="menuProps"
-                  :aria-label="`Действия для пресета ${item.country}`"
-                  title="Ещё"
+                  :aria-label="`More actions for preset ${item.country}`"
+                  title="More"
                 >
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="5" cy="12" r="1" />
@@ -123,7 +208,18 @@
           </div>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">Пресетов пока нет</div>
+          <div class="py-8 text-medium-emphasis">No presets yet</div>
+        </template>
+        <template #bottom>
+          <UiTablePagination
+            :page="page"
+            :page-count="pageCount"
+            :items-length="filtered.length"
+            :items-per-page="itemsPerPage"
+            :items-per-page-options="[100, 200, 500]"
+            @update:page="page = $event"
+            @update:items-per-page="itemsPerPage = $event"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
@@ -131,21 +227,41 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
+import { useTableListLayout } from '@/composables/useTableListLayout'
 import CountryFlag from '@/components/CountryFlag.vue'
+import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { COUNTRY_SELECT_ITEMS, countryName } from '@/countries'
+import { countFilledFilters } from '@/filterCount'
 import { exportTableCsv, cellToString } from '@/tableCsvExport'
-import { genders, genderLabel, modelLabel, paymentModels, trafficLabel, trafficSources, verticalLabel, verticals } from '@/marketOptions'
+import {
+  genders,
+  genderLabel,
+  modelLabel,
+  paymentModels,
+  trafficColor,
+  trafficIcon,
+  trafficLabel,
+  trafficSources,
+  verticalColor,
+  verticalIcon,
+  verticalLabel,
+  verticals,
+} from '@/marketOptions'
 import { dollars } from '@/money'
 import { useMarketStore, type PresetRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
@@ -154,6 +270,7 @@ import { tableCellCopyFromExport } from '@/tableCellCopy'
 
 const session = useSessionStore()
 const market = useMarketStore()
+const { tableListLayoutClass } = useTableListLayout()
 
 const presetsLoadError = computed(() => market.error)
 useLoadErrorToast(presetsLoadError, () => { void market.loadPresets() })
@@ -170,6 +287,51 @@ const vertical = ref<string | null>('gambling')
 const paymentModel = ref<string | null>('cpl')
 const cr = ref('20')
 const basePrice = ref('40')
+
+const filterVerticals = ref<string[]>([])
+const filterCountries = ref<string[]>([])
+const filterTraffics = ref<string[]>([])
+const filterPaymentModel = ref<string | null>(null)
+const page = ref(1)
+const itemsPerPage = ref(100)
+
+const activeFilterCount = computed(() => countFilledFilters({
+  verticals: filterVerticals.value,
+  countries: filterCountries.value,
+  traffics: filterTraffics.value,
+  paymentModel: filterPaymentModel.value,
+}))
+
+const filtered = computed(() => market.presets.filter((row) => {
+  if (filterVerticals.value.length > 0 && !filterVerticals.value.includes(row.vertical)) {
+    return false
+  }
+  if (filterCountries.value.length > 0 && !filterCountries.value.includes(row.country)) {
+    return false
+  }
+  if (filterTraffics.value.length > 0 && !filterTraffics.value.includes(row.trafficSource)) {
+    return false
+  }
+  if (filterPaymentModel.value && row.paymentModel !== filterPaymentModel.value) {
+    return false
+  }
+  return true
+}))
+
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / itemsPerPage.value)))
+
+watch(filtered, () => {
+  if (page.value > pageCount.value) {
+    page.value = pageCount.value
+  }
+})
+
+watch(
+  [filterVerticals, filterCountries, filterTraffics, filterPaymentModel],
+  () => {
+    page.value = 1
+  },
+)
 
 const headers = computed(() => {
   const base: { title: string; key: string; sortable?: boolean; align?: 'end'; width?: number }[] = [
@@ -198,8 +360,16 @@ const headers = computed(() => {
   })
 })
 
+function resetFilters(): void {
+  filterVerticals.value = []
+  filterCountries.value = []
+  filterTraffics.value = []
+  filterPaymentModel.value = null
+  page.value = 1
+}
+
 function exportCsv(): void {
-  exportTableCsv('presets-catalog.csv', headers.value, market.presets, adminPresetExportCell)
+  exportTableCsv('presets-catalog.csv', headers.value, filtered.value, adminPresetExportCell)
 }
 
 function adminPresetExportCell(key: string, item: PresetRow): string {
@@ -242,19 +412,19 @@ function show(): void {
 
 async function confirmDelete(item: PresetRow): Promise<void> {
   const label = [item.country, trafficLabel(item.trafficSource), item.age || 'any age'].join(' · ')
-  if (!confirm(`Удалить пресет ${label}?`)) {
+  if (!confirm(`Delete preset ${label}?`)) {
     return
   }
   try {
     await market.deletePreset(item.id)
   } catch (error) {
-    market.error = error instanceof Error ? error.message : 'Пресет не удалился'
+    market.error = error instanceof Error ? error.message : 'Preset was not deleted'
   }
 }
 
 async function create(): Promise<void> {
   if (!country.value || !trafficSource.value || !gender.value || !vertical.value || !paymentModel.value) {
-    formError.value = 'Заполните страну, vertical, источник, модель и пол'
+    formError.value = 'Fill country, vertical, traffic source, model and gender'
     return
   }
   busy.value = true
@@ -272,7 +442,7 @@ async function create(): Promise<void> {
     })
     open.value = false
   } catch (error) {
-    formError.value = error instanceof Error ? error.message : 'Пресет не создался'
+    formError.value = error instanceof Error ? error.message : 'Preset was not created'
   } finally {
     busy.value = false
   }
@@ -284,6 +454,38 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.presets-filter-panel {
+  margin-bottom: 16px;
+}
+
+.presets-filters__row {
+  align-items: end;
+  display: grid;
+  gap: 14px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+}
+
+.presets-filter-panel__reset {
+  align-self: end;
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 1px;
+}
+
+.presets-filter-panel__reset :deep(.ui-btn--ghost) {
+  font-size: 14px;
+  height: auto !important;
+  min-height: var(--lm-control-height) !important;
+  padding: 0 12px !important;
+}
+
+.presets-entity {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .country-pick {
   align-items: center;
   display: inline-flex;
@@ -365,6 +567,23 @@ onMounted(() => {
 .preset-row-menu__list > button.preset-row-menu__danger:focus-visible {
   background: #fde8ec;
   color: #c42f50;
+}
+
+@media (max-width: 1100px) {
+  .presets-filters__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .presets-filter-panel__reset {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .presets-filters__row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
 

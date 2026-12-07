@@ -47,21 +47,6 @@
       <span class="settings__sync" :data-tone="globalStatusTone">{{ globalStatus }}</span>
     </div>
 
-    <UiTableCard title="Zones" class="settings__card">
-      <template #actions>
-        <span class="settings__card-status" :data-tone="shelfStatus.tone">{{ shelfStatus.text }}</span>
-      </template>
-      <p class="settings__hint">
-        Leads on the shelf are priced by age. Live (0–{{ boundaryLiveEnd }}m) is reserved for day orders only; older zones get stock discounts.
-      </p>
-      <ShelfAgePolicyPanel
-        :policy="shelfDraft"
-        :loading="shelfPolicyLoading"
-        @update:policy="onShelfDraft"
-      />
-      <p v-if="shelfPolicyError" class="settings__error">{{ shelfPolicyError }}</p>
-    </UiTableCard>
-
     <UiTableCard title="Markups" class="settings__card">
       <template #actions>
         <span class="settings__card-status" :data-tone="markupStatus.tone">{{ markupStatus.text }}</span>
@@ -78,6 +63,21 @@
         </p>
       </div>
       <p v-if="markupError" class="settings__error">{{ markupError }}</p>
+    </UiTableCard>
+
+    <UiTableCard title="Zones" class="settings__card">
+      <template #actions>
+        <span class="settings__card-status" :data-tone="shelfStatus.tone">{{ shelfStatus.text }}</span>
+      </template>
+      <p class="settings__hint">
+        Leads on the shelf are priced by age. Live (0–{{ boundaryLiveEnd }}m) is reserved for day orders only; older zones get stock discounts.
+      </p>
+      <ShelfAgePolicyPanel
+        :policy="shelfDraft"
+        :loading="shelfPolicyLoading"
+        @update:policy="onShelfDraft"
+      />
+      <p v-if="shelfPolicyError" class="settings__error">{{ shelfPolicyError }}</p>
     </UiTableCard>
 
     <UiTableCard title="Grouping" class="settings__card">
