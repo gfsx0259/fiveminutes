@@ -149,6 +149,38 @@ final readonly class LeadRepository
     }
 
     /**
+     * Review queue: in stock, no preset, same vertical (and optional country / traffic).
+     *
+     * @return Collection<int, Lead>
+     */
+    public function findReviewUnmatched(
+        string $organizationId,
+        string $vertical,
+        ?string $country = null,
+        ?string $trafficSource = null,
+    ): Collection {
+        $sql = 'organization_id = :organization_id
+               AND status = :status
+               AND preset_id IS NULL
+               AND ' . $this->verticalExpr() . ' = lower(:vertical)';
+        $params = [
+            'organization_id' => $organizationId,
+            'status' => LeadStatus::InStock->value,
+            'vertical' => $vertical,
+        ];
+        if ($country !== null && $country !== '') {
+            $sql .= ' AND country = :country';
+            $params['country'] = $country;
+        }
+        if ($trafficSource !== null && $trafficSource !== '') {
+            $sql .= ' AND ' . $this->trafficClause();
+            $params['traffic_source'] = $trafficSource;
+        }
+
+        return $this->select($sql, $params);
+    }
+
+    /**
      * Latest in-stock leads (for dev shelf-age backdating).
      *
      * @return list<Lead>
@@ -485,6 +517,11 @@ final readonly class LeadRepository
         return 'lower(traffic_source) = lower(:traffic_source)';
     }
 
+    private function verticalExpr(): string
+    {
+        return "lower(if(vertical != '', vertical, if(startsWith(lower(aff_sub), 'aff-'), substring(aff_sub, 5), if(lower(aff_sub) IN ('gambling', 'betting', 'crypto', 'forex', 'dating', 'nutra', 'finance', 'other'), aff_sub, ''))))";
+    }
+
     /**
      * @return array{sql: string, params: array<string, int|string>}
      */
@@ -492,12 +529,11 @@ final readonly class LeadRepository
     {
         $age = $this->ageClause($preset);
         $gender = $this->genderClause($preset);
-        $storedVertical = "lower(if(vertical != '', vertical, if(startsWith(lower(aff_sub), 'aff-'), substring(aff_sub, 5), if(lower(aff_sub) IN ('gambling', 'betting', 'crypto', 'forex', 'dating', 'nutra', 'finance', 'other'), aff_sub, ''))))";
         $sql = 'organization_id = :organization_id
                AND status = :status
                AND is_test = 0
                AND country = :country
-               AND ' . $storedVertical . ' = lower(:vertical)
+               AND ' . $this->verticalExpr() . ' = lower(:vertical)
                AND ' . $this->trafficClause() . '
                AND ' . $age['sql'] . '
                AND ' . $gender['sql'] . '

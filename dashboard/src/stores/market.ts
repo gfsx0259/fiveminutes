@@ -224,6 +224,12 @@ export const useMarketStore = defineStore('market', () => {
     await loadPresets()
   }
 
+  async function createPresetFromReview(body: Record<string, string | number>): Promise<{ id?: string, stamped?: number }> {
+    const payload = await submit('/presets/from-review', body)
+    await loadPresets()
+    return payload
+  }
+
   async function deletePreset(id: string): Promise<void> {
     const response = await api(`/presets/${id}`, { method: 'DELETE' })
     const payload = await response.json().catch(() => ({})) as { error?: string }
@@ -308,9 +314,9 @@ export const useMarketStore = defineStore('market', () => {
     }
   }
 
-  async function submit(path: string, body: Record<string, string | number>): Promise<{ id?: string, supplied?: number }> {
+  async function submit(path: string, body: Record<string, string | number>): Promise<{ id?: string, supplied?: number, stamped?: number }> {
     const response = await api(path, { method: 'POST', body: JSON.stringify(body) })
-    const payload = await response.json().catch(() => ({})) as { id?: string, supplied?: number, error?: string, errors?: Record<string, string> }
+    const payload = await response.json().catch(() => ({})) as { id?: string, supplied?: number, stamped?: number, error?: string, errors?: Record<string, string> }
     if (!response.ok) {
       const details = payload.errors ? Object.values(payload.errors).join(' ') : payload.error
       throw new Error(details || `Запрос не прошёл: ${response.status}`)
@@ -334,6 +340,7 @@ export const useMarketStore = defineStore('market', () => {
     loadOffers,
     loadWarehouse,
     createPreset,
+    createPresetFromReview,
     deletePreset,
     createOrder,
     createStockOrder,

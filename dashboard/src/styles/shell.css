@@ -849,7 +849,7 @@ html:has(.lm-nav-dialog) {
   margin: 0;
   max-width: none;
   min-width: 0;
-  padding: 20px clamp(16px, 2.5vw, 32px) 28px;
+  padding: 12px clamp(16px, 2.5vw, 32px) 28px;
   width: 100%;
 }
 

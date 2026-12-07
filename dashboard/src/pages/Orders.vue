@@ -21,7 +21,6 @@
 
     <RotationPanel
       v-if="isAdmin && layout === 'tree'"
-      ref="rotationPanel"
       class="orders-rotation"
       :day-filter="rotationDay"
     >
@@ -33,14 +32,6 @@
             aria-label="Day"
             :items="rotationDayItems"
           />
-          <UiButton
-            variant="outline"
-            icon="mdi-refresh"
-            :loading="rotationBusy"
-            @click="refreshRotation"
-          >
-            Refresh
-          </UiButton>
         </div>
       </template>
     </RotationPanel>
@@ -165,9 +156,8 @@
     <UiTableCard title="Orders">
       <template #actions>
         <TableCardToolbar
-          :refresh-loading="market.loading"
+          hide-refresh
           :export-disabled="filteredOrders.length === 0 || !session.can('reports.export')"
-          @refresh="refresh()"
           @export="exportCsv"
         />
       </template>
@@ -478,21 +468,6 @@ const rotationDayItems = [
   { title: 'Today', value: 'today' as const },
   { title: 'Tomorrow', value: 'tomorrow' as const },
 ]
-const rotationPanel = ref<{ load: () => Promise<void> } | null>(null)
-const rotationBusy = ref(false)
-
-async function refreshRotation(): Promise<void> {
-  if (!rotationPanel.value) {
-    return
-  }
-  rotationBusy.value = true
-  try {
-    await rotationPanel.value.load()
-  } finally {
-    rotationBusy.value = false
-  }
-}
-
 const { tableListLayoutClass } = useTableListLayout(computed(() => layout.value !== 'tree'))
 
 const marketLoadError = computed(() => market.error)
@@ -961,11 +936,11 @@ onMounted(() => {
 <style scoped>
 .orders-view-tabs {
   display: flex;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .orders-rotation {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .orders-rotation-tools {

@@ -36,15 +36,17 @@
     </StatGrid>
 
     <UiTableCard title="Rotation" class="rotation-panel__card">
+      <template #subtitle>
+        <p class="rotation-panel__hint-line">
+          Fill is a hint for the branch. Live means the order is inside its call-center window now.
+        </p>
+      </template>
       <template v-if="$slots.actions" #actions>
         <slot name="actions" />
       </template>
 
       <div class="rotation-panel__bar">
         <div class="rotation-panel__meta">
-          <p class="rotation-panel__hint-line">
-            Fill is a hint for the branch. Live means the order is inside its call-center window now.
-          </p>
           <span v-if="axes.length" class="rotation-panel__axes">
             <span
               v-for="(axis, index) in axes"
@@ -331,28 +333,35 @@ defineExpose({ load })
   margin-top: 0;
 }
 
+.rotation-panel__card :deep(.ui-table-card__head) {
+  margin-bottom: 6px;
+}
+
 .rotation-panel__bar {
-  align-items: flex-start;
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 16px;
+  gap: 10px 16px;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .rotation-panel__meta {
   display: flex;
   flex: 1 1 280px;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .rotation-panel__hint-line {
   color: var(--lm-muted);
+  flex: 1 1 220px;
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.35;
   margin: 0;
+  max-width: 42rem;
+  min-width: 0;
 }
 
 .rotation-panel__axes {

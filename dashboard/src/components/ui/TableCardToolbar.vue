@@ -1,5 +1,6 @@
 <template>
   <UiButton
+    v-if="!hideRefresh"
     variant="outline"
     icon="mdi-refresh"
     :loading="refreshLoading"
@@ -21,10 +22,13 @@ import { computed } from 'vue'
 import UiActionMenu from '@/components/ui/UiActionMenu.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   refreshLoading?: boolean
   exportDisabled?: boolean
-}>()
+  hideRefresh?: boolean
+}>(), {
+  hideRefresh: false,
+})
 
 const emit = defineEmits<{
   refresh: []

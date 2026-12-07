@@ -1,8 +1,11 @@
 <template>
   <section class="ui-table-card">
-    <header v-if="title || $slots.actions" class="ui-table-card__head">
-      <h2>{{ title }}</h2>
-      <div class="ui-table-card__actions">
+    <header v-if="title || $slots.subtitle || $slots.actions" class="ui-table-card__head">
+      <div class="ui-table-card__title">
+        <h2 v-if="title">{{ title }}</h2>
+        <slot name="subtitle" />
+      </div>
+      <div v-if="$slots.actions" class="ui-table-card__actions">
         <slot name="actions" />
       </div>
     </header>
@@ -36,6 +39,15 @@ defineProps<{
   gap: 12px;
   justify-content: space-between;
   margin-bottom: 14px;
+}
+
+.ui-table-card__title {
+  align-items: baseline;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
 .ui-table-card__head h2 {

@@ -105,6 +105,7 @@ return [
         Route::post('/api-key')->action([ApiKeyController::class, 'create'])->name('api-key-create'),
         Route::get('/presets')->action([MarketController::class, 'presets'])->name('presets'),
         Route::post('/presets')->action([MarketController::class, 'openPreset'])->name('preset-create'),
+        Route::post('/presets/from-review')->action([MarketController::class, 'openPresetFromReview'])->name('preset-create-from-review'),
         Route::delete('/presets/{id}')->action([MarketController::class, 'deletePreset'])->name('preset-delete'),
         Route::get('/orders')->action([MarketController::class, 'orders'])->name('orders'),
         Route::post('/orders')->action([MarketController::class, 'openOrder'])->name('order-create'),
