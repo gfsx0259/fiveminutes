@@ -16,7 +16,8 @@ final readonly class RotationPicture
     {
         $ordersByPreset = [];
         foreach ($orders as $order) {
-            if (!$order instanceof Order || $order->getStatus() !== OrderStatus::InProgress) {
+            // Day tree may show paused/finished too; Active vs All is filtered in the cabinet.
+            if (!$order instanceof Order) {
                 continue;
             }
             $ordersByPreset[$order->getPresetId()][] = $order;

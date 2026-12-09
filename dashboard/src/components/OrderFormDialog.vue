@@ -2,7 +2,7 @@
   <FormDialog
     :model-value="open"
     title="Create order"
-    hint="Open a day order with your targeting and volume — leads are generated for you."
+    :hint="formHint"
     icon="mdi-calendar-plus"
     submit-label="Create order"
     submit-icon="mdi-cart-outline"
@@ -29,6 +29,23 @@
         @buy="openStockBuy"
       />
     </template>
+    <UiField
+      v-if="isAdminOrder"
+      label="Partner *"
+      icon="mdi-account-outline"
+      :error="fieldErrors.partnerId"
+    >
+      <UiSelect
+        v-model="partnerId"
+        :items="partnerItems"
+        placeholder="Select partner"
+        searchable
+        search-placeholder="Search partner"
+        :loading="partnersLoading"
+        conceal-field-icon
+      />
+    </UiField>
+
     <PresetOfferSummary
       v-if="matchedPreset"
       :heading="`Preset ${presetDisplayId(matchedPreset.id)}`"
@@ -194,8 +211,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { api } from '@/api'
 import CountryFlag from '@/components/CountryFlag.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import GlobeIcon from '@/components/GlobeIcon.vue'
@@ -213,7 +231,7 @@ import { metaFromRows, type MetaRow } from '@/metaFields'
 import { showToast } from '@/composables/useToast'
 import { defaultOpensForServiceDate } from '@/timeDefaults'
 import { browserTimeZone, timeZoneOptions } from '@/timezones'
-import { ISO2_COUNTRIES } from '@/countries'
+import { countryName, ISO2_COUNTRIES } from '@/countries'
 import {
   trafficColor,
   trafficIcon,
@@ -449,7 +467,45 @@ async function syncFormToInitialPreset(): Promise<void> {
 
 const balanceCents = computed(() => session.spend?.cents ?? null)
 const teamId = ref<string | undefined>(undefined)
+const partnerId = ref<string | null>(null)
+const partners = ref<{ id: string; email: string }[]>([])
+const partnersLoading = ref(false)
 const isPartnerOrder = computed(() => session.isPartner)
+const isAdminOrder = computed(() => session.payload?.user?.role === 'admin')
+const formHint = computed(() =>
+  isAdminOrder.value
+    ? 'Open a day order for a partner — charged to their balance.'
+    : 'Open a day order with your targeting and volume — leads are generated for you.',
+)
+const partnerItems = computed(() =>
+  partners.value.map((partner) => ({ title: partner.email, value: partner.id })),
+)
+
+async function loadPartners(): Promise<void> {
+  if (!isAdminOrder.value || partners.value.length > 0 || partnersLoading.value) {
+    return
+  }
+  partnersLoading.value = true
+  try {
+    const response = await api('/users')
+    const data = await response.json() as { items?: { id: string; email: string; role: string }[] }
+    if (!response.ok) {
+      partners.value = []
+      return
+    }
+    partners.value = (data.items ?? [])
+      .filter((row) => row.role === 'partner')
+      .map((row) => ({ id: row.id, email: row.email }))
+  } catch {
+    partners.value = []
+  } finally {
+    partnersLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void loadPartners()
+})
 
 const volumeQty = computed(() => {
   const qty = Number(volume.value)
@@ -580,10 +636,12 @@ watch(open, (value) => {
     return
   }
   teamId.value = undefined
+  partnerId.value = null
   stockNudgeDismissed.value = false
   if (market.stock.length === 0) {
     void market.loadWarehouse()
   }
+  void loadPartners()
   void syncFormToInitialPreset()
 })
 
@@ -689,11 +747,16 @@ watch(trafficSource, () => clearFieldError('traffic'))
 watch(volume, () => clearFieldError('volume'))
 watch(price, () => clearFieldError('price'))
 watch(serviceOn, () => clearFieldError('serviceOn'))
+watch(partnerId, () => clearFieldError('partnerId'))
 
 function validateForm(): PresetRow | null {
   formError.value = ''
   const errors: Record<string, string> = {}
   const preset = matchedPreset.value
+
+  if (isAdminOrder.value && !partnerId.value) {
+    errors.partnerId = 'Select a partner'
+  }
 
   if (!preset && !fieldsLocked.value) {
     const combo =
@@ -771,15 +834,31 @@ async function create(): Promise<void> {
       closes_at: closesAt.value,
       timezone: timezone.value,
       team_id: teamId.value ?? '',
+      partner_id: isAdminOrder.value ? (partnerId.value ?? '') : '',
       meta: metaFromRows(metaRows.value),
     })
-    const countryName =
-      ISO2_COUNTRIES.find((c) => c.code === preset.country)?.name ?? preset.country
     showToast({
       title: 'Order created',
       lines: [
         orderDisplayId(orderId),
-        `Preset ${presetDisplayId(preset.id)} · ${verticalLabel(preset.vertical)} · ${countryName} · ${trafficLabel(preset.trafficSource)}`,
+        {
+          parts: [
+            {
+              text: verticalLabel(preset.vertical),
+              icon: verticalIcon(preset.vertical),
+              iconColor: verticalColor(preset.vertical),
+            },
+            {
+              text: countryName(preset.country),
+              flag: preset.country,
+            },
+            {
+              text: trafficLabel(preset.trafficSource),
+              icon: trafficIcon(preset.trafficSource),
+              iconColor: trafficColor(preset.trafficSource),
+            },
+          ],
+        },
         `${qty.toLocaleString('en-US')} leads at ${dollars(priceNum)} each`,
       ],
     })

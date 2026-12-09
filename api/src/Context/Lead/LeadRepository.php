@@ -425,6 +425,8 @@ final readonly class LeadRepository
      */
     private function lead(array $row): Lead
     {
+        $rawStatus = (string) $row['status'];
+
         return (new Lead(
             (string) $row['uuid'],
             (string) $row['organization_id'],
@@ -442,16 +444,16 @@ final readonly class LeadRepository
             (string) $row['ip'],
             $this->verticalOf($row),
             (string) $row['uniq_id'],
-            LeadStatus::from((string) $row['status']),
+            LeadStatus::fromStored($rawStatus),
             (int) $row['price_cents'],
             new DateTimeImmutable((string) $row['created_at']),
             new DateTimeImmutable((string) $row['updated_at']),
             $this->instant($row['sold_at'] ?? null),
-            $this->bool($row['is_delivered'] ?? 0),
+            $this->bool($row['is_delivered'] ?? 0) || $rawStatus === 'delivered',
             $this->bool($row['delivery_error'] ?? 0),
             (string) ($row['client_status'] ?? ''),
-            $this->bool($row['client_deposit'] ?? 0),
-            $this->bool($row['client_rejected'] ?? 0),
+            $this->bool($row['client_deposit'] ?? 0) || $rawStatus === 'approved',
+            $this->bool($row['client_rejected'] ?? 0) || $rawStatus === 'rejected',
         ))->withPreset($this->nullable($row['preset_id'] ?? null))->withMeta(MetaMap::from($row['meta'] ?? [])->pairs())->withTest($this->bool($row['is_test'] ?? 0))->withTeam($this->nullable($row['team_id'] ?? null));
     }
 

@@ -14,4 +14,16 @@ enum LeadStatus: string
 
     /** On the buyer's shelf: nowhere to sell right now. */
     case InStock = 'in_stock';
+
+    /**
+     * Placement from a stored row. Legacy ClickHouse values (delivered / approved / rejected)
+     * collapse to sold — the matching flag is restored by {@see LeadRepository}.
+     */
+    public static function fromStored(string $raw): self
+    {
+        return match ($raw) {
+            'delivered', 'approved', 'rejected' => self::Sold,
+            default => self::from($raw),
+        };
+    }
 }

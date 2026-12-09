@@ -7,6 +7,7 @@ namespace App\Context\Team;
 use App\Context\Market\Order;
 use App\Context\Market\OrderMissingException;
 use App\Context\Market\OrderRepository;
+use App\Context\User\User;
 
 final readonly class TeamOrders
 {
@@ -46,6 +47,14 @@ final readonly class TeamOrders
     public function place(Seat $seat, Order $order, ?string $unitId): void
     {
         $this->assets->place($seat, AssetKind::Order, $order->getId(), $unitId, [
+            'volume' => $order->getVolume(),
+            'priceCents' => $order->getPriceCents(),
+        ]);
+    }
+
+    public function placeForAccount(User $account, string $openedBy, Order $order, ?string $unitId): void
+    {
+        $this->assets->placeOn($account, $openedBy, AssetKind::Order, $order->getId(), $unitId, [
             'volume' => $order->getVolume(),
             'priceCents' => $order->getPriceCents(),
         ]);

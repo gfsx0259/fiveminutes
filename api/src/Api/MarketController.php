@@ -27,6 +27,8 @@ use App\Context\Team\TeamDemands;
 use App\Context\Team\TeamOrders;
 use App\Context\Team\TeamUnitMissingException;
 use App\Context\User\User;
+use App\Context\User\UserRepository;
+use App\Context\User\UserRole;
 use DomainException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -47,6 +49,7 @@ final readonly class MarketController
         private TeamOrders $teamOrders,
         private TeamDemands $teamDemands,
         private TeamBudget $teamBudget,
+        private UserRepository $users,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
         private CurrentRoute $route,
@@ -131,9 +134,8 @@ final readonly class MarketController
         try {
             $seat = $this->seat();
             $seat->authorize(Permission::OrdersManage);
-            $partner = $seat->getAccount();
-            $teamId = $this->teamOrders->unitForNewOrder($seat, $form->teamId());
-            $order = $this->teamBudget->guard($partner, function () use ($seat, $partner, $teamId, $form): Order {
+            [$partner, $teamId, $place] = $this->orderOwner($seat, $form);
+            $order = $this->teamBudget->guard($partner, function () use ($partner, $teamId, $form, $place): Order {
                 $this->teamBudget->assertFits($partner, $teamId, fn (): int => $form->stock()
                     ? (int) $this->warehouse->quote(
                         $partner,
@@ -159,7 +161,7 @@ final readonly class MarketController
                     $form->timezone(),
                     $form->meta(),
                 );
-                $this->teamOrders->place($seat, $order, $teamId);
+                $place($order);
 
                 return $order;
             });
@@ -173,6 +175,51 @@ final readonly class MarketController
             'status' => $order->getStatus()->value,
             'supplied' => $order->getSuppliedCount(),
         ]);
+    }
+
+    /**
+     * @return array{0: User, 1: ?string, 2: callable(Order): void}
+     */
+    private function orderOwner(Seat $seat, OrderForm $form): array
+    {
+        $actor = $seat->getAccount();
+        if ($actor->getRole() === UserRole::Admin) {
+            $partnerId = $form->partnerId();
+            if ($partnerId === null) {
+                throw new InvalidArgumentException('Choose a partner for this order');
+            }
+            $partner = $this->users->findByPK($partnerId);
+            if (
+                !$partner instanceof User
+                || $partner->getRole() !== UserRole::Partner
+                || $partner->getOrganizationId() !== $actor->getOrganizationId()
+            ) {
+                throw new InvalidArgumentException('Partner was not found');
+            }
+
+            return [
+                $partner,
+                null,
+                fn (Order $order): mixed => $this->teamOrders->placeForAccount(
+                    $partner,
+                    $actor->getEmail(),
+                    $order,
+                    null,
+                ),
+            ];
+        }
+
+        if ($form->partnerId() !== null && $form->partnerId() !== $actor->getId()) {
+            throw new DomainException('Only an admin can open an order for another partner');
+        }
+
+        $teamId = $this->teamOrders->unitForNewOrder($seat, $form->teamId());
+
+        return [
+            $actor,
+            $teamId,
+            fn (Order $order): mixed => $this->teamOrders->place($seat, $order, $teamId),
+        ];
     }
 
     public function warehouse(): ResponseInterface

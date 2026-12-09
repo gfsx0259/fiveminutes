@@ -105,16 +105,6 @@
               </template>
             </UiSelect>
           </UiLabeledField>
-          <UiLabeledField label="Status">
-            <UiSelect
-              v-model="filterStatuses"
-              :items="statusFilterItems"
-              placeholder="All statuses"
-              empty-label="All statuses"
-              multiple
-              clearable
-            />
-          </UiLabeledField>
         </div>
       </div>
       <div
@@ -197,6 +187,16 @@
           </UiLabeledField>
           <UiLabeledField label="Email">
             <UiInput v-model="filterEmail" placeholder="Contains…" />
+          </UiLabeledField>
+          <UiLabeledField label="Status">
+            <UiSelect
+              v-model="filterStatuses"
+              :items="statusFilterItems"
+              placeholder="All statuses"
+              empty-label="All statuses"
+              multiple
+              clearable
+            />
           </UiLabeledField>
         </template>
       </div>
@@ -577,7 +577,6 @@ const depositFilterItems = [
 ]
 
 const statusFilterItems = [
-  { title: 'New', value: 'new' },
   { title: 'In stock', value: 'in_stock' },
   { title: 'Sold', value: 'sold' },
 ]
@@ -589,7 +588,7 @@ const advancedFiltersCount = computed(() => {
       + filterVerticals.value.length
       + filterTraffics.value.length
   }
-  let count = 0
+  let count = filterStatuses.value.length
   if (filterPhone.value.trim() !== '') {
     count += 1
   }
@@ -1192,7 +1191,7 @@ onMounted(() => {
   align-items: flex-end;
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
   width: 100%;
 }

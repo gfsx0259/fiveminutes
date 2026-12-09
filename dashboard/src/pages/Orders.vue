@@ -23,9 +23,16 @@
       v-if="isAdmin && layout === 'tree'"
       class="orders-rotation"
       :day-filter="rotationDay"
+      :status-filter="rotationStatus"
     >
       <template #actions>
         <div class="orders-rotation-tools">
+          <UiSegmented
+            v-model="rotationStatus"
+            class="orders-rotation-status"
+            aria-label="Status"
+            :items="rotationStatusItems"
+          />
           <UiSegmented
             v-model="rotationDay"
             class="orders-rotation-day"
@@ -461,12 +468,17 @@ const layoutItems = [
   { title: 'Tree', value: 'tree' },
   { title: 'Table', value: 'table' },
 ]
-type RotationDay = 'all' | 'today' | 'tomorrow'
-const rotationDay = ref<RotationDay>('all')
+type RotationDay = 'today' | 'tomorrow'
+type RotationStatus = 'active' | 'all'
+const rotationDay = ref<RotationDay>('today')
+const rotationStatus = ref<RotationStatus>('active')
 const rotationDayItems = [
-  { title: 'All', value: 'all' as const },
   { title: 'Today', value: 'today' as const },
   { title: 'Tomorrow', value: 'tomorrow' as const },
+]
+const rotationStatusItems = [
+  { title: 'Active', value: 'active' as const },
+  { title: 'All', value: 'all' as const },
 ]
 const { tableListLayoutClass } = useTableListLayout(computed(() => layout.value !== 'tree'))
 
@@ -943,6 +955,10 @@ onMounted(() => {
   margin-top: 0;
 }
 
+.orders-rotation :deep(.ui-table-card__head) {
+  margin-bottom: 16px;
+}
+
 .orders-rotation-tools {
   align-items: center;
   display: inline-flex;
@@ -952,13 +968,45 @@ onMounted(() => {
   justify-content: flex-end;
 }
 
-.orders-rotation-day {
+.orders-rotation-day,
+.orders-rotation-status {
   flex: 0 0 auto;
+}
+
+.orders-rotation-day :deep(.ui-segmented__item),
+.orders-rotation-status :deep(.ui-segmented__item) {
+  padding-inline: 16px;
 }
 
 .orders-rotation-tools :deep(.ui-btn) {
   flex: 0 0 auto;
   height: 36px;
+}
+
+@media (max-width: 700px) {
+  .orders-rotation :deep(.ui-table-card__head) {
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+
+  .orders-rotation :deep(.ui-table-card__title) {
+    flex: 1 1 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .orders-rotation :deep(.ui-table-card__actions) {
+    justify-content: center;
+    margin-left: 0;
+    padding-block: 4px 2px;
+    width: 100%;
+  }
+
+  .orders-rotation-tools {
+    justify-content: center;
+    width: 100%;
+  }
 }
 
 .orders-filter-panel {
