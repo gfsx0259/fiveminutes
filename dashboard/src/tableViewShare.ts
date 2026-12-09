@@ -265,6 +265,7 @@ export type LeadsTableShareState = {
   verticals: string[]
   countries: string[]
   traffics: string[]
+  statuses: string[]
   phone: string
   name: string
   email: string
@@ -282,6 +283,7 @@ export function leadsTableShareToQuery(state: LeadsTableShareState): Record<stri
   put(out, 'fv', joinList(state.verticals))
   put(out, 'fc', joinList(state.countries))
   put(out, 'ft', joinList(state.traffics))
+  put(out, 'fst', joinList(state.statuses))
   put(out, 'fph', state.phone.trim() || undefined)
   put(out, 'fnm', state.name.trim() || undefined)
   put(out, 'fem', state.email.trim() || undefined)
@@ -296,7 +298,7 @@ export function applyLeadsTableShareFromQuery(
   query: Record<string, unknown>,
   target: LeadsTableShareState,
 ): boolean {
-  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'])) {
+  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'])) {
     return false
   }
   target.orderFilter = readString(query.order)
@@ -304,6 +306,7 @@ export function applyLeadsTableShareFromQuery(
   target.verticals = splitList(query.fv)
   target.countries = splitList(query.fc)
   target.traffics = splitList(query.ft)
+  target.statuses = splitList(query.fst).filter((value) => value === 'new' || value === 'in_stock' || value === 'sold')
   target.phone = readString(query.fph)
   target.name = readString(query.fnm)
   target.email = readString(query.fem)
@@ -322,6 +325,7 @@ export const LEADS_TABLE_SHARE_QUERY_KEYS = [
   'fv',
   'fc',
   'ft',
+  'fst',
   'fph',
   'fnm',
   'fem',

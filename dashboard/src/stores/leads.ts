@@ -14,6 +14,7 @@ export interface CabinetLead {
   deliveryError?: boolean
   clientStatus?: string
   clientDeposit?: boolean
+  clientRejected?: boolean
   phone: string
   email: string
   contactsHidden?: boolean

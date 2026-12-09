@@ -105,6 +105,16 @@
               </template>
             </UiSelect>
           </UiLabeledField>
+          <UiLabeledField label="Status">
+            <UiSelect
+              v-model="filterStatuses"
+              :items="statusFilterItems"
+              placeholder="All statuses"
+              empty-label="All statuses"
+              multiple
+              clearable
+            />
+          </UiLabeledField>
         </div>
       </div>
       <div
@@ -113,6 +123,16 @@
         :class="{ 'leads-filters__advanced--partner': isPartner }"
       >
         <template v-if="isPartner">
+          <UiLabeledField label="Status">
+            <UiSelect
+              v-model="filterStatuses"
+              :items="statusFilterItems"
+              placeholder="All statuses"
+              empty-label="All statuses"
+              multiple
+              clearable
+            />
+          </UiLabeledField>
           <UiLabeledField label="Deposit">
             <UiSelect
               v-model="filterDeposit"
@@ -316,7 +336,13 @@
         </template>
         <template #item.clientDeposit="{ item }">
           <StatusChip
-            v-if="item.clientDeposit || item.clientStatus"
+            v-if="item.clientRejected"
+            status="rejected"
+            tone="error"
+            label="Rejected"
+          />
+          <StatusChip
+            v-else-if="item.clientDeposit || item.clientStatus"
             :status="item.clientDeposit ? 'success' : 'default'"
             :tone="item.clientDeposit ? 'success' : 'default'"
             :label="item.clientDeposit ? 'Yes' : 'No'"
@@ -530,6 +556,7 @@ const itemsPerPage = ref(100)
 const filterVerticals = ref<string[]>([])
 const filterCountries = ref<string[]>([])
 const filterTraffics = ref<string[]>([])
+const filterStatuses = ref<string[]>([])
 const filterPhone = ref('')
 const filterName = ref('')
 const filterEmail = ref('')
@@ -549,9 +576,16 @@ const depositFilterItems = [
   { title: 'No', value: 'no' as const },
 ]
 
+const statusFilterItems = [
+  { title: 'New', value: 'new' },
+  { title: 'In stock', value: 'in_stock' },
+  { title: 'Sold', value: 'sold' },
+]
+
 const advancedFiltersCount = computed(() => {
   if (isPartner.value) {
     return (filterDeposit.value ? 1 : 0)
+      + filterStatuses.value.length
       + filterVerticals.value.length
       + filterTraffics.value.length
   }
@@ -569,6 +603,7 @@ const activeFilterCount = computed(() => (
   countFilledFilters({
     leadId: filterLeadId.value,
     countries: filterCountries.value,
+    statuses: filterStatuses.value,
     name: filterName.value,
     email: filterEmail.value,
     clientStatus: filterClientStatus.value,
@@ -597,7 +632,7 @@ const leadLine = computed(() => {
   return line
 })
 
-const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'] as const
+const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'] as const
 
 function filterQuery(): Record<string, string> {
   return leadsTableShareToQuery({
@@ -606,6 +641,7 @@ function filterQuery(): Record<string, string> {
     verticals: filterVerticals.value,
     countries: filterCountries.value,
     traffics: filterTraffics.value,
+    statuses: filterStatuses.value,
     phone: filterPhone.value,
     name: filterName.value,
     email: filterEmail.value,
@@ -643,6 +679,7 @@ function applyLeadsTableShareLink(): void {
     verticals: [] as string[],
     countries: [] as string[],
     traffics: [] as string[],
+    statuses: [] as string[],
     phone: '',
     name: '',
     email: '',
@@ -659,6 +696,7 @@ function applyLeadsTableShareLink(): void {
   filterVerticals.value = state.verticals
   filterCountries.value = state.countries
   filterTraffics.value = state.traffics
+  filterStatuses.value = state.statuses
   filterPhone.value = state.phone
   filterName.value = state.name
   filterEmail.value = state.email
@@ -696,7 +734,7 @@ watch(
 )
 
 watch(
-  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterPhone, filterName, filterEmail, filterClientStatus, filterDeposit, period, zone],
+  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterStatuses, filterPhone, filterName, filterEmail, filterClientStatus, filterDeposit, period, zone],
   () => {
     publishPageQuery()
   },
@@ -781,9 +819,6 @@ const statusLabels: Record<string, string> = {
   new: 'New',
   sold: 'Sold',
   in_stock: 'In stock',
-  delivered: 'Delivered',
-  approved: 'Approved',
-  rejected: 'Rejected',
 }
 
 
@@ -870,6 +905,9 @@ const filtered = computed(() => leadsForTable.value.filter((lead) => {
   if (filterTraffics.value.length > 0 && !filterTraffics.value.includes(lead.trafficSource)) {
     return false
   }
+  if (filterStatuses.value.length > 0 && !filterStatuses.value.includes(lead.status ?? '')) {
+    return false
+  }
   if (!contains(lead.phone, filterPhone.value)) {
     return false
   }
@@ -908,6 +946,7 @@ function resetFilters(): void {
   filterVerticals.value = []
   filterCountries.value = []
   filterTraffics.value = []
+  filterStatuses.value = []
   filterPhone.value = ''
   filterName.value = ''
   filterEmail.value = ''
@@ -951,7 +990,7 @@ function onDetailOpenChange(open: boolean): void {
 }
 
 function leadCanConvert(lead: CabinetLead): boolean {
-  if (lead.status !== 'sold' || !session.can('leads.manage')) {
+  if (lead.status !== 'sold' || lead.clientDeposit || lead.clientRejected || !session.can('leads.manage')) {
     return false
   }
   const role = session.payload?.user?.role

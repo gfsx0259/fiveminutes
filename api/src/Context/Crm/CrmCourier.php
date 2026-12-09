@@ -103,6 +103,11 @@ final readonly class CrmCourier
             $retryAt,
             $secrets,
         );
+        if ($status === CrmDelivery::SENT && !$lead->isDelivered()) {
+            $this->leads->add($lead->withDelivered(true, false, $this->clock));
+        } elseif ($status === CrmDelivery::FAILED && !$lead->isDelivered()) {
+            $this->leads->add($lead->withDelivered(false, true, $this->clock));
+        }
         if ($next !== null && $retryAt !== null) {
             $this->queue->publish($next, $job->due(microtime(true) + $next->delay()));
         }

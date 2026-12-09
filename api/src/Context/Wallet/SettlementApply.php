@@ -7,7 +7,6 @@ namespace App\Context\Wallet;
 use App\Clock;
 use App\Context\Lead\Lead;
 use App\Context\Lead\LeadRepository;
-use App\Context\Lead\LeadStatus;
 use Cycle\ORM\ORMInterface;
 use DomainException;
 
@@ -39,7 +38,8 @@ final readonly class SettlementApply
     private function applyCpl(Lead $lead): void
     {
         $this->desk->settleCplDelivered($lead);
-        $this->leads->add($lead->withStatus(LeadStatus::Delivered, $this->clock));
+        // CPL money event is separate from delivery: mark delivered, keep status sold.
+        $this->leads->add($lead->withDelivered(true, false, $this->clock));
     }
 
     private function assertMatches(

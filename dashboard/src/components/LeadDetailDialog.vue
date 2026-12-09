@@ -53,7 +53,13 @@
                     </template>
                     <template v-else-if="row.kind === 'clientDeposit'">
                       <StatusChip
-                        v-if="lead.clientDeposit || lead.clientStatus"
+                        v-if="lead.clientRejected"
+                        status="rejected"
+                        tone="error"
+                        label="Rejected"
+                      />
+                      <StatusChip
+                        v-else-if="lead.clientDeposit || lead.clientStatus"
                         :status="lead.clientDeposit ? 'success' : 'default'"
                         :tone="lead.clientDeposit ? 'success' : 'default'"
                         :label="lead.clientDeposit ? 'Yes' : 'No'"
@@ -198,7 +204,7 @@ watch(() => props.openReject, (openReject) => {
 })
 
 const canConvert = computed(() => {
-  if (!props.lead || props.lead.status !== 'sold' || !session.can('leads.manage')) return false
+  if (!props.lead || props.lead.status !== 'sold' || props.lead.clientDeposit || props.lead.clientRejected || !session.can('leads.manage')) return false
   const r = role.value
   return r === 'partner' || r === 'buyer' || r === 'admin'
 })
@@ -283,7 +289,13 @@ const detailSections = computed((): DetailSection[] => {
     )
   } else {
     opsRows.push({ key: 'status', label: 'Status', kind: 'status', source: 'ops' })
-    if (props.lead?.isDelivered || props.lead?.deliveryError) {
+    if (
+      props.lead?.status === 'sold'
+      || props.lead?.isDelivered
+      || props.lead?.deliveryError
+      || props.lead?.clientDeposit
+      || props.lead?.clientRejected
+    ) {
       opsRows.push(
         { key: 'delivery', label: 'Delivery', kind: 'delivery', source: 'ops' },
         { key: 'clientStatus', label: 'Client status', kind: 'text', source: 'ops', field: 'clientStatus' },
@@ -320,9 +332,6 @@ const statusLabels: Record<string, string> = {
   new: 'New',
   sold: 'Sold',
   in_stock: 'In stock',
-  delivered: 'Delivered',
-  approved: 'Approved',
-  rejected: 'Rejected',
 }
 
 function statusLabel(value: string): string {

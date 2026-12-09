@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-/** Counts for CR: approved ÷ (approved + rejected + waiting). */
+/**
+ * Counts for buyer CR by segment (CPL and CPA alike).
+ * sold — placement status sold (handed to a partner).
+ * approved — client_deposit; rejected — client_rejected; waiting — sold with neither.
+ * CR = approved ÷ sold.
+ */
 final readonly class ConversionStats
 {
     public function __construct(
@@ -14,20 +19,20 @@ final readonly class ConversionStats
         public int $waiting,
     ) {}
 
+    /** @deprecated Kept for API payload; not used in CR. */
     public function decided(): int
     {
         return $this->approved + $this->rejected + $this->waiting;
     }
 
-    /** Share of decided leads that converted, 0–1. Null when nothing decided yet. */
+    /** Share of sold leads that deposited, 0–1. Null when nothing sold yet. */
     public function cr(): ?float
     {
-        $decided = $this->decided();
-        if ($decided === 0) {
+        if ($this->sold === 0) {
             return null;
         }
 
-        return $this->approved / $decided;
+        return $this->approved / $this->sold;
     }
 
     /** Integer percent for UI next to preset CR. */

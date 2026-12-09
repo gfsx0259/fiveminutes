@@ -3,38 +3,38 @@
     <div class="cap-card__main">
       <header class="cap-card__head">
         <div class="cap-card__who">
-          <AccountLink :id="request.account.id" class="cap-card__name" />
-          <small>{{ ROLE_TITLE[request.account.role] }} · with us {{ waitText(now - request.account.createdAt) }}</small>
+          <strong class="cap-card__name">{{ request.buyer.email || 'Affiliate' }}</strong>
+          <small>Affiliate · with us {{ waitText(now - Date.parse(request.buyer.createdAt)) }}</small>
         </div>
         <span class="cap-card__wait" :class="{ 'cap-card__wait--old': request.waitingMs > 4 * 3_600_000 }">
-          <v-icon icon="mdi-clock-outline" size="14" />Waiting for {{ waitText(request.waitingMs) }}
+          <v-icon icon="mdi-clock-outline" size="14" />Waiting {{ waitText(request.waitingMs) }}
         </span>
       </header>
 
       <p class="cap-card__offer">
-        <span class="cap-card__tag">{{ cap.country }}</span>
-        <span>{{ cap.vertical }}</span>
-        <span class="cap-card__model" :data-model="cap.model">{{ cap.model }}</span>
+        <span class="cap-card__tag">{{ request.geo }}</span>
+        <span>{{ verticalLabel(request.vertical) }}</span>
+        <span class="cap-card__model" :data-model="model">{{ model }}</span>
       </p>
 
       <dl class="cap-card__facts">
         <div>
           <dt>Cap per day</dt>
-          <dd>{{ cap.capPerDay }} <small>leads</small></dd>
+          <dd>{{ request.volume }} <small>leads</small></dd>
         </div>
         <div>
           <dt>Price</dt>
-          <dd>{{ dollars(cap.priceCents / 100) }}</dd>
+          <dd>{{ dollars(request.priceCents / 100) }}</dd>
         </div>
         <div>
-          <dt>Declared CR</dt>
-          <dd>{{ percent(cap.declaredCr) }}</dd>
-          <small>preset {{ percent(cap.presetCr) }}<template v-if="real !== null"> · real {{ percent(real) }}</template></small>
+          <dt>Buyer CR</dt>
+          <dd>{{ request.buyerCr === null ? '—' : percentCr(request.buyerCr) }}</dd>
+          <small>preset {{ percentCr(request.presetCr) }}</small>
         </div>
       </dl>
 
       <div class="cap-card__history">
-        <span class="cap-card__history-label">Past caps · {{ fulfilmentText(request.account) }}</span>
+        <span class="cap-card__history-label">Past caps · {{ fulfilmentText(request.fulfilment) }}</span>
         <span v-if="history.length" class="cap-card__bars">
           <i v-for="bar in history" :key="bar.key" :data-state="bar.state" :style="{ height: `${Math.round(bar.fill * 100)}%` }" :title="bar.title" />
         </span>
@@ -60,46 +60,42 @@
     </aside>
 
     <footer class="cap-card__actions">
-      <ResponsibleLine kind="caps" :owner-email="request.account.manager" class="cap-card__deciders" />
-      <UiButton variant="outline" icon="mdi-close" @click="emit('reject', request)">Reject</UiButton>
-      <UiButton icon="mdi-check" @click="emit('approve', request)">Approve</UiButton>
+      <UiButton variant="outline" icon="mdi-close" :loading="busy" @click="emit('reject', request)">Reject</UiButton>
+      <UiButton icon="mdi-check" :loading="busy" @click="emit('approve', request)">Approve</UiButton>
     </footer>
   </article>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ROLE_TITLE } from '@/adminDemo'
-import AccountLink from '@/components/admin/AccountLink.vue'
-import ResponsibleLine from '@/components/admin/approvals/ResponsibleLine.vue'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
 import {
   fulfilmentText,
-  historyOf,
-  percent,
-  realCrOf,
+  historyBars,
+  percentCr,
   riskLabel,
   riskLines,
-  type CapRequest,
+  type CapApprovalItem,
 } from '@/components/admin/approvals/approvalsModel'
 import { waitText } from '@/components/admin/wallets/walletModel'
 import UiButton from '@/components/ui/UiButton.vue'
+import { modelLabel, verticalLabel } from '@/marketOptions'
 import { dollars } from '@/money'
 
 const props = defineProps<{
-  request: CapRequest
+  request: CapApprovalItem
   now: number
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
-  approve: [request: CapRequest]
-  reject: [request: CapRequest]
-  explain: [request: CapRequest]
+  approve: [request: CapApprovalItem]
+  reject: [request: CapApprovalItem]
+  explain: [request: CapApprovalItem]
 }>()
 
-const cap = computed(() => props.request.cap)
-const history = computed(() => historyOf(props.request.account))
-const real = computed(() => realCrOf(props.request.account))
+const model = computed(() => modelLabel(props.request.paymentModel))
+const history = computed(() => historyBars(props.request.pastCaps))
 const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
 </script>
 
@@ -149,6 +145,9 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
 .cap-card__name {
   font-size: 16px;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cap-card__who small,
@@ -356,17 +355,10 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
 }
 
 .cap-card__actions {
-  align-items: center;
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   grid-column: 1 / -1;
   justify-content: flex-end;
-}
-
-.cap-card__deciders {
-  flex: 1 1 260px;
-  margin-right: auto;
 }
 
 @container (max-width: 640px) {
@@ -385,7 +377,7 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
     padding: 14px;
   }
 
-  .cap-card__actions > .ui-btn {
+  .cap-card__actions > * {
     flex: 1 1 0;
   }
 }

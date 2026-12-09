@@ -238,6 +238,11 @@ final readonly class MarketController
         }
     }
 
+    public function approvalCaps(): ResponseInterface
+    {
+        return $this->list(fn (User $user): array => $this->cabinet->approvalCaps($user));
+    }
+
     public function openOffer(OfferForm $form): ResponseInterface
     {
         try {

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Context\Postback;
 
 use App\Context\Lead\Lead;
-use App\Context\Lead\LeadStatus;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -115,11 +114,11 @@ final readonly class PostbackPayloads
      */
     private function deposit(Lead $lead): bool
     {
-        return match ($lead->getStatus()) {
-            LeadStatus::Approved => true,
-            LeadStatus::Rejected => false,
-            default => $lead->hasClientDeposit(),
-        };
+        if ($lead->isClientRejected()) {
+            return false;
+        }
+
+        return $lead->hasClientDeposit();
     }
 
     private function time(DateTimeInterface $at): string

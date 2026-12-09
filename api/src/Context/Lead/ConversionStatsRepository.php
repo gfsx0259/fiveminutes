@@ -11,10 +11,20 @@ use DateTimeZone;
 /**
  * Conversion rollups from ClickHouse.
  * Live reads use leads FINAL; the stats table is a rebuilt cache for bulk views.
+ *
+ * sold — status = sold (handed to a partner).
+ * approved — client_deposit; rejected — client_rejected;
+ * waiting — sold with neither deposit nor reject.
+ * Buyer CR uses approved ÷ sold for both CPL and CPA.
  */
 final class ConversionStatsRepository
 {
     private const string ZERO_UUID = '00000000-0000-0000-0000-000000000000';
+
+    private const string AGG = 'countIf(status = \'sold\') AS sold,
+                countIf(status = \'sold\' AND client_deposit = 1) AS approved,
+                countIf(status = \'sold\' AND client_rejected = 1) AS rejected,
+                countIf(status = \'sold\' AND client_deposit = 0 AND client_rejected = 0) AS waiting';
 
     public function __construct(private Client $clickhouse) {}
 
@@ -71,15 +81,12 @@ final class ConversionStatsRepository
                 vertical,
                 country,
                 traffic_source,
-                countIf(status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')) AS sold,
-                countIf(status = \'approved\') AS approved,
-                countIf(status = \'rejected\') AS rejected,
-                countIf(status = \'sold\') AS waiting
+                ' . self::AGG . '
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
                AND buyer_id IN (' . implode(', ', $placeholders) . ')
-               AND status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')
+               AND status = \'sold\'
              GROUP BY buyer_id, vertical, country, traffic_source',
             $params,
         )->rows();
@@ -125,16 +132,13 @@ final class ConversionStatsRepository
                 country,
                 traffic_source,
                 toDate(coalesce(sold_at, created_at)) AS day,
-                countIf(status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')) AS sold,
-                countIf(status = \'approved\') AS approved,
-                countIf(status = \'rejected\') AS rejected,
-                countIf(status = \'sold\') AS waiting,
+                ' . self::AGG . ',
                 toDateTime64(:rebuilt_at, 6, \'UTC\') AS rebuilt_at
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
                AND buyer_id != :zero
-               AND status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')
+               AND status = \'sold\'
              GROUP BY organization_id, buyer_id, vertical, country, traffic_source, day',
             [
                 'organization_id' => $organizationId,
@@ -153,16 +157,13 @@ final class ConversionStatsRepository
                 country,
                 traffic_source,
                 toDate(coalesce(sold_at, created_at)) AS day,
-                countIf(status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')) AS sold,
-                countIf(status = \'approved\') AS approved,
-                countIf(status = \'rejected\') AS rejected,
-                countIf(status = \'sold\') AS waiting,
+                ' . self::AGG . ',
                 toDateTime64(:rebuilt_at, 6, \'UTC\') AS rebuilt_at
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
                AND seller_id IS NOT NULL
-               AND status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')
+               AND status = \'sold\'
              GROUP BY organization_id, seller_id, vertical, country, traffic_source, day',
             [
                 'organization_id' => $organizationId,
@@ -186,10 +187,7 @@ final class ConversionStatsRepository
     ): ConversionStats {
         $rows = $this->clickhouse->query(
             'SELECT
-                countIf(status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')) AS sold,
-                countIf(status = \'approved\') AS approved,
-                countIf(status = \'rejected\') AS rejected,
-                countIf(status = \'sold\') AS waiting
+                ' . self::AGG . '
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
@@ -197,7 +195,7 @@ final class ConversionStatsRepository
                AND vertical = :vertical
                AND country = :country
                AND traffic_source = :traffic_source
-               AND status IN (\'sold\', \'delivered\', \'approved\', \'rejected\')',
+               AND status = \'sold\'',
             [
                 'organization_id' => $organizationId,
                 'party_id' => $partyId,

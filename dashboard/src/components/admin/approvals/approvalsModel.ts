@@ -22,6 +22,65 @@ export interface CapRequest {
   waitingMs: number
 }
 
+export interface CapRiskFactor {
+  label: string
+  detail: string
+  points: number
+}
+
+export interface CapRisk {
+  score: number
+  level: 'low' | 'medium' | 'high'
+  factors: CapRiskFactor[]
+}
+
+export interface CapPastBar {
+  id: string
+  day: string | null
+  volume: number
+  supplied: number
+  fill: number
+}
+
+/** Live Approvals Caps item from GET /approvals/caps. */
+export interface CapApprovalItem {
+  id: string
+  volume: number
+  stock: boolean
+  serviceOn: string | null
+  geo: string
+  vertical: string
+  trafficSource: string
+  paymentModel: string
+  priceCents: number
+  presetCr: number
+  buyerCr: number | null
+  buyerSold: number
+  buyerApproved: number
+  buyerRejected: number
+  buyerWaiting: number
+  buyerDecided: number
+  createdAt: string
+  waitingMs: number
+  buyer: {
+    id: string
+    email: string
+    createdAt: string
+  }
+  pastCaps: CapPastBar[]
+  fulfilment: { done: number, total: number }
+  risk: CapRisk
+}
+
+export interface CapApprovalsSummary {
+  waiting: number
+  averageRisk: number | null
+  approvedThisWeek: number
+  rejectedThisWeek: number
+  oldestWaitingMs: number | null
+  highRisk: number
+}
+
 export interface RiskLine {
   text: string
   good: boolean
@@ -66,11 +125,11 @@ export function capRequests(world: DemoWorld, now: number): CapRequest[] {
   return found
 }
 
-export function sortCaps(items: CapRequest[], by: CapSort): CapRequest[] {
+export function sortCaps(items: CapApprovalItem[], by: CapSort): CapApprovalItem[] {
   return [...items].sort((left, right) => (by === 'risk' ? right.risk.score - left.risk.score || right.waitingMs - left.waitingMs : right.waitingMs - left.waitingMs))
 }
 
-export function riskLabel(level: DemoRisk['level']): string {
+export function riskLabel(level: CapRisk['level'] | DemoRisk['level']): string {
   return level === 'high' ? 'High risk' : level === 'medium' ? 'Medium risk' : 'Low risk'
 }
 
@@ -79,7 +138,7 @@ function joinKinds(text: string): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : text
 }
 
-export function riskLines(risk: DemoRisk): RiskLine[] {
+export function riskLines(risk: CapRisk | DemoRisk): RiskLine[] {
   return risk.factors.map((factor) => {
     const good = factor.points < 0 || factor.label === 'Delivers caps'
     let text = factor.detail
@@ -129,8 +188,24 @@ export function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`
 }
 
-export function fulfilmentText(account: DemoAccount): string {
-  const { done, total } = capFulfilment(account)
+export function percentCr(value: number): string {
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}%`
+}
+
+export function historyBars(past: CapPastBar[]): { key: string, fill: number, state: 'full' | 'part' | 'low', title: string }[] {
+  return past.map((cap) => {
+    const ratio = cap.fill
+    return {
+      key: cap.id,
+      fill: Math.max(0.12, Math.min(1, ratio)),
+      state: ratio >= 0.9 ? 'full' : ratio >= 0.6 ? 'part' : 'low',
+      title: `${cap.supplied} of ${cap.volume} leads`,
+    }
+  })
+}
+
+export function fulfilmentText(fulfilment: { done: number, total: number } | DemoAccount): string {
+  const { done, total } = 'caps' in fulfilment ? capFulfilment(fulfilment) : fulfilment
   return total === 0 ? 'No finished caps yet' : `${done} of ${total} caps filled`
 }
 
@@ -265,7 +340,7 @@ const FACTOR_TIPS: Record<string, string> = {
   'Large cap for a young account': 'A smaller cap removes it. Counted for caps of 150 or more on accounts under 30 days.',
 }
 
-export function riskRows(risk: DemoRisk): RiskRow[] {
+export function riskRows(risk: CapRisk | DemoRisk): RiskRow[] {
   const lines = riskLines(risk)
   return risk.factors.map((factor, index) => ({
     label: factor.label,
