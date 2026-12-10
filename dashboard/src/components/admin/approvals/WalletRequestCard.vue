@@ -3,7 +3,7 @@
     <div class="wallet-card__body">
       <div class="wallet-card__top">
         <AccountLink :id="row.account.id" class="wallet-card__name" />
-        <span class="wallet-card__added"><v-icon icon="mdi-clock-outline" size="14" />Added {{ waitText(now - row.addedAt) }} ago</span>
+        <span class="wallet-card__added"><v-icon icon="mdi-clock-outline" size="14" />Added {{ agoWords(now - row.addedAt) }}</span>
       </div>
       <div class="wallet-card__address">
         <span class="wallet-card__network">{{ row.network }}</span>
@@ -19,8 +19,10 @@
         </span>
       </p>
       <p v-else class="wallet-card__clean"><v-icon icon="mdi-check-circle-outline" size="16" />No other company uses this address</p>
+      <ResponsibleLine kind="wallets" />
     </div>
     <div class="wallet-card__actions">
+      <UiButton variant="ghost" icon="mdi-text-box-search-outline" @click="emit('open', row)">Details</UiButton>
       <UiButton variant="outline" icon="mdi-close" @click="emit('reject', row)">Reject</UiButton>
       <UiButton icon="mdi-check" @click="emit('approve', row)">Approve</UiButton>
     </div>
@@ -29,8 +31,9 @@
 
 <script setup lang="ts">
 import AccountLink from '@/components/admin/AccountLink.vue'
+import ResponsibleLine from '@/components/admin/approvals/ResponsibleLine.vue'
 import WalletAddress from '@/components/admin/wallets/WalletAddress.vue'
-import { waitText, type WalletRow } from '@/components/admin/wallets/walletModel'
+import { agoWords, type WalletRow } from '@/components/admin/wallets/walletModel'
 import UiButton from '@/components/ui/UiButton.vue'
 
 defineProps<{
@@ -41,6 +44,7 @@ defineProps<{
 const emit = defineEmits<{
   approve: [row: WalletRow]
   reject: [row: WalletRow]
+  open: [row: WalletRow]
 }>()
 </script>
 
@@ -138,6 +142,7 @@ const emit = defineEmits<{
 
 .wallet-card__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -151,7 +156,7 @@ const emit = defineEmits<{
   }
 
   .wallet-card__actions > * {
-    flex: 1 1 0;
+    flex: 1 1 auto;
   }
 }
 </style>

@@ -206,6 +206,70 @@ export const useAdminDemoStore = defineStore('adminDemo', () => {
     return removed
   }
 
+  function moveStage(id: string, stage: string, note = ''): boolean {
+    const item = account(id)
+    const prospect = item ? null : world.prospects.find((entry) => entry.id === id)
+    const subject = item ?? prospect
+    if (!subject || subject.stage === stage) return false
+    const stages = world.pipelines[subject.role]
+    const title = (stageId: string): string => stages.find((entry) => entry.id === stageId)?.title ?? stageId
+    const before = subject.stage
+    subject.stage = stage
+    subject.stageSince = Date.now()
+    if (item) item.stageHistory.push({ stage, at: Date.now(), by: actor(), note })
+    log('accounts', note ? `Moved to ${title(stage)}: ${note}` : `Moved to ${title(stage)}`, item ? target(item) : null, [{ field: 'Stage', from: title(before), to: title(stage) }])
+    return true
+  }
+
+  function assignManager(id: string, email: string): void {
+    const item = account(id)
+    if (!item || item.manager === email) return
+    const name = (value: string): string => world.managers.find((manager) => manager.email === value)?.name ?? (value || 'Nobody')
+    const before = item.manager
+    item.manager = email
+    log('accounts', 'Changed the responsible manager', target(item), [{ field: 'Manager', from: name(before), to: name(email) }])
+  }
+
+  function addAgreement(id: string, text: string): void {
+    const item = account(id)
+    if (!item || !text.trim()) return
+    item.agreements.unshift({ id: crypto.randomUUID(), at: Date.now(), by: actor(), text: text.trim() })
+    log('accounts', 'Added an agreement note', target(item))
+  }
+
+  function decideCap(capId: string, status: 'approved' | 'rejected', note = '', capPerDay?: number): void {
+    const owner = world.accounts.find((item) => item.caps.some((cap) => cap.id === capId))
+    const cap = owner?.caps.find((item) => item.id === capId)
+    if (!owner || !cap || cap.status !== 'pending') return
+    const asked = cap.capPerDay
+    if (capPerDay) cap.capPerDay = capPerDay
+    cap.status = status
+    cap.decidedBy = actor()
+    cap.decisionNote = note
+    const label = `${cap.country} ${cap.vertical} ${cap.model}, ${cap.capPerDay} a day`
+    const changes = status === 'approved' && cap.capPerDay !== asked ? [{ field: 'Cap per day', from: String(asked), to: String(cap.capPerDay) }] : []
+    log('marketplace', `${status === 'approved' ? 'Approved' : 'Rejected'} a cap request: ${label}${note ? `. ${note}` : ''}`, target(owner), changes)
+    if (status === 'approved' && ['kyc', 'invited', 'api'].includes(owner.stage)) moveStage(owner.id, 'first_traffic', 'First cap approved')
+  }
+
+  function decideWallet(accountId: string, walletId: string, state: 'verified' | 'rejected', note = ''): void {
+    const item = account(accountId)
+    const wallet = item?.wallets.find((entry) => entry.id === walletId)
+    if (!item || !wallet || wallet.state === state) return
+    wallet.state = state
+    wallet.verifiedBy = state === 'verified' ? actor() : null
+    log('money', `${state === 'verified' ? 'Verified' : 'Rejected'} a ${wallet.direction === 'out' ? 'payout' : 'top-up'} wallet${note ? `: ${note}` : ''}`, target(item), [{ field: 'Wallet', from: 'Waiting for approval', to: state === 'verified' ? 'Verified' : 'Rejected' }])
+  }
+
+  function markChecked(key: string, note: string): void {
+    if (world.checks.some((item) => item.key === key)) return
+    const ids = key.split(':')
+    const item = account(ids[0])
+    const other = account(ids[1])
+    world.checks.push({ key, note, by: actor(), at: Date.now() })
+    log('security', `Checked the match between ${item?.name ?? 'a company'} and ${other?.name ?? 'a company'}${note ? `: ${note}` : ''}`, item ? target(item) : null)
+  }
+
   return {
     world,
     accounts,
@@ -227,5 +291,11 @@ export const useAdminDemoStore = defineStore('adminDemo', () => {
     setLotPrice,
     setLotOnSale,
     expireLot,
+    moveStage,
+    assignManager,
+    addAgreement,
+    decideCap,
+    decideWallet,
+    markChecked,
   }
 })

@@ -29,7 +29,7 @@
       </div>
       <UiFilterChips :items="chips" class="wallets__chips" @remove="removeChip" @clear="reset" />
       <p class="wallets__count">{{ shown.length }} of {{ all.length }} wallets<template v-if="filter.shared"> · shared addresses are listed together</template></p>
-      <WalletsTable :rows="shown" :list="mobile || tablet" @approve="actions.approve" @reject="actions.startReject" @suspicious="actions.toggleSuspicious">
+      <WalletsTable :rows="shown" :list="mobile || tablet" @approve="actions.approve" @reject="actions.startReject" @suspicious="actions.toggleSuspicious" @open="openId = $event.id">
         <template #empty>
           <UiEmpty icon="mdi-wallet-outline" title="No wallets match" text="Try another address or clear the filters." compact plain>
             <UiButton variant="outline" icon="mdi-refresh" @click="reset">Reset filters</UiButton>
@@ -37,17 +37,20 @@
         </template>
       </WalletsTable>
     </UiTableCard>
+    <WalletSheet :row="openRow" @close="openId = ''" @approve="actions.approve" @reject="actions.startReject" @suspicious="actions.toggleSuspicious" />
     <WalletRejectDialog />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import { useWalletActions } from '@/components/admin/wallets/useWalletActions'
+import { pendingApprovals } from '@/adminDemo'
 import { DIRECTION_TITLE, NETWORKS, STATE_TITLE, walletRows, type WalletRow } from '@/components/admin/wallets/walletModel'
 import WalletRejectDialog from '@/components/admin/wallets/WalletRejectDialog.vue'
+import WalletSheet from '@/components/admin/wallets/WalletSheet.vue'
 import WalletsTable from '@/components/admin/wallets/WalletsTable.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
@@ -102,7 +105,9 @@ const directionModel = modelOf('direction')
 const networkModel = modelOf('network')
 
 const all = computed(() => walletRows(demo.world))
-const pendingCount = computed(() => all.value.filter((row) => row.state === 'pending').length)
+const pendingCount = computed(() => pendingApprovals(demo.world).wallets.length)
+const openId = ref(typeof route.query.wallet === 'string' ? route.query.wallet : '')
+const openRow = computed(() => all.value.find((row) => row.id === openId.value) ?? null)
 const sharedAddresses = computed(() => new Set(all.value.filter((row) => row.sharedWith.length).map((row) => row.address)).size)
 const accountName = computed(() => demo.account(filter.account)?.name ?? '')
 
@@ -140,13 +145,21 @@ function reset(): void {
   filter.shared = false
 }
 
-watch(() => filter.account, (value) => {
-  replacePageQuery(router, route, value ? { account: value } : {})
-})
+function syncQuery(): void {
+  const next: Record<string, string> = {}
+  if (filter.account) next.account = filter.account
+  if (openRow.value) next.wallet = openRow.value.id
+  replacePageQuery(router, route, next)
+}
 
-watch(() => route.query.account, (value) => {
-  const next = typeof value === 'string' ? value : ''
-  if (route.path === '/wallets' && next !== filter.account) filter.account = next
+watch([() => filter.account, () => openRow.value?.id], syncQuery)
+
+watch(() => route.query, (query) => {
+  if (route.path !== '/wallets') return
+  const account = typeof query.account === 'string' ? query.account : ''
+  const wallet = typeof query.wallet === 'string' ? query.wallet : ''
+  if (account !== filter.account) filter.account = account
+  if (wallet !== openId.value) openId.value = wallet
 })
 </script>
 

@@ -1,5 +1,5 @@
 <template>
-  <article class="check-card" :data-blocked="pair.blocked" :data-checked="pair.checked">
+  <article class="check-card" :data-blocked="pair.blocked">
     <div class="check-card__body">
       <div class="check-card__pair">
         <span class="check-card__side">
@@ -18,17 +18,16 @@
       <p class="check-card__sentence">
         <v-icon :icon="pair.blocked ? 'mdi-alert-circle-outline' : 'mdi-information-outline'" size="16" />
         {{ pairSentence(pair) }}
-        <b v-if="pair.fresh && !pair.checked" class="check-card__chip">New</b>
-        <b v-if="pair.checked" class="check-card__chip check-card__chip--ok">Checked</b>
+        <b v-if="pair.fresh" class="check-card__chip">New</b>
       </p>
       <ul class="check-card__kinds">
         <li v-for="kind in pair.kinds" :key="kind"><v-icon :icon="KIND_ICON[kind]" size="14" />{{ KIND_TITLE[kind] }}</li>
       </ul>
+      <ResponsibleLine kind="checks" :owner-email="pair.left.manager" />
     </div>
     <div class="check-card__actions">
       <UiButton variant="outline" icon="mdi-note-plus-outline" @click="emit('note', pair)">Add note</UiButton>
-      <UiButton v-if="!pair.checked" icon="mdi-check" @click="emit('check', pair)">Mark as checked</UiButton>
-      <UiButton v-else variant="ghost" icon="mdi-undo" @click="emit('check', pair)">Reopen</UiButton>
+      <UiButton icon="mdi-check" @click="emit('check', pair)">Mark as checked</UiButton>
     </div>
   </article>
 </template>
@@ -37,6 +36,7 @@
 import { RouterLink } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import { KIND_ICON, KIND_TITLE, pairSentence, type CheckPair } from '@/components/admin/approvals/approvalsModel'
+import ResponsibleLine from '@/components/admin/approvals/ResponsibleLine.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 defineProps<{
@@ -66,11 +66,6 @@ const emit = defineEmits<{
 
 .check-card[data-blocked='true'] {
   border-left-color: #d6324f;
-}
-
-.check-card[data-checked='true'] {
-  border-left-color: var(--success-strong);
-  opacity: 0.8;
 }
 
 .check-card__body {
@@ -141,11 +136,6 @@ const emit = defineEmits<{
 .check-card__chip--bad {
   background: #fde8ed;
   color: #b3263f;
-}
-
-.check-card__chip--ok {
-  background: var(--success-soft);
-  color: var(--success-strong);
 }
 
 .check-card__kinds {

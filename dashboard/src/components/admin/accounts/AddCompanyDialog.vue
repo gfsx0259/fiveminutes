@@ -2,9 +2,9 @@
   <FormDialog
     :model-value="open"
     title="Add company"
-    :hint="step === 'form' ? 'The team adds every company. We create the owner account, the owner invites their own staff.' : 'Check the matches before you confirm. They are signals, nothing is blocked.'"
+    :hint="step === 'form' ? 'The team adds every company. The owner then invites their own staff.' : 'Check the matches before you confirm. They are signals, nothing is blocked.'"
     icon="mdi-domain-plus"
-    :submit-label="step === 'form' ? 'Check and continue' : 'Add company'"
+    :submit-label="step === 'form' ? 'Check and continue' : confirmLabel"
     :submit-icon="step === 'form' ? 'mdi-arrow-right' : 'mdi-check'"
     :max-width="540"
     @update:model-value="!$event && emit('close')"
@@ -13,6 +13,23 @@
     <template v-if="step === 'form'">
       <UiField label="Type">
         <UiSegmented v-model="kind" :items="kindItems" />
+      </UiField>
+      <UiField label="Start with">
+        <div class="add-company__starts" role="radiogroup" aria-label="Start with">
+          <button
+            v-for="item in STARTS"
+            :key="item.value"
+            type="button"
+            role="radio"
+            class="add-company__start"
+            :aria-checked="start === item.value"
+            :data-on="start === item.value"
+            @click="start = item.value"
+          >
+            <v-icon :icon="item.icon" size="20" />
+            <span><strong>{{ item.title }}</strong><small>{{ item.text }}</small></span>
+          </button>
+        </div>
       </UiField>
       <UiField label="Company name" :error="tried ? nameError : ''">
         <UiInput v-model="name" :placeholder="kind === 'partner' ? 'Northwind Capital' : 'Pixel Harbor Media'" autofocus />
@@ -31,7 +48,7 @@
       </UiField>
     </template>
 
-    <template v-else>
+    <div v-else class="add-company__review">
       <div class="add-company__summary">
         <AccountAvatar :name="name.trim()" :role="kind" />
         <span class="add-company__who">
@@ -40,26 +57,19 @@
         </span>
         <button type="button" class="add-company__back" @click="step = 'form'">Edit</button>
       </div>
-      <section v-if="found.length" class="add-company__warn" role="alert">
-        <h3><v-icon icon="mdi-alert-outline" size="18" />{{ found.length }} {{ found.length === 1 ? 'match' : 'matches' }} with existing companies</h3>
-        <OverlapsPanel :items="found" :linked="false" />
-        <p>You can still add the company. Ask them about it during KYC, and check the wallets when they appear.</p>
-      </section>
-      <section v-else class="add-company__ok">
-        <OverlapsPanel :items="[]" />
-        <p>Telegram and email domain are not used by any other company.</p>
-      </section>
-      <p class="add-company__note">The owner gets an email with a link to set a password. The company starts at the Invited stage in the pipeline.</p>
-    </template>
+      <OverlapReview :items="found" :warning="start === 'kyc' ? 'You can still add the company. Ask them about it in the KYC talk before you create the account.' : 'You can still create the account. Ask them about it, and check the wallets when they appear.'" />
+      <p class="add-company__note">{{ start === 'kyc' ? 'The company starts in KYC without an account. Create the owner account from its card when the talk is done.' : 'The owner gets an email with a link to set a password. The company starts at Invited in the pipeline.' }}</p>
+    </div>
   </FormDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { accountExtras, ROLE_TITLE, type AccountRole, type DemoAccount } from '@/adminDemo'
+import { ROLE_TITLE, type AccountRole, type DemoAccount, type DemoProspect } from '@/adminDemo'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
-import { accountManagers, accountTarget, sharedOverlaps, type ListType } from '@/components/admin/accounts/accountFacts'
-import OverlapsPanel from '@/components/admin/accounts/OverlapsPanel.vue'
+import { accountManagers, uniqueOverlaps } from '@/components/admin/accounts/accountFacts'
+import OverlapReview from '@/components/admin/accounts/OverlapReview.vue'
+import { addProspect, createOwnerAccount, draftOf, prospectAsAccount, type NewCompany } from '@/components/admin/pipeline/pipelineModel'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -69,14 +79,25 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { useSessionStore } from '@/stores/session'
 
+type Start = 'kyc' | 'account'
+
+export type AddedCompany =
+  | { kind: 'prospect', prospect: DemoProspect }
+  | { kind: 'account', account: DemoAccount }
+
+const STARTS: { value: Start, title: string, text: string, icon: string }[] = [
+  { value: 'kyc', title: 'Start with KYC', text: 'A prospect without an account. Talk first, create the account later.', icon: 'mdi-account-search-outline' },
+  { value: 'account', title: 'Create the owner account now', text: 'The owner gets the invitation right away.', icon: 'mdi-account-key-outline' },
+]
+
 const props = defineProps<{
   open: boolean
-  role: ListType
+  role: AccountRole | 'all'
 }>()
 
 const emit = defineEmits<{
   close: []
-  added: [account: DemoAccount]
+  added: [result: AddedCompany]
 }>()
 
 const demo = useAdminDemoStore()
@@ -88,6 +109,7 @@ const email = ref('')
 const telegram = ref('')
 const manager = ref<string | null>(null)
 const note = ref('')
+const start = ref<Start>('kyc')
 const tried = ref(false)
 
 const kindItems = [
@@ -96,6 +118,8 @@ const kindItems = [
 ]
 
 const managerItems = computed(() => accountManagers(demo.world, ''))
+const me = computed(() => session.payload?.user?.email ?? 'admin')
+const confirmLabel = computed(() => (start.value === 'kyc' ? 'Add to KYC' : 'Create account'))
 
 const normalizedTelegram = computed(() => {
   const value = telegram.value.trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '')
@@ -103,10 +127,10 @@ const normalizedTelegram = computed(() => {
 })
 
 const nameError = computed(() => {
-  const value = name.value.trim()
+  const value = name.value.trim().toLowerCase()
   if (value.length < 2) return 'Enter the company name'
-  if (demo.accounts.some((account) => account.name.toLowerCase() === value.toLowerCase())) return 'A company with this name already exists'
-  return ''
+  const taken = demo.accounts.some((account) => account.name.toLowerCase() === value) || demo.world.prospects.some((item) => item.name.toLowerCase() === value)
+  return taken ? 'A company with this name already exists' : ''
 })
 
 const emailError = computed(() => {
@@ -114,47 +138,17 @@ const emailError = computed(() => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Enter a valid email'
   const taken = demo.accounts.find((account) => account.members.some((member) => member.email.toLowerCase() === value))
   if (taken) return `This email already belongs to ${taken.name}`
-  return ''
+  const prospect = demo.world.prospects.find((item) => item.contact.toLowerCase() === value)
+  return prospect ? `This email is already in KYC as ${prospect.name}` : ''
 })
 
-function build(): DemoAccount {
-  const now = Date.now()
-  const owner = email.value.trim().toLowerCase()
-  return {
-    ...accountExtras(),
-    stage: 'invited',
-    stageSince: now,
-    manager: manager.value ?? '',
-    invitedBy: session.payload?.user?.email ?? 'admin',
-    telegram: normalizedTelegram.value,
-    id: crypto.randomUUID(),
-    role: kind.value,
-    name: name.value.trim(),
-    email: owner,
-    status: 'invited',
-    createdAt: now,
-    balanceCents: 0,
-    heldCents: 0,
-    markupPercent: null,
-    countries: [],
-    verticals: [],
-    members: [{ id: crypto.randomUUID(), email: owner, role: 'Owner', team: 'Account', lastSeenAt: null, twoFactor: false }],
-    notes: note.value.trim(),
-    crm: null,
-    api: kind.value === 'buyer' ? { keyCreatedAt: now, lastLeadAt: null } : null,
-    trafficSources: [],
-  }
+function input(): NewCompany {
+  return { role: kind.value, name: name.value.trim(), contact: email.value.trim().toLowerCase(), telegram: normalizedTelegram.value, manager: manager.value ?? '', note: note.value.trim() }
 }
 
 const found = computed(() => {
   if (step.value !== 'review') return []
-  const seen = new Set<string>()
-  return sharedOverlaps(demo.world, build()).filter((item) => {
-    const key = `${item.kind}:${item.value}:${item.otherId}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  return uniqueOverlaps(demo.world, prospectAsAccount(draftOf(input(), Date.now()), Date.now()))
 })
 
 watch(() => props.open, (value) => {
@@ -164,8 +158,9 @@ watch(() => props.open, (value) => {
   name.value = ''
   email.value = ''
   telegram.value = ''
-  manager.value = null
+  manager.value = demo.world.managers.some((item) => item.email === me.value) ? me.value : demo.world.managers[0]?.email ?? null
   note.value = ''
+  start.value = 'kyc'
   tried.value = false
 })
 
@@ -176,20 +171,63 @@ function submit(): void {
     step.value = 'review'
     return
   }
-  const account = build()
-  demo.world.accounts.push(account)
-  const matches = found.value.length
-  demo.log('accounts', `Added ${ROLE_TITLE[account.role].toLowerCase()} ${account.name} and created the owner account for ${account.email}${matches ? `, ${matches} ${matches === 1 ? 'match' : 'matches'} with other companies` : ''}`, accountTarget(account))
-  emit('added', account)
+  if (start.value === 'kyc') {
+    emit('added', { kind: 'prospect', prospect: addProspect(demo, input(), found.value.length) })
+    return
+  }
+  emit('added', { kind: 'account', account: createOwnerAccount(demo, draftOf(input(), Date.now()), me.value, found.value.length) })
 }
 </script>
 
 <style scoped>
-.add-company__summary,
-.add-company__warn,
-.add-company__ok,
-.add-company__note {
+.add-company__review {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 100%;
   min-width: 0;
+}
+
+.add-company__starts {
+  display: grid;
+  gap: 8px;
+}
+
+.add-company__start {
+  align-items: flex-start;
+  background: #fff;
+  border: 1px solid var(--lm-border);
+  border-radius: 12px;
+  color: var(--lm-foreground);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.add-company__start[data-on='true'] {
+  background: #f8f7ff;
+  border-color: var(--lm-primary);
+  box-shadow: 0 0 0 1px var(--lm-primary);
+}
+
+.add-company__start span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.add-company__start strong {
+  font-size: 14px;
+}
+
+.add-company__start small {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 
 .add-company__summary {
@@ -233,31 +271,6 @@ function submit(): void {
   font-weight: 600;
 }
 
-.add-company__warn,
-.add-company__ok {
-  border: 1px solid var(--lm-border);
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-}
-
-.add-company__warn {
-  border-color: #f1d3a0;
-}
-
-.add-company__warn h3 {
-  align-items: center;
-  color: var(--yellow-strong);
-  display: flex;
-  font-size: 14px;
-  gap: 6px;
-  margin: 0;
-}
-
-.add-company__warn p,
-.add-company__ok p,
 .add-company__note {
   color: var(--lm-muted);
   font-size: 12.5px;

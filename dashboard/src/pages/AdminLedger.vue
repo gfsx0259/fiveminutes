@@ -120,6 +120,7 @@ import {
   scopeRole,
   signedDollars,
   totalsOf,
+  walletTitle,
   windowTitle,
   type LedgerFilter,
   type LedgerFilterType,
@@ -159,7 +160,7 @@ const choice = usePeriodChoice()
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
 
-const filter = reactive<LedgerFilter>({ type: '', side: '', account: '', search: '', window: null })
+const filter = reactive<LedgerFilter>({ type: '', side: '', account: '', wallet: '', search: '', window: null })
 const view = ref<LedgerView>('entry')
 const viewItems = [
   { title: 'Each entry', value: 'entry' },
@@ -184,6 +185,7 @@ const accountMap = computed(() => new Map(demo.accounts.map((account) => [accoun
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const partialLast = computed(() => period.value.to > now.value)
 const pickedAccount = computed(() => demo.account(filter.account))
+const pickedWallet = computed(() => (filter.wallet ? demo.accounts.flatMap((account) => account.wallets).find((wallet) => wallet.id === filter.wallet) ?? null : null))
 const scope = computed((): AccountRole | '' => scopeRole(filter, accountMap.value))
 const feeSource = computed(() => feeSourceOf(scope.value))
 
@@ -228,12 +230,13 @@ const accountModel = computed({
   },
 })
 
-const menuCount = computed(() => (filter.type ? 1 : 0) + (filter.side ? 1 : 0) + (filter.account ? 1 : 0))
+const menuCount = computed(() => (filter.type ? 1 : 0) + (filter.side ? 1 : 0) + (filter.account ? 1 : 0) + (filter.wallet ? 1 : 0))
 
 const chips = computed(() => [
   ...(filter.type ? [{ key: 'type', label: filter.type === 'fee' ? 'Platform fee on charges' : ledgerTypeView(filter.type).plural }] : []),
   ...(filter.side ? [{ key: 'side', label: filter.side === 'partner' ? 'Partners only' : 'Affiliates only' }] : []),
   ...(pickedAccount.value ? [{ key: 'account', label: `Account: ${pickedAccount.value.name}` }] : []),
+  ...(pickedWallet.value ? [{ key: 'wallet', label: `Wallet: ${walletTitle(pickedWallet.value)}` }] : []),
   ...(filter.window ? [{ key: 'window', label: windowTitle(filter.window) }] : []),
 ])
 
@@ -263,6 +266,9 @@ function readQuery(): void {
   const account = typeof query.account === 'string' && demo.account(query.account) ? query.account : ''
   const side = query.side === 'partner' || query.side === 'buyer' ? query.side : ''
   const search = typeof query.q === 'string' ? query.q : ''
+  const wallet = typeof query.wallet === 'string' && demo.accounts.some((item) => item.wallets.some((entry) => entry.id === query.wallet)) ? query.wallet : ''
+  if (wallet !== filter.wallet) filter.wallet = wallet
+  if (query.new === 'adjustment' && !adjustOpen.value) openAdjust(account || null)
   if (type !== filter.type || account !== filter.account) filter.window = null
   if (type !== filter.type) filter.type = type
   if (account !== filter.account) filter.account = account
@@ -273,6 +279,8 @@ function readQuery(): void {
 function writeQuery(): void {
   const next: Record<string, string> = {}
   if (filter.account) next.account = filter.account
+  if (filter.wallet) next.wallet = filter.wallet
+  if (adjustOpen.value) next.new = 'adjustment'
   if (filter.type) next.type = filter.type
   if (filter.side) next.side = filter.side
   if (filter.search.trim()) next.q = filter.search.trim()
@@ -283,6 +291,7 @@ function removeChip(key: string): void {
   if (key === 'type') filter.type = ''
   else if (key === 'side') filter.side = ''
   else if (key === 'account') filter.account = ''
+  else if (key === 'wallet') filter.wallet = ''
   else if (key === 'window') filter.window = null
 }
 
@@ -290,6 +299,7 @@ function resetFilters(): void {
   filter.type = ''
   filter.side = ''
   filter.account = ''
+  filter.wallet = ''
   filter.search = ''
   filter.window = null
 }
@@ -359,7 +369,7 @@ watch(() => route.query, () => {
   if (route.path === '/ledger') readQuery()
 })
 
-watch(() => [filter.type, filter.account, filter.side, filter.search], writeQuery)
+watch(() => [filter.type, filter.account, filter.wallet, filter.side, filter.search, adjustOpen.value], writeQuery)
 
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {

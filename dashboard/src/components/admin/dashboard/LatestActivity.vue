@@ -2,8 +2,8 @@
   <UiEmpty
     v-if="entries.length === 0"
     icon="mdi-history"
-    title="Nothing happened yet"
-    text="Changes to accounts, money and settings show up here as they happen."
+    :title="mine ? 'Nothing on your companies yet' : 'Nothing happened yet'"
+    :text="mine ? 'Changes to the companies you manage show up here.' : 'Changes to companies, money and settings show up here as they happen.'"
     compact
     plain
   />
@@ -43,10 +43,13 @@ const CATEGORY: Record<ActivityCategory, { icon: string, title: string }> = {
   integrations: { icon: 'mdi-lan-connect', title: 'Integrations' },
 }
 
-defineProps<{
+withDefaults(defineProps<{
   entries: DemoActivity[]
   now: number
-}>()
+  mine?: boolean
+}>(), {
+  mine: false,
+})
 
 function actorOf(entry: DemoActivity): string {
   if (entry.actorKind === 'system') return 'System'

@@ -319,7 +319,7 @@ function mailto(account: DemoAccount): string {
   return `mailto:${account.email}`
 }
 
-function statusNote(world: DemoWorld, account: DemoAccount, now: number): string {
+export function statusNote(world: DemoWorld, account: DemoAccount, now: number): string {
   const label = account.status === 'blocked' ? 'Blocked' : 'Paused'
   const entry = world.activity
     .filter((item) => item.target?.id === account.id && item.changes.some((change) => change.field === 'Status' && change.to === label))
@@ -596,6 +596,16 @@ const FREE_MAIL = ['gmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'proto
 
 export function sharedOverlaps(world: DemoWorld, account: DemoAccount): DemoOverlap[] {
   return overlapsOf(world, account).filter((item) => item.kind !== 'domain' || !FREE_MAIL.includes(item.value))
+}
+
+export function uniqueOverlaps(world: DemoWorld, account: DemoAccount): DemoOverlap[] {
+  const seen = new Set<string>()
+  return sharedOverlaps(world, account).filter((item) => {
+    const key = `${item.kind}:${item.value}:${item.otherId}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 export function personName(world: DemoWorld, email: string): string {

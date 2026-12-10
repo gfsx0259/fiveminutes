@@ -8,7 +8,10 @@
           <small>{{ countText(group.total, 'event', 'events') }}</small>
         </h3>
         <ul class="activity-timeline__list">
-          <ActivityEntry v-for="entry in group.entries" :key="entry.id" :entry="entry" :fresh="entry.at > freshAfter" />
+          <template v-for="block in group.blocks" :key="block.kind === 'single' ? block.entry.id : block.id">
+            <ActivityEntry v-if="block.kind === 'single'" :entry="block.entry" :fresh="block.entry.at > freshAfter" />
+            <ActivityCluster v-else :entries="block.entries" :fresh-after="freshAfter" />
+          </template>
         </ul>
       </section>
       <div v-if="hidden > 0" class="activity-timeline__more">
@@ -21,7 +24,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { DemoActivity } from '@/adminDemo'
+import ActivityCluster from '@/components/admin/activity/ActivityCluster.vue'
 import ActivityEntry from '@/components/admin/activity/ActivityEntry.vue'
+import { blocksOf, type ActivityBlock } from '@/components/admin/activity/activityModel'
 import { countText } from '@/components/admin/ledger/ledgerModel'
 import UiButton from '@/components/ui/UiButton.vue'
 import { dayTitle } from '@/dates'
@@ -47,13 +52,14 @@ const totals = computed(() => {
 })
 
 const days = computed(() => {
-  const groups: { title: string, total: number, entries: DemoActivity[] }[] = []
+  const groups: { title: string, total: number, entries: DemoActivity[], blocks: ActivityBlock[] }[] = []
   for (const entry of props.entries.slice(0, limit.value)) {
     const title = dayTitle(entry.at, props.now)
     const last = groups.at(-1)
     if (last && last.title === title) last.entries.push(entry)
-    else groups.push({ title, total: totals.value.get(title) ?? 0, entries: [entry] })
+    else groups.push({ title, total: totals.value.get(title) ?? 0, entries: [entry], blocks: [] })
   }
+  for (const group of groups) group.blocks = blocksOf(group.entries)
   return groups
 })
 

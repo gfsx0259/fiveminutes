@@ -5,6 +5,7 @@
         <h1>Approvals</h1>
         <p>Decisions waiting for a manager: caps, payout wallets and company checks.</p>
       </div>
+      <UiButton variant="outline" icon="mdi-tag-multiple-outline" to="/offers">All offers</UiButton>
     </div>
     <AdminPreviewBanner />
 
@@ -27,9 +28,11 @@
         </div>
       </div>
       <div v-if="caps.length" class="approvals__list">
-        <CapRequestCard v-for="item in sortedCaps" :key="item.cap.id" :request="item" :now="now" @approve="decide($event, false)" @reject="decide($event, true)" />
+        <CapRequestCard v-for="item in sortedCaps" :key="item.cap.id" :request="item" :now="now" @approve="decide($event, false)" @reject="decide($event, true)" @explain="explaining = $event" />
       </div>
-      <UiEmpty v-else icon="mdi-check-all" title="Nothing waiting" text="Every cap request has a decision. New ones show up here as affiliates ask for them." />
+      <UiEmpty v-else icon="mdi-check-all" title="No cap requests waiting" text="Every request has a decision. New ones show up here when affiliates ask for a cap.">
+        <UiButton variant="outline" icon="mdi-history" @click="tab = 'decided'">See decided</UiButton>
+      </UiEmpty>
     </template>
 
     <template v-else-if="tab === 'wallets'">
@@ -41,23 +44,31 @@
       </StatGrid>
       <UiBanner class="approvals__banner" tone="info" icon="mdi-shield-check-outline" title="Withdrawals to verified wallets need no approval" text="Only a new payout wallet waits for a manager. Once verified, the company withdraws to it freely." />
       <div v-if="wallets.length" class="approvals__list">
-        <WalletRequestCard v-for="row in wallets" :key="row.id" :row="row" :now="now" @approve="walletActions.approve" @reject="walletActions.startReject" />
+        <WalletRequestCard v-for="row in wallets" :key="row.id" :row="row" :now="now" @approve="walletActions.approve" @reject="walletActions.startReject" @open="openWallet" />
       </div>
-      <UiEmpty v-else icon="mdi-check-all" title="Nothing waiting" text="No payout wallets to verify. New addresses added by companies appear here." />
+      <UiEmpty v-else icon="mdi-check-all" title="No wallets waiting" text="Every payout wallet is verified. New addresses added by companies appear here.">
+        <UiButton variant="outline" icon="mdi-wallet-outline" to="/wallets">All wallets</UiButton>
+      </UiEmpty>
     </template>
 
-    <template v-else>
+    <template v-else-if="tab === 'checks'">
       <StatGrid :count="4" :min="mobile ? 150 : 0" class="approvals__figures">
         <StatCard icon="mdi-link-variant" label="Open checks" :value="String(openChecks.length)" :note="openChecks.length === 1 ? 'pair of companies' : 'pairs of companies'" tone="warning" />
         <StatCard icon="mdi-account-cancel-outline" label="Linked to blocked" :value="String(openChecks.filter((item) => item.blocked).length)" note="a blocked company" :tone="openChecks.some((item) => item.blocked) ? 'danger' : 'success'" />
         <StatCard icon="mdi-new-box" label="New companies" :value="String(openChecks.filter((item) => item.fresh).length)" note="less than 2 weeks" tone="info" />
-        <StatCard icon="mdi-check-circle-outline" label="Checked" :value="String(pairs.length - openChecks.length)" :note="`of ${pairs.length}`" tone="success" />
+        <StatCard icon="mdi-check-circle-outline" label="Checked" :value="String(pairs.length - openChecks.length)" :note="`of ${pairs.length}`" tone="success" @click="tab = 'decided'" />
       </StatGrid>
       <UiBanner class="approvals__banner" tone="info" icon="mdi-information-outline" title="A signal, never an automatic block" text="Shared wallets, IPs, Telegram or email domains can be a coincidence. Open both cards, then mark the pair as checked or leave a note." />
-      <div v-if="pairs.length" class="approvals__list">
-        <CheckCard v-for="pair in pairs" :key="pair.key" :pair="pair" @check="toggleChecked" @note="noteFor = $event" />
+      <div v-if="openChecks.length" class="approvals__list">
+        <CheckCard v-for="pair in openChecks" :key="pair.key" :pair="pair" @check="checking = $event" @note="noteFor = $event" />
       </div>
-      <UiEmpty v-else icon="mdi-check-all" title="Nothing waiting" text="No companies share a wallet, IP, Telegram or email domain." />
+      <UiEmpty v-else icon="mdi-check-all" :title="pairs.length ? 'Every overlap is checked' : 'No overlaps'" :text="pairs.length ? 'Checked pairs stay in Decided and on the company cards.' : 'No companies share a wallet, IP, Telegram or email domain.'">
+        <UiButton v-if="pairs.length" variant="outline" icon="mdi-history" @click="tab = 'decided'">See decided</UiButton>
+      </UiEmpty>
+    </template>
+
+    <template v-else>
+      <DecidedList :items="decided" @undo="decisions.undo" />
     </template>
 
     <CapDecisionDialog
@@ -68,6 +79,19 @@
       @decline="capActions.decline"
     />
     <WalletRejectDialog />
+    <RiskBreakdown :request="explaining" @close="explaining = null" />
+    <ReasonDialog
+      :open="checking !== null"
+      title="Mark as checked"
+      icon="mdi-check-circle-outline"
+      tone="info"
+      :hint="checking ? `${checking.left.name} ↔ ${checking.right.name}` : ''"
+      reason-label="What did you find?"
+      placeholder="For example: same office, confirmed on a call"
+      submit-label="Mark as checked"
+      @close="checking = null"
+      @submit="saveCheck"
+    />
     <ReasonDialog
       :open="noteFor !== null"
       title="Add a note"
@@ -87,17 +111,19 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DAY } from '@/adminDemo'
+import { DAY, pendingApprovals } from '@/adminDemo'
 import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
 import CapDecisionDialog from '@/components/admin/approvals/CapDecisionDialog.vue'
 import CapRequestCard from '@/components/admin/approvals/CapRequestCard.vue'
 import CheckCard from '@/components/admin/approvals/CheckCard.vue'
+import DecidedList from '@/components/admin/approvals/DecidedList.vue'
+import RiskBreakdown from '@/components/admin/approvals/RiskBreakdown.vue'
 import WalletRequestCard from '@/components/admin/approvals/WalletRequestCard.vue'
 import {
   capRequests,
   checkPairs,
-  checkedPairs,
+  decidedItems,
   isApprovalTab,
   sortCaps,
   weekStats,
@@ -107,27 +133,28 @@ import {
   type CheckPair,
 } from '@/components/admin/approvals/approvalsModel'
 import { useCapActions } from '@/components/admin/approvals/useCapActions'
+import { useDecisions } from '@/components/admin/approvals/useDecisions'
 import { useWalletActions } from '@/components/admin/wallets/useWalletActions'
 import WalletRejectDialog from '@/components/admin/wallets/WalletRejectDialog.vue'
-import { accountTarget, walletRows, waitText } from '@/components/admin/wallets/walletModel'
+import { walletRows, waitText } from '@/components/admin/wallets/walletModel'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import UiBanner from '@/components/ui/UiBanner.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { showToast } from '@/composables/useToast'
 import { replacePageQuery } from '@/pageQuery'
 import { useAdminDemoStore } from '@/stores/adminDemo'
-import { useSessionStore } from '@/stores/session'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
 const demo = useAdminDemoStore()
-const session = useSessionStore()
 const { mobile } = useViewport()
 const capActions = useCapActions()
 const walletActions = useWalletActions()
+const decisions = useDecisions()
 
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
@@ -135,17 +162,24 @@ let clock: ReturnType<typeof setInterval> | undefined
 const tab = ref<ApprovalTab>(isApprovalTab(route.query.tab) ? route.query.tab : 'caps')
 const sort = ref<CapSort>('risk')
 const noteFor = ref<CheckPair | null>(null)
+const checking = ref<CheckPair | null>(null)
+const explaining = ref<CapRequest | null>(null)
 
 const sortItems = [
   { title: 'Highest risk', value: 'risk' },
   { title: 'Waiting longest', value: 'waiting' },
 ]
 
+const waiting = computed(() => pendingApprovals(demo.world))
 const caps = computed(() => capRequests(demo.world, now.value))
 const sortedCaps = computed(() => sortCaps(caps.value, sort.value))
-const wallets = computed(() => walletRows(demo.world).filter((row) => row.direction === 'out' && row.state === 'pending').sort((left, right) => left.addedAt - right.addedAt))
+const wallets = computed(() => {
+  const ids = new Set(waiting.value.wallets.map((item) => item.wallet.id))
+  return walletRows(demo.world).filter((row) => ids.has(row.id)).sort((left, right) => left.addedAt - right.addedAt || left.id.localeCompare(right.id))
+})
 const pairs = computed(() => checkPairs(demo.world, now.value))
-const openChecks = computed(() => pairs.value.filter((item) => !item.checked))
+const openChecks = computed(() => pairs.value.filter((item) => item.check === null))
+const decided = computed(() => decidedItems(demo.world))
 const week = computed(() => weekStats(demo.world, now.value))
 const walletWeek = computed(() => ({
   verified: walletRows(demo.world).filter((row) => row.state === 'verified' && row.direction === 'out' && row.addedAt > now.value - 7 * DAY).length,
@@ -155,9 +189,10 @@ const highRisk = computed(() => caps.value.filter((item) => item.risk.level === 
 const averageRisk = computed(() => (caps.value.length ? `${Math.round(caps.value.reduce((sum, item) => sum + item.risk.score, 0) / caps.value.length)}%` : '—'))
 
 const tabItems = computed(() => [
-  { title: `${mobile.value ? 'Caps' : 'Cap requests'} · ${caps.value.length}`, value: 'caps' },
-  { title: `${mobile.value ? 'Wallets' : 'New payout wallets'} · ${wallets.value.length}`, value: 'wallets' },
-  { title: `Checks · ${openChecks.value.length}`, value: 'checks' },
+  { title: `${mobile.value ? 'Caps' : 'Cap requests'} ${mobile.value ? '' : '· '}${waiting.value.caps.length}`, value: 'caps' },
+  { title: `${mobile.value ? 'Wallets' : 'New payout wallets'} ${mobile.value ? '' : '· '}${waiting.value.wallets.length}`, value: 'wallets' },
+  { title: `Checks ${mobile.value ? '' : '· '}${waiting.value.checks.length}`, value: 'checks' },
+  { title: mobile.value ? 'Done' : 'Decided', value: 'decided' },
 ])
 
 function oldest(waits: number[]): string {
@@ -168,26 +203,22 @@ function decide(request: CapRequest, reject: boolean): void {
   capActions.deciding.value = { request, reject }
 }
 
-function toggleChecked(pair: CheckPair): void {
-  const text = `${pair.left.name} ↔ ${pair.right.name}`
-  if (checkedPairs.has(pair.key)) {
-    checkedPairs.delete(pair.key)
-    demo.log('security', `Reopened the check: ${text}`, accountTarget(pair.left))
-    return
-  }
-  checkedPairs.add(pair.key)
-  demo.log('security', `Marked as checked: ${text}`, accountTarget(pair.left))
-  showToast(`${text} marked as checked`)
+function openWallet(row: { id: string }): void {
+  void router.push(`/wallets?wallet=${row.id}`)
+}
+
+function saveCheck(text: string): void {
+  const pair = checking.value
+  checking.value = null
+  if (pair) decisions.markChecked(pair, text)
 }
 
 function saveNote(text: string): void {
   const pair = noteFor.value
   noteFor.value = null
   if (!pair) return
-  const by = session.payload?.user?.email ?? 'admin'
-  pair.left.agreements.unshift({ id: crypto.randomUUID(), at: Date.now(), by, text: `${pair.right.name}: ${text}` })
-  demo.log('security', `Added a note about ${pair.left.name} ↔ ${pair.right.name}: ${text}`, accountTarget(pair.left))
-  showToast('Note saved')
+  demo.addAgreement(pair.left.id, `${pair.right.name}: ${text}`)
+  showToast('Note saved on the company card')
 }
 
 watch(tab, (value) => {
@@ -217,6 +248,12 @@ onUnmounted(() => {
 
 .approvals__figures {
   margin-bottom: 16px;
+}
+
+@media (max-width: 600px) {
+  .approvals__tabs :deep(.ui-segmented__item) {
+    padding: 0 10px;
+  }
 }
 
 .approvals__banner {

@@ -58,6 +58,21 @@ export interface DemoAccount {
   wallets: DemoWallet[]
   agreements: DemoNote[]
   caps: DemoCap[]
+  stageHistory: DemoStageMove[]
+}
+
+export interface DemoStageMove {
+  stage: string
+  at: number
+  by: string
+  note: string
+}
+
+export interface DemoCheck {
+  key: string
+  note: string
+  by: string
+  at: number
 }
 
 export interface DemoWallet {
@@ -205,6 +220,7 @@ export interface DemoLedgerEntry {
   reference: string
   note: string
   by: string
+  walletId?: string | null
 }
 
 export interface DemoStockLot {
@@ -273,6 +289,7 @@ export interface DemoWorld {
   prospects: DemoProspect[]
   pipelines: Record<AccountRole, DemoStage[]>
   managers: DemoManager[]
+  checks: DemoCheck[]
 }
 
 export interface DemoTotals {
@@ -299,6 +316,7 @@ export const ROLE_TITLE: Record<AccountRole, string> = { partner: 'Partner', buy
 export const ROLE_PLURAL: Record<AccountRole, string> = { partner: 'Partners', buyer: 'Affiliates' }
 
 export const MANAGERS: DemoManager[] = [
+  { email: ADMIN, name: 'Admin', roles: ['accounts', 'money', 'fraud', 'presets'] },
   { email: 'alex.m@marshall.io', name: 'Alex Morozov', roles: ['accounts', 'presets'] },
   { email: 'kate.s@marshall.io', name: 'Kate Sokolova', roles: ['accounts'] },
   { email: 'den.f@marshall.io', name: 'Denis Fedorov', roles: ['money'] },
@@ -324,8 +342,8 @@ export const DEFAULT_PIPELINES: Record<AccountRole, DemoStage[]> = {
   ],
 }
 
-export function accountExtras(): Pick<DemoAccount, 'stage' | 'stageSince' | 'manager' | 'invitedBy' | 'telegram' | 'ips' | 'wallets' | 'agreements' | 'caps'> {
-  return { stage: 'active', stageSince: 0, manager: '', invitedBy: ADMIN, telegram: '', ips: [], wallets: [], agreements: [], caps: [] }
+export function accountExtras(): Pick<DemoAccount, 'stage' | 'stageSince' | 'manager' | 'invitedBy' | 'telegram' | 'ips' | 'wallets' | 'agreements' | 'caps' | 'stageHistory'> {
+  return { stage: 'active', stageSince: 0, manager: '', invitedBy: ADMIN, telegram: '', ips: [], wallets: [], agreements: [], caps: [], stageHistory: [] }
 }
 
 export function overlapsOf(world: DemoWorld, account: DemoAccount): DemoOverlap[] {
@@ -345,6 +363,79 @@ export function overlapsOf(world: DemoWorld, account: DemoAccount): DemoOverlap[
   return found
 }
 
+export function checkKey(first: string, second: string): string {
+  return [first, second].sort().join(':')
+}
+
+export interface OverlapPair {
+  key: string
+  accountId: string
+  otherId: string
+  overlaps: DemoOverlap[]
+  blocked: boolean
+  check: DemoCheck | null
+}
+
+export function overlapPairs(world: DemoWorld): OverlapPair[] {
+  const pairs = new Map<string, OverlapPair>()
+  for (const account of world.accounts) {
+    for (const overlap of overlapsOf(world, account)) {
+      const key = checkKey(account.id, overlap.otherId)
+      const known = pairs.get(key)
+      if (known) {
+        if (!known.overlaps.some((item) => item.kind === overlap.kind && item.value === overlap.value)) known.overlaps.push(overlap)
+        continue
+      }
+      const other = world.accounts.find((item) => item.id === overlap.otherId)
+      const newer = other && other.createdAt > account.createdAt ? other : account
+      const older = newer === account ? other : account
+      pairs.set(key, {
+        key,
+        accountId: newer.id,
+        otherId: older?.id ?? overlap.otherId,
+        overlaps: [overlap],
+        blocked: account.status === 'blocked' || other?.status === 'blocked',
+        check: world.checks.find((item) => item.key === key) ?? null,
+      })
+    }
+  }
+  return [...pairs.values()].sort((left, right) => Number(right.blocked) - Number(left.blocked) || right.overlaps.length - left.overlaps.length)
+}
+
+export interface PendingApprovals {
+  caps: DemoCap[]
+  wallets: { account: DemoAccount, wallet: DemoWallet }[]
+  checks: OverlapPair[]
+  total: number
+}
+
+export function pendingApprovals(world: DemoWorld): PendingApprovals {
+  const caps = world.accounts.flatMap((account) => account.caps.filter((cap) => cap.status === 'pending'))
+  const wallets = world.accounts.flatMap((account) => account.wallets.filter((wallet) => wallet.direction === 'out' && wallet.state === 'pending').map((wallet) => ({ account, wallet })))
+  const checks = overlapPairs(world).filter((pair) => pair.check === null)
+  return { caps, wallets, checks, total: caps.length + wallets.length + checks.length }
+}
+
+export interface StageHint {
+  stage: string
+  reason: string
+}
+
+export function stageHint(world: DemoWorld, account: DemoAccount): StageHint | null {
+  if (account.status !== 'active') return null
+  const today = startOfDay(world.now)
+  const week = daysOf(world, today - 6 * DAY, world.now + 1, account.id)
+  const busy = week.filter((day) => day.sold > 0 || day.leads > 0).length
+  const recent = account.role === 'buyer'
+    ? account.api?.lastLeadAt !== null && account.api?.lastLeadAt !== undefined && world.now - account.api.lastLeadAt < DAY
+    : week.some((day) => day.day >= today - DAY && day.sold > 0)
+  const verb = account.role === 'partner' ? 'Bought' : 'Sent'
+  if (['invited', 'integration', 'api', 'first_order', 'first_traffic', 'kyc'].includes(account.stage) && busy >= 5) return { stage: 'active', reason: `${verb} leads on ${busy} of the last 7 days` }
+  if (account.stage === 'stalled' && recent) return { stage: 'active', reason: `${verb} leads again` }
+  if (account.stage === 'active' && !recent && busy > 0) return { stage: 'stalled', reason: `No ${account.role === 'partner' ? 'purchases' : 'leads'} for over a day` }
+  return null
+}
+
 export function capFulfilment(account: DemoAccount): { done: number, total: number } {
   const finished = account.caps.filter((cap) => cap.status === 'approved' && cap.delivered !== null && cap.day !== null)
   return { done: finished.filter((cap) => (cap.delivered ?? 0) >= cap.capPerDay * 0.9).length, total: finished.length }
@@ -356,12 +447,20 @@ export function riskOf(world: DemoWorld, account: DemoAccount, cap?: DemoCap): D
   if (ageDays < 3) factors.push({ label: 'Brand new account', detail: `Created ${ageDays === 0 ? 'today' : `${ageDays} d ago`}`, points: 30 })
   else if (ageDays < 30) factors.push({ label: 'Young account', detail: `With us for ${ageDays} days`, points: 15 })
   else factors.push({ label: 'Long history', detail: `With us for ${ageDays} days`, points: -10 })
-  const fulfilment = capFulfilment(account)
-  if (fulfilment.total === 0) factors.push({ label: 'No caps delivered yet', detail: 'Nothing to judge by', points: 15 })
-  else {
-    const missed = fulfilment.total - fulfilment.done
-    const share = missed / fulfilment.total
-    factors.push({ label: share > 0.3 ? 'Often misses caps' : 'Delivers caps', detail: `${missed} of ${fulfilment.total} caps were not filled`, points: Math.round(share * 40) - (share < 0.15 ? 10 : 0) })
+  if (account.status === 'blocked') factors.push({ label: 'Blocked by the team', detail: account.notes || 'The account is closed', points: 60 })
+  if (account.role === 'buyer') {
+    const fulfilment = capFulfilment(account)
+    if (fulfilment.total === 0) factors.push({ label: 'No caps delivered yet', detail: 'Nothing to judge by', points: 15 })
+    else {
+      const missed = fulfilment.total - fulfilment.done
+      const share = missed / fulfilment.total
+      factors.push({ label: share > 0.3 ? 'Often misses caps' : 'Delivers caps', detail: `${missed} of ${fulfilment.total} caps were not filled`, points: Math.round(share * 40) - (share < 0.15 ? 10 : 0) })
+    }
+  } else {
+    const topUps = world.ledger.filter((entry) => entry.accountId === account.id && entry.type === 'deposit').length
+    factors.push(topUps === 0
+      ? { label: 'No top-ups yet', detail: 'We have not seen their money', points: 10 }
+      : { label: 'Tops up regularly', detail: `${topUps} top-up${topUps === 1 ? '' : 's'} in 30 days`, points: -10 })
   }
   const crCap = cap ?? account.caps.find((item) => item.realCr !== null)
   if (crCap && crCap.realCr !== null) {
@@ -1042,7 +1141,7 @@ export function createWorld(now: number): DemoWorld {
           id: uuid(random), accountId: account.id, vertical: account.verticals[0] ?? 'Crypto', country, model: random() < 0.6 ? 'CPL' : 'CPA', capPerDay,
           priceCents: Math.round(between(random, 3500, 6500) / 100) * 100, presetCr, declaredCr,
           realCr: Math.max(0.01, declaredCr - (account.id === buyers[1].id ? between(random, 0.03, 0.05) : between(random, -0.01, 0.015))),
-          requestedAt: now - (index + 2) * DAY - 5 * HOUR, day: today - (index + 1) * DAY, delivered, status: 'approved', decidedBy: account.manager, decisionNote: '',
+          requestedAt: now - (index + 2) * DAY - ((buyers.indexOf(account) * 7 + index * 3) % 11) * HOUR - ((buyers.indexOf(account) * 13 + index * 17) % 60) * 60_000, day: today - (index + 1) * DAY, delivered, status: 'approved', decidedBy: account.manager, decisionNote: '',
         })
       }
     }
@@ -1139,6 +1238,19 @@ export function createWorld(now: number): DemoWorld {
     { id: uuid(random), role: 'buyer', name: 'Flux Media', contact: 'team@fluxmedia.example', telegram: '@flux_media', stage: 'kyc', stageSince: now - 3 * DAY, manager: accountManagers[0]?.email ?? ADMIN, note: 'Facebook traffic for IT and ES.' },
     { id: uuid(random), role: 'buyer', name: 'Harbor Push', contact: 'hello@harborpush.example', telegram: '@lumen_ads_alt', stage: 'kyc', stageSince: now - 4 * HOUR, manager: accountManagers[1]?.email ?? ADMIN, note: 'Push traffic, asks for a test cap of 30.' },
   ]
+  for (const account of accounts) {
+    const moves: DemoStageMove[] = [{ stage: 'kyc', at: account.createdAt - 2 * DAY, by: account.manager, note: '' }]
+    if (account.stage !== 'kyc') moves.push({ stage: 'invited', at: account.createdAt, by: account.manager, note: 'Owner account created' })
+    if (!['kyc', 'invited'].includes(account.stage)) moves.push({ stage: account.stage, at: account.stageSince, by: 'System', note: '' })
+    account.stageHistory = moves
+    const source = account.wallets.find((item) => item.direction === 'in')
+    const payout = account.wallets.find((item) => item.direction === 'out' && item.state === 'verified')
+    for (const entry of ledger) {
+      if (entry.accountId !== account.id) continue
+      if (entry.type === 'deposit' && source) entry.walletId = source.id
+      if (entry.type === 'withdrawal' && payout) entry.walletId = payout.id
+    }
+  }
   push({ at: now - 20 * HOUR + 5 * 60_000, actor: 'System', actorKind: 'system', asAccount: null, category: 'security', text: 'New payout wallet matches the blocked account Vortex Capital', target: accountTarget(quantum ?? blocked), changes: [], ip: null })
   activity.sort((left, right) => right.at - left.at)
 
@@ -1151,6 +1263,7 @@ export function createWorld(now: number): DemoWorld {
     stock,
     activity,
     prospects,
+    checks: [],
     pipelines: { partner: DEFAULT_PIPELINES.partner.map((stage) => ({ ...stage })), buyer: DEFAULT_PIPELINES.buyer.map((stage) => ({ ...stage })) },
     managers,
   }

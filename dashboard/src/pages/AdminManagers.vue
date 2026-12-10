@@ -13,18 +13,10 @@
       <StatCard icon="mdi-account-group-outline" label="Managers" :value="String(managers.length)" :note="`${withRole('accounts')} on accounts`" />
       <StatCard icon="mdi-domain" label="Companies covered" :value="`${covered}/${demo.world.accounts.length}`" :note="uncovered ? `${uncovered} without a manager` : 'every company has one'" :tone="uncovered ? 'warning' : 'success'" />
       <StatCard icon="mdi-timer-sand" label="Work waiting" :value="String(waiting)" note="approvals and checks" tone="warning" to="/approvals" />
-      <StatCard icon="mdi-account-alert-outline" label="Stalled companies" :value="String(stalled)" note="to win back" :tone="stalled ? 'danger' : 'success'" to="/pipeline" />
+      <StatCard icon="mdi-account-alert-outline" label="Stuck companies" :value="String(stuck)" note="over the stage limit" :tone="stuck ? 'danger' : 'success'" to="/pipeline?stuck=1" />
     </StatGrid>
 
-    <section class="managers__roles" aria-label="Roles">
-      <div v-for="role in ROLES" :key="role.value" class="managers__role">
-        <span class="managers__role-icon"><v-icon :icon="role.icon" size="18" /></span>
-        <div>
-          <strong>{{ role.title }} <small>{{ withRole(role.value) }}</small></strong>
-          <p>{{ role.text }}</p>
-        </div>
-      </div>
-    </section>
+    <RoleCoverage />
 
     <div v-if="managers.length" class="managers__grid">
       <ManagerCard v-for="manager in managers" :key="manager.email" :manager="manager" :now="now" @toggle="toggleRole" />
@@ -39,15 +31,18 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { DemoManager, ManagerRole } from '@/adminDemo'
+import { pendingApprovals, type DemoManager, type ManagerRole } from '@/adminDemo'
 import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import AddManagerDialog from '@/components/admin/managers/AddManagerDialog.vue'
 import ManagerCard from '@/components/admin/managers/ManagerCard.vue'
-import { ROLES, roleInfo, stalledOf, workOf } from '@/components/admin/managers/managersModel'
+import { impactOf, stuckOf } from '@/components/admin/managers/managersModel'
+import RoleCoverage from '@/components/admin/managers/RoleCoverage.vue'
+import { lastHolder, roleInfo } from '@/components/admin/managers/roleModel'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { useViewport } from '@/viewport'
@@ -60,32 +55,30 @@ const adding = ref(false)
 const managers = computed(() => demo.world.managers)
 const covered = computed(() => demo.world.accounts.filter((account) => managers.value.some((manager) => manager.email === account.manager)).length)
 const uncovered = computed(() => demo.world.accounts.length - covered.value)
-const waiting = computed(() => {
-  const seen = new Set<string>()
-  let total = 0
-  for (const manager of managers.value) {
-    for (const item of workOf(demo.world, manager, now)) {
-      if (item.key === 'wallets' || item.key === 'risky' || item.key === 'checks') {
-        if (seen.has(item.key)) continue
-        seen.add(item.key)
-      }
-      if (item.key !== 'stalled' && item.key !== 'kyc') total += item.count
-    }
-  }
-  return total
-})
-const stalled = computed(() => managers.value.reduce((sum, manager) => sum + stalledOf(demo.world, manager).length, 0))
+const waiting = computed(() => pendingApprovals(demo.world).total)
+const stuck = computed(() => managers.value.reduce((sum, manager) => sum + stuckOf(demo.world, manager, now).length, 0))
 
 function withRole(role: ManagerRole): number {
   return managers.value.filter((manager) => manager.roles.includes(role)).length
 }
 
-function toggleRole(manager: DemoManager, role: ManagerRole): void {
+async function toggleRole(manager: DemoManager, role: ManagerRole): Promise<void> {
   const had = manager.roles.includes(role)
+  const info = roleInfo(role)
+  if (had && lastHolder(demo.world, manager, role)) {
+    const impact = impactOf(demo.world, role).text
+    const ok = await confirmAction({
+      title: `Remove the last ${info.title} holder?`,
+      text: `${manager.name} is the only one with the ${info.title} role. After this nobody has it: ${impact}. You can give the role to someone else at any time.`,
+      confirmLabel: 'Remove the role',
+      danger: true,
+    })
+    if (!ok) return
+  }
   const before = manager.roles.map((item) => roleInfo(item).title).join(', ') || 'none'
   manager.roles = had ? manager.roles.filter((item) => item !== role) : [...manager.roles, role]
   const after = manager.roles.map((item) => roleInfo(item).title).join(', ') || 'none'
-  demo.log('settings', `${had ? 'Removed' : 'Gave'} the ${roleInfo(role).title} role ${had ? 'from' : 'to'} ${manager.name}`, { kind: 'setting', id: manager.email, label: manager.name, path: '/managers' }, [
+  demo.log('settings', `${had ? 'Removed' : 'Gave'} the ${info.title} role ${had ? 'from' : 'to'} ${manager.name}`, { kind: 'setting', id: manager.email, label: manager.name, path: '/managers' }, [
     { field: 'Roles', from: before, to: after },
   ])
   showToast(`${manager.name}: ${after}`)
@@ -106,52 +99,6 @@ function add(name: string, email: string, roles: ManagerRole[]): void {
 
 .managers__figures {
   margin-bottom: 16px;
-}
-
-.managers__roles {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  margin-bottom: 18px;
-}
-
-.managers__role {
-  align-items: flex-start;
-  background: #fafaff;
-  border: 1px solid var(--lm-lavender);
-  border-radius: 14px;
-  display: flex;
-  gap: 12px;
-  padding: 12px 14px;
-}
-
-.managers__role-icon {
-  align-items: center;
-  background: var(--lm-lavender);
-  border-radius: 10px;
-  color: var(--lm-primary-deep);
-  display: inline-flex;
-  flex: none;
-  height: 34px;
-  justify-content: center;
-  width: 34px;
-}
-
-.managers__role strong {
-  font-size: 14px;
-}
-
-.managers__role small {
-  color: var(--lm-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.managers__role p {
-  color: var(--lm-muted);
-  font-size: 12.5px;
-  line-height: 1.4;
-  margin: 2px 0 0;
 }
 
 .managers__grid {

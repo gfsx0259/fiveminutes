@@ -75,11 +75,11 @@
     </div>
 
     <button
-      v-if="role === 'partner' || role === 'buyer'"
+      v-if="role === 'partner' || role === 'buyer' || role === 'admin'"
       type="button"
       class="lm-search"
       :class="{ 'lm-search--light': light }"
-      :title="`Search pages, actions, leads and orders · ${paletteShortcut}`"
+      :title="`${searchHint} · ${paletteShortcut}`"
       aria-label="Search"
       @click="openSearch"
     >
@@ -112,13 +112,13 @@
               'lm-nav__item--active': route.path === item.to,
               'lm-nav__item--attention': item.attention,
             }"
-            :title="item.title"
-            :aria-label="item.title"
+            :title="item.flagLabel ? `${item.title}: ${item.flagLabel}` : item.title"
+            :aria-label="item.flagLabel ? `${item.title}, ${item.flagLabel}` : item.title"
             @click="emit('navigate')"
           >
             <v-icon :icon="item.icon" size="18" />
             <span class="lm-nav__text">{{ item.title }}</span>
-            <span v-if="item.attention || item.flag" class="lm-nav__flag">{{ item.flag ?? 'Set up' }}</span>
+            <span v-if="item.attention || item.flag" class="lm-nav__flag" :class="{ 'lm-nav__flag--danger': item.flagTone === 'danger' }">{{ item.flag ?? 'Set up' }}</span>
           </router-link>
         </div>
       </div>
@@ -164,6 +164,7 @@ import { dollars } from '@/money'
 import { navSections, pageAllowed, type NavPage } from '@/navigation'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
 import { useSessionStore } from '@/stores/session'
+import { useAdminBadges } from '@/components/admin/shell/adminBadges'
 
 defineProps<{
   showToggle?: boolean
@@ -206,7 +207,15 @@ function onBuyLeads(): void {
 interface NavItem extends NavPage {
   attention?: boolean
   flag?: string
+  flagLabel?: string
+  flagTone?: 'warning' | 'danger'
 }
+
+const adminBadges = useAdminBadges(computed(() => session.payload?.user?.role === 'admin'))
+
+const searchHint = computed(() => (session.payload?.user?.role === 'admin'
+  ? 'Search companies, wallets, leads, pages and actions'
+  : 'Search pages, actions, leads and orders'))
 
 const sections = computed(() => {
   const user = session.payload?.user
@@ -216,11 +225,17 @@ const sections = computed(() => {
       title: section.title,
       items: section.pages
         .filter((page) => pageAllowed(page, session))
-        .map((page): NavItem => ({
-          ...page,
-          attention: user?.role === 'buyer' && page.to === '/integration' && user.integrationCompletedAt === null,
-          flag: user?.role === 'admin' && page.to === BALANCES_PATH && pending ? String(pending) : undefined,
-        })),
+        .map((page): NavItem => {
+          const badge = adminBadges.value[page.to]
+          const balances = user?.role === 'admin' && page.to === BALANCES_PATH && pending > 0
+          return {
+            ...page,
+            attention: user?.role === 'buyer' && page.to === '/integration' && user.integrationCompletedAt === null,
+            flag: badge ? String(badge.count) : balances ? String(pending) : undefined,
+            flagLabel: badge?.label ?? (balances ? `${pending} money ${pending === 1 ? 'request' : 'requests'} waiting` : undefined),
+            flagTone: badge?.tone,
+          }
+        }),
     }))
     .filter((section) => section.items.length > 0)
 })
@@ -277,3 +292,10 @@ const initials = computed(() => {
 
 
 </script>
+
+<style scoped>
+.lm-nav__flag--danger {
+  background: #e0436a;
+  color: #fff;
+}
+</style>

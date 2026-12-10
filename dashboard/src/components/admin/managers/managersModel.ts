@@ -1,13 +1,6 @@
-import { DAY, type DemoAccount, type DemoManager, type DemoWorld, type ManagerRole } from '@/adminDemo'
-import { capRequests, checkPairs } from '@/components/admin/approvals/approvalsModel'
-import { walletRows } from '@/components/admin/wallets/walletModel'
-
-export interface RoleInfo {
-  value: ManagerRole
-  title: string
-  icon: string
-  text: string
-}
+import { DAY, pendingApprovals, type DemoAccount, type DemoManager, type DemoWorld, type ManagerRole } from '@/adminDemo'
+import { capRequests } from '@/components/admin/approvals/approvalsModel'
+import { holdersOf, ROLES, type RoleInfo } from '@/components/admin/managers/roleModel'
 
 export interface WorkItem {
   key: string
@@ -15,17 +8,6 @@ export interface WorkItem {
   count: number
   to: string
   role: ManagerRole
-}
-
-export const ROLES: RoleInfo[] = [
-  { value: 'accounts', title: 'Accounts', icon: 'mdi-account-tie-outline', text: 'Affiliate manager: onboards companies, talks to them and brings back those who stopped.' },
-  { value: 'money', title: 'Money', icon: 'mdi-cash-multiple', text: 'Handles top-ups and withdrawals and verifies new payout wallets.' },
-  { value: 'fraud', title: 'Fraud', icon: 'mdi-shield-search', text: 'Reviews risky cap requests and companies that share wallets, IPs or Telegram.' },
-  { value: 'presets', title: 'Presets', icon: 'mdi-tune-variant', text: 'Owns the catalog: presets, prices and declared conversion rates.' },
-]
-
-export function roleInfo(role: ManagerRole): RoleInfo {
-  return ROLES.find((item) => item.value === role) ?? ROLES[0]
 }
 
 export function initials(name: string): string {
@@ -36,29 +18,55 @@ export function assignedTo(world: DemoWorld, manager: DemoManager): DemoAccount[
   return world.accounts.filter((account) => account.manager === manager.email)
 }
 
-export function stalledOf(world: DemoWorld, manager: DemoManager): DemoAccount[] {
-  return assignedTo(world, manager).filter((account) => account.stage === 'stalled' && account.status !== 'blocked')
+export function stuckOf(world: DemoWorld, manager: DemoManager, now: number): DemoAccount[] {
+  return assignedTo(world, manager).filter((account) => {
+    const limit = world.pipelines[account.role].find((stage) => stage.id === account.stage)?.stallDays ?? 0
+    return limit > 0 && account.status !== 'blocked' && now - account.stageSince > limit * DAY
+  })
 }
 
 export function workOf(world: DemoWorld, manager: DemoManager, now: number): WorkItem[] {
   const items: WorkItem[] = []
+  const email = encodeURIComponent(manager.email)
+  const pending = pendingApprovals(world)
   if (manager.roles.includes('accounts')) {
     const mine = assignedTo(world, manager)
-    const caps = capRequests(world, now).filter((item) => item.account.manager === manager.email).length
-    const stalled = stalledOf(world, manager).length
-    const kyc = world.prospects.filter((item) => item.manager === manager.email).length
-    items.push({ key: 'caps', text: 'cap requests of their companies', count: caps, to: '/approvals', role: 'accounts' })
-    items.push({ key: 'stalled', text: 'stalled companies to win back', count: stalled, to: '/pipeline', role: 'accounts' })
-    items.push({ key: 'kyc', text: 'companies in KYC', count: kyc + mine.filter((account) => account.stage === 'kyc').length, to: '/pipeline', role: 'accounts' })
+    const ids = new Set(mine.map((account) => account.id))
+    items.push({ key: 'caps', text: 'cap requests of their companies', count: pending.caps.filter((cap) => ids.has(cap.accountId)).length, to: '/approvals?tab=caps', role: 'accounts' })
+    items.push({ key: 'stuck', text: 'companies stuck in a stage', count: stuckOf(world, manager, now).length, to: `/pipeline?manager=${email}&stuck=1`, role: 'accounts' })
+    items.push({ key: 'kyc', text: 'companies in KYC', count: world.prospects.filter((item) => item.manager === manager.email).length + mine.filter((account) => account.stage === 'kyc').length, to: `/pipeline?manager=${email}`, role: 'accounts' })
   }
   if (manager.roles.includes('money')) {
-    items.push({ key: 'wallets', text: 'payout wallets to verify', count: walletRows(world).filter((row) => row.direction === 'out' && row.state === 'pending').length, to: '/approvals?tab=wallets', role: 'money' })
+    items.push({ key: 'wallets', text: 'payout wallets to verify', count: pending.wallets.length, to: '/approvals?tab=wallets', role: 'money' })
   }
   if (manager.roles.includes('fraud')) {
-    items.push({ key: 'risky', text: 'high-risk cap requests', count: capRequests(world, now).filter((item) => item.risk.level === 'high').length, to: '/approvals', role: 'fraud' })
-    items.push({ key: 'checks', text: 'company checks open', count: checkPairs(world, now).filter((pair) => !pair.checked).length, to: '/approvals?tab=checks', role: 'fraud' })
+    items.push({ key: 'risky', text: 'high-risk cap requests', count: capRequests(world, now).filter((item) => item.risk.level === 'high').length, to: '/approvals?tab=caps', role: 'fraud' })
+    items.push({ key: 'checks', text: 'company checks open', count: pending.checks.length, to: '/approvals?tab=checks', role: 'fraud' })
   }
   return items.filter((item) => item.count > 0)
+}
+
+export interface RoleCoverage {
+  role: RoleInfo
+  holders: DemoManager[]
+  impact: string
+  to: string
+}
+
+export function impactOf(world: DemoWorld, role: ManagerRole): { text: string, to: string } {
+  const pending = pendingApprovals(world)
+  const count = (value: number, one: string, many: string): string => (value ? `${value} ${value === 1 ? one : many} will wait` : `new ${many} will wait`)
+  if (role === 'fraud') return { text: count(pending.checks.length, 'check', 'checks'), to: '/approvals?tab=checks' }
+  if (role === 'money') return { text: count(pending.wallets.length, 'payout wallet', 'payout wallets'), to: '/approvals?tab=wallets' }
+  if (role === 'accounts') return { text: 'new companies will have no affiliate manager', to: '/companies' }
+  return { text: 'nobody owns presets, prices and declared CR', to: '/presets' }
+}
+
+export function coverageOf(world: DemoWorld): RoleCoverage[] {
+  return ROLES.map((role) => {
+    const impact = impactOf(world, role.value)
+    return { role, holders: holdersOf(world, [role.value]), impact: impact.text, to: impact.to }
+  })
 }
 
 export function lastActionOf(world: DemoWorld, manager: DemoManager): { at: number, text: string } | null {

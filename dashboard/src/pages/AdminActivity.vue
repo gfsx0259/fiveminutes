@@ -41,11 +41,9 @@
           </button>
         </div>
         <div class="admin-activity__find">
+          <UiSelect v-model="actorModel" :items="actorItems" placeholder="Who: anyone" empty-label="Who: anyone" clearable class="admin-activity__who" />
           <UiSearch v-model="filter.search" placeholder="Text, email, account or IP" class="admin-activity__search" />
           <UiFilterMenu :count="menuCount" @reset="resetFilters">
-            <UiLabeledField label="Who did it">
-              <UiSelect v-model="actorModel" :items="actorItems" placeholder="Anyone" empty-label="Anyone" clearable />
-            </UiLabeledField>
             <UiLabeledField label="Account">
               <AccountPicker v-model="accountModel" placeholder="Any account" empty-label="Any account" clearable />
             </UiLabeledField>
@@ -91,19 +89,19 @@ import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import ActivityCategoryBar from '@/components/admin/activity/ActivityCategoryBar.vue'
 import ActivityTimeline from '@/components/admin/activity/ActivityTimeline.vue'
 import {
-  ACTORS,
   CATEGORIES,
   EXPORT_COLUMNS,
   QUICK_VIEWS,
-  actorView,
   categoryView,
   emailsOf,
   exportCellOf,
-  isActor,
+  isWho,
   isCategory,
   isQuickView,
   matchesActivity,
   matchesQuick,
+  whoItems,
+  whoTitle,
   type ActivityFilter,
 } from '@/components/admin/activity/activityModel'
 import AccountPicker from '@/components/admin/ledger/AccountPicker.vue'
@@ -137,17 +135,17 @@ let clock: ReturnType<typeof setInterval> | undefined
 
 const filter = reactive<ActivityFilter>({ category: '', actor: '', account: '', search: '', quick: '' })
 
-const actorItems = ACTORS.map((item) => ({ title: item.label, value: item.value }))
+const actorItems = computed(() => whoItems(demo.world.managers))
 
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const pickedAccount = computed(() => demo.account(filter.account))
 const accountEmails = computed(() => (pickedAccount.value ? emailsOf(pickedAccount.value) : null))
 
 const inPeriod = computed(() => demo.world.activity.filter((entry) => entry.at >= period.value.from && entry.at < period.value.to))
-const shown = computed(() => inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value)))
+const shown = computed(() => inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers)))
 
 const categoryItems = computed(() => {
-  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, 'category'))
+  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers, 'category'))
   return [
     { value: '' as const, label: 'All', icon: 'mdi-format-list-bulleted', count: base.length },
     ...CATEGORIES.map((item) => ({ value: item.value, label: item.label, icon: item.icon, count: base.filter((entry) => entry.category === item.value).length })),
@@ -155,7 +153,7 @@ const categoryItems = computed(() => {
 })
 
 const quickItems = computed(() => {
-  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, 'quick'))
+  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers, 'quick'))
   return QUICK_VIEWS.map((item) => ({ ...item, count: base.filter((entry) => matchesQuick(entry, item.value)).length }))
 })
 
@@ -173,7 +171,7 @@ const categoryModel = computed({
 const actorModel = computed({
   get: () => filter.actor || null,
   set: (value: string | null) => {
-    filter.actor = isActor(value) ? value : ''
+    filter.actor = isWho(value, demo.world.managers) ? value : ''
   },
 })
 
@@ -184,21 +182,21 @@ const accountModel = computed({
   },
 })
 
-const menuCount = computed(() => (filter.actor ? 1 : 0) + (filter.account ? 1 : 0))
+const menuCount = computed(() => (filter.account ? 1 : 0))
 
 const chips = computed(() => [
-  ...(filter.actor ? [{ key: 'actor', label: `By ${actorView(filter.actor).label.toLowerCase()}` }] : []),
+  ...(filter.actor ? [{ key: 'actor', label: `Who: ${whoTitle(filter.actor, demo.world.managers)}` }] : []),
   ...(pickedAccount.value ? [{ key: 'account', label: `Account: ${pickedAccount.value.name}` }] : []),
 ])
 
 const resetKey = computed(() => JSON.stringify([filter, choice.value]))
 
-const latestOutside = computed(() => demo.world.activity.find((entry) => entry.at < period.value.from && matchesActivity(entry, filter, accountEmails.value)) ?? null)
+const latestOutside = computed(() => demo.world.activity.find((entry) => entry.at < period.value.from && matchesActivity(entry, filter, accountEmails.value, demo.world.managers)) ?? null)
 const monthStart = computed(() => choicePeriodOf({ key: '30', from: '', to: '' }, now.value).from)
 
 const emptyText = computed(() => {
   const what = filter.category ? `${categoryView(filter.category).label.toLowerCase()} events` : 'events'
-  const by = filter.actor ? ` by ${actorView(filter.actor).label.toLowerCase()}` : ''
+  const by = filter.actor ? ` by ${whoTitle(filter.actor, demo.world.managers)}` : ''
   const of = pickedAccount.value ? ` for ${pickedAccount.value.name}` : ''
   const latest = latestOutside.value ? ` The latest one was on ${stamp(latestOutside.value.at)}.` : ''
   return `No ${what}${by}${of} match in this period.${latest}`
@@ -208,7 +206,7 @@ function readQuery(): void {
   const query = route.query
   const category = isCategory(query.category) ? query.category : ''
   const account = typeof query.account === 'string' && demo.account(query.account) ? query.account : ''
-  const actor = isActor(query.actor) ? query.actor : ''
+  const actor = isWho(query.who, demo.world.managers) ? query.who : ''
   const quick = isQuickView(query.view) ? query.view : ''
   const search = typeof query.q === 'string' ? query.q : ''
   if (category !== filter.category) filter.category = category
@@ -222,7 +220,7 @@ function writeQuery(): void {
   const next: Record<string, string> = {}
   if (filter.account) next.account = filter.account
   if (filter.category) next.category = filter.category
-  if (filter.actor) next.actor = filter.actor
+  if (filter.actor) next.who = filter.actor
   if (filter.quick) next.view = filter.quick
   if (filter.search.trim()) next.q = filter.search.trim()
   replacePageQuery(router, route, next)
@@ -352,6 +350,10 @@ onUnmounted(() => {
   width: 280px;
 }
 
+.admin-activity__who {
+  width: 200px;
+}
+
 .admin-activity__category {
   width: 100%;
 }
@@ -373,6 +375,15 @@ onUnmounted(() => {
   .admin-activity__find {
     margin-left: 0;
     width: 100%;
+  }
+
+  .admin-activity__find {
+    flex-wrap: wrap;
+  }
+
+  .admin-activity__who {
+    flex: 1 1 100%;
+    width: auto;
   }
 
   .admin-activity__search {

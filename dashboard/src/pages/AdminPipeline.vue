@@ -80,13 +80,17 @@
       :world="demo.world"
       :now="now"
       @close="prospectId = null"
-      @create="createOwner"
+      @create="ownerFor = $event"
       @move="moveProspect"
       @manager="setProspectManager"
       @note="setProspectNote"
     />
 
-    <AddCompanyDialog :open="adding" :role="role" :world="demo.world" :me="me" @close="adding = false" @add="addCompany" />
+    <CreateOwnerDialog :prospect="ownerFor" :world="demo.world" @close="ownerFor = null" @confirm="createOwner" />
+
+    <StopReasonDialog :subject="stageMove.stopping.value" :stage-title="stageMove.stopTitle.value" @close="stageMove.stopping.value = null" @submit="stageMove.confirmStop" />
+
+    <AddCompanyDialog :open="adding" :role="role" @close="adding = false" @added="onAdded" />
 
     <StagesDialog :open="editing" :role="role" :stages="stages" :counts="counts" @close="editing = false" @save="saveStages" @reset="resetToDefault" />
   </div>
@@ -96,14 +100,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ROLE_PLURAL, ROLE_TITLE, type AccountRole, type DemoProspect, type DemoStage } from '@/adminDemo'
-import AddCompanyDialog from '@/components/admin/pipeline/AddCompanyDialog.vue'
+import AddCompanyDialog, { type AddedCompany } from '@/components/admin/accounts/AddCompanyDialog.vue'
+import CreateOwnerDialog from '@/components/admin/pipeline/CreateOwnerDialog.vue'
+import StopReasonDialog from '@/components/admin/pipeline/StopReasonDialog.vue'
+import { useStageMove } from '@/components/admin/pipeline/useStageMove'
 import PipelineColumn from '@/components/admin/pipeline/PipelineColumn.vue'
 import PipelineFigures from '@/components/admin/pipeline/PipelineFigures.vue'
 import ProspectSheet from '@/components/admin/pipeline/ProspectSheet.vue'
 import StagesDialog from '@/components/admin/pipeline/StagesDialog.vue'
 import WinBackDialog from '@/components/admin/pipeline/WinBackDialog.vue'
 import {
-  addProspect,
   cardsOf,
   columnsOf,
   createOwnerAccount,
@@ -112,7 +118,6 @@ import {
   managerInitials,
   managerName,
   matches,
-  moveCard,
   resetStages,
   STOPPED_STAGE,
   stageIsStuck,
@@ -144,13 +149,11 @@ const router = useRouter()
 const now = useNow()
 const { mobile } = useViewport()
 
-const manager = ref('')
 const search = ref('')
-const stuckOnly = ref(false)
 const draggingKey = ref<string | null>(null)
 const winning = ref<PipelineCard | null>(null)
 const prospectId = ref<string | null>(null)
-const adding = ref(false)
+const ownerFor = ref<DemoProspect | null>(null)
 const editing = ref(false)
 const openStage = ref(FIRST_STAGE)
 const boardEl = ref<HTMLElement | null>(null)
@@ -162,6 +165,23 @@ const me = computed(() => {
   const email = session.payload?.user?.email ?? ''
   return demo.world.managers.some((item) => item.email === email) ? email : demo.world.managers[0]?.email ?? ''
 })
+
+const manager = computed({
+  get: () => (typeof route.query.manager === 'string' ? route.query.manager : ''),
+  set: (value: string | null) => setQuery({ manager: value || null }),
+})
+
+const stuckOnly = computed({
+  get: () => route.query.stuck === '1',
+  set: (value: boolean) => setQuery({ stuck: value ? '1' : null }),
+})
+
+const adding = computed({
+  get: () => route.query.add === '1',
+  set: (value: boolean) => setQuery({ add: value ? '1' : null }),
+})
+
+const stageMove = useStageMove()
 
 const managerItems = computed(() => [
   { title: 'Only mine', value: me.value },
@@ -189,14 +209,25 @@ watch([role, stages], () => {
   if (!stages.value.some((stage) => stage.id === openStage.value)) openStage.value = stages.value[0]?.id ?? FIRST_STAGE
 }, { immediate: true })
 
+function setQuery(patch: Record<string, string | null>): void {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value) next[key] = value
+    else delete next[key]
+  }
+  void router.replace({ path: route.path, query: next })
+}
+
 function setType(value: string): void {
-  void router.replace({ query: { ...route.query, type: value } })
+  setQuery({ type: value })
 }
 
 function resetFilters(): void {
-  manager.value = ''
   search.value = ''
-  stuckOnly.value = false
+  setQuery({ manager: null, stuck: null })
 }
 
 function managerLabel(email: string): string {
@@ -207,17 +238,13 @@ function managerFull(email: string): string {
   return managerName(demo.world, email) || 'No manager'
 }
 
-function stageTitle(id: string): string {
-  return stages.value.find((stage) => stage.id === id)?.title ?? id
-}
-
 function showStopped(): void {
   openStage.value = STOPPED_STAGE
   void nextTick(() => boardEl.value?.scrollTo({ left: boardEl.value.scrollWidth, behavior: 'smooth' }))
 }
 
 function open(card: PipelineCard): void {
-  if (card.kind === 'account') void router.push(`/companies?account=${card.id}`)
+  if (card.kind === 'account') void router.push(`/companies?account=${card.id}&type=${type.value}`)
   else prospectId.value = card.id
 }
 
@@ -226,7 +253,7 @@ function move(card: PipelineCard, stageId: string): void {
     showToast({ title: 'Create the owner account first', lines: ['A company in KYC moves on once it has an account.'], tone: 'error' })
     return
   }
-  if (moveCard(demo, card, stageId)) showToast(`${card.name} moved to ${stageTitle(stageId)}`)
+  stageMove.request({ id: card.id, name: card.name, role: card.role, stage: card.stage }, stageId)
 }
 
 function drop(stageId: string): void {
@@ -260,21 +287,32 @@ function saveWinBack(card: PipelineCard, text: string): void {
 }
 
 function createOwner(item: DemoProspect): void {
-  const account = createOwnerAccount(demo, item)
+  ownerFor.value = null
   prospectId.value = null
+  const account = createOwnerAccount(demo, item, session.payload?.user?.email ?? 'admin')
   showToast({
     title: `Owner account created for ${account.name}`,
     lines: [`Invitation goes to ${account.email}`],
-    action: { label: 'Open company', run: () => { void router.push(`/companies?account=${account.id}`) } },
+    action: { label: 'Open company', run: () => { void router.push(`/companies?account=${account.id}&type=${type.value}`) } },
   })
 }
 
-function addCompany(input: Parameters<typeof addProspect>[1]): void {
-  const created = addProspect(demo, input)
+function onAdded(result: AddedCompany): void {
   adding.value = false
-  if (created.role !== role.value) void router.replace({ query: { ...route.query, type: created.role === 'buyer' ? 'affiliate' : 'partner' } })
-  openStage.value = FIRST_STAGE
-  showToast(`${created.name} added to ${stageTitle(FIRST_STAGE)}`)
+  const added = result.kind === 'prospect' ? result.prospect : result.account
+  const next = added.role === 'buyer' ? 'affiliate' : 'partner'
+  if (next !== type.value) setQuery({ type: next, add: null })
+  if (result.kind === 'prospect') {
+    openStage.value = FIRST_STAGE
+    showToast({ title: `${added.name} added to KYC`, action: { label: 'Open', run: () => { prospectId.value = added.id } } })
+    return
+  }
+  openStage.value = result.account.stage
+  showToast({
+    title: `Owner account created for ${added.name}`,
+    lines: [`Invitation goes to ${result.account.email}`],
+    action: { label: 'Open company', run: () => { void router.push(`/companies?account=${added.id}&type=${next}`) } },
+  })
 }
 
 function saveStages(next: DemoStage[]): void {

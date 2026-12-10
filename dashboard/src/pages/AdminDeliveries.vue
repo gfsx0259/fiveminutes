@@ -270,7 +270,7 @@ const statusModel = computed({
 
 const inWindow = computed(() => demo.world.deliveries.filter((delivery) => delivery.at >= from.value))
 const allTotals = computed(() => deliveryTotals(inWindow.value))
-const problems = computed(() => crmProblems(demo.partners, demo.world.deliveries, inWindow.value, demo.world.activity))
+const problems = computed(() => crmProblems(demo.partners, demo.world.deliveries, inWindow.value, demo.world.activity, demo.world, now.value))
 const connections = computed(() => demo.partners.filter((item) => item.crm && item.crm.state !== 'none').length)
 
 function matchesBase(delivery: DemoDelivery): boolean {

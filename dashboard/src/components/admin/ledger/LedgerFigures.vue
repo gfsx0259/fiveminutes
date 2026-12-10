@@ -96,7 +96,7 @@ const cards = computed((): Card[] => {
       label: 'Paid to affiliates',
       hint: 'Affiliates earn the price minus the platform fee for delivered CPL and approved CPA leads',
       amount: money(totals.buyer_credit.cents),
-      note: totals.buyer_credit.count ? `${countText(totals.buyer_credit.leads, 'lead', 'leads')} · ${countText(totals.buyer_credit.accounts, 'buyer', 'buyers')}` : 'None in this period',
+      note: totals.buyer_credit.count ? `${countText(totals.buyer_credit.leads, 'lead', 'leads')} · ${countText(totals.buyer_credit.accounts, 'affiliate', 'affiliates')}` : 'None in this period',
       tone: 'info',
       quiet: totals.buyer_credit.count === 0,
     },

@@ -16,6 +16,11 @@
             <span class="crm-problem__chip" :data-kind="problem.kind">{{ KIND_LABEL[problem.kind] }}</span>
           </div>
           <span class="crm-problem__where">{{ problem.partner.crm?.adapter }} · {{ hostOf(problem.partner.crm?.endpoint ?? '') }}</span>
+          <span class="crm-problem__manager">
+            <v-icon icon="mdi-account-tie-outline" size="15" />
+            <template v-if="problem.manager">Manager <RouterLink :to="{ path: '/companies', query: { manager: problem.manager.email } }">{{ problem.manager.name }}</RouterLink></template>
+            <template v-else>No manager yet · <RouterLink :to="cardLink(problem)">assign one</RouterLink></template>
+          </span>
 
           <div class="crm-problem__facts">
             <span v-if="problem.kind === 'paused'" class="crm-problem__fact">
@@ -35,6 +40,11 @@
             <span v-if="problem.kind === 'paused' && problem.bad > 0" class="crm-problem__fact">
               <v-icon icon="mdi-tray-alert" size="16" />
               <span>{{ countText(problem.bad, 'failed push waits', 'failed pushes wait') }} for a resend</span>
+            </span>
+
+            <span class="crm-problem__fact" :class="{ 'crm-problem__fact--money': problem.stakeLeads > 0 }">
+              <v-icon icon="mdi-cash-clock" size="16" />
+              <span>{{ stakeText(problem) }}</span>
             </span>
 
             <span class="crm-problem__fact" :title="problem.lastDeliveredAt ? stamp(problem.lastDeliveredAt) : undefined">
@@ -75,7 +85,8 @@
             Pause deliveries
           </UiButton>
           <UiButton variant="ghost" icon="mdi-filter-outline" @click="emit('show', problem)">Show pushes</UiButton>
-          <UiButton variant="ghost" icon="mdi-open-in-new" @click="router.push(accountPath(problem.partner))">Open partner</UiButton>
+          <UiButton variant="outline" icon="mdi-message-text-outline" class="crm-problem__message" @click="writeToPartner(problem)">Message to the partner</UiButton>
+          <UiButton variant="ghost" icon="mdi-open-in-new" :to="cardLink(problem)">CRM settings</UiButton>
         </div>
       </li>
     </ul>
@@ -92,18 +103,21 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { accountPath } from '@/adminDemo'
+import { RouterLink } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { showToast } from '@/composables/useToast'
+import { copyText } from '@/copyText'
 import { stamp } from '@/dates'
 import {
   agoText,
   countText,
   hostOf,
   httpText,
+  partnerMessage,
   percentText,
   spanText,
+  stakeText,
   type CrmProblem,
   type ProblemKind,
 } from './deliveryView'
@@ -130,7 +144,15 @@ const emit = defineEmits<{
   show: [problem: CrmProblem]
 }>()
 
-const router = useRouter()
+
+function cardLink(problem: CrmProblem): { path: string, query: Record<string, string> } {
+  return { path: '/companies', query: { account: problem.partner.id, tab: 'integration' } }
+}
+
+async function writeToPartner(problem: CrmProblem): Promise<void> {
+  const ok = await copyText(partnerMessage(problem, props.now, props.windowPhrase))
+  showToast(ok ? { title: 'Message copied', lines: [`Paste it into the chat with ${problem.partner.name}`] } : 'Copy unavailable')
+}
 
 const subtitle = computed(() => {
   const count = props.problems.length
@@ -254,6 +276,30 @@ const healthyLine = computed(() => {
   white-space: nowrap;
 }
 
+.crm-problem__manager {
+  align-items: center;
+  color: var(--lm-muted);
+  display: inline-flex;
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+.crm-problem__manager a {
+  color: var(--lm-primary-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.crm-problem__manager a:hover {
+  text-decoration: underline;
+}
+
+.crm-problem__fact--money,
+.crm-problem__fact--money .v-icon {
+  color: #b82732;
+  font-weight: 600;
+}
+
 .crm-problem__facts {
   color: var(--lm-foreground);
   display: flex;
@@ -318,7 +364,7 @@ const healthyLine = computed(() => {
 .crm-problem__actions {
   align-items: center;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
 }
@@ -352,7 +398,7 @@ const healthyLine = computed(() => {
   justify-content: center;
 }
 
-@container (max-width: 1080px) {
+@container (max-width: 1280px) {
   .crm-problem {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -371,6 +417,10 @@ const healthyLine = computed(() => {
   .crm-problem__actions :deep(.ui-btn) {
     min-width: 0;
     width: 100%;
+  }
+
+  .crm-problem__actions :deep(.crm-problem__message) {
+    grid-column: 1 / -1;
   }
 
   .crm-problem__error {

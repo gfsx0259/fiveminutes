@@ -12,8 +12,8 @@
             <span>{{ entry.target.label }}</span>
           </RouterLink>
         </template>
-        <span class="activity-entry__actor" :data-kind="entry.actorKind" :title="actor.label">
-          <v-icon :icon="actor.icon" size="14" />
+        <span class="activity-entry__actor" :data-kind="entry.actorKind" :title="actorTitle(entry.actorKind)">
+          <v-icon :icon="actorIcon(entry.actorKind)" size="14" />
           <span>{{ entry.actorKind === 'system' ? 'System' : `by ${entry.actor}` }}</span>
         </span>
         <span v-if="entry.asAccount && !entry.text.includes(entry.asAccount)" class="activity-entry__as" title="Done while signed in as the account owner">
@@ -21,6 +21,9 @@
           <span>as {{ entry.asAccount }}</span>
         </span>
         <span v-if="entry.ip" class="activity-entry__ip">IP {{ entry.ip }}</span>
+        <RouterLink v-if="extraLink" :to="extraLink.to" class="activity-entry__more">
+          <v-icon :icon="extraLink.icon" size="13" />{{ extraLink.label }}
+        </RouterLink>
         <RouterLink v-if="ledgerLink" :to="ledgerLink" class="activity-entry__more">
           Transactions<v-icon icon="mdi-arrow-right" size="13" />
         </RouterLink>
@@ -42,7 +45,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { DemoActivity } from '@/adminDemo'
 import AccountLink from '@/components/admin/AccountLink.vue'
-import { actorView, categoryView, targetIcon } from '@/components/admin/activity/activityModel'
+import { actorIcon, actorTitle, categoryView, extraLinkOf, targetIcon } from '@/components/admin/activity/activityModel'
 import { stamp } from '@/dates'
 import { timeOf } from '@/purchases'
 
@@ -52,7 +55,7 @@ const props = defineProps<{
 }>()
 
 const category = computed(() => categoryView(props.entry.category))
-const actor = computed(() => actorView(props.entry.actorKind))
+const extraLink = computed(() => extraLinkOf(props.entry))
 
 const ledgerLink = computed(() => {
   const target = props.entry.target
@@ -88,24 +91,14 @@ const ledgerLink = computed(() => {
   --tile-fg: var(--success-strong);
 }
 
-.activity-entry[data-category='marketplace'] {
-  --tile-bg: #e8efff;
-  --tile-fg: #345caa;
-}
-
-.activity-entry[data-category='settings'] {
-  --tile-bg: #eef0f6;
-  --tile-fg: var(--lm-muted);
-}
-
 .activity-entry[data-category='security'] {
-  --tile-bg: #ffe7eb;
-  --tile-fg: #c42f50;
+  --tile-bg: var(--yellow-soft);
+  --tile-fg: var(--yellow-strong);
 }
 
 .activity-entry[data-category='integrations'] {
-  --tile-bg: var(--yellow-soft);
-  --tile-fg: var(--yellow-strong);
+  --tile-bg: #e8efff;
+  --tile-fg: #345caa;
 }
 
 .activity-entry__icon {

@@ -129,7 +129,7 @@ import UiRowList from '@/components/ui/UiRowList.vue'
 import { dollars } from '@/money'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { prepareTableHeaders } from '@/tableHeaders'
-import { useViewport } from '@/viewport'
+import { useCompactTableActions, useViewport } from '@/viewport'
 import ZoneBar from './ZoneBar.vue'
 import { countText, lotTitle, shelfPills, type LotStats } from './stockView'
 
@@ -156,6 +156,7 @@ const selected = defineModel<string[]>('selected', { default: () => [] })
 const demo = useAdminDemoStore()
 const router = useRouter()
 const { mobile } = useViewport()
+const narrow = useCompactTableActions()
 const sortBy = ref<{ key: string, order: 'asc' | 'desc' }[]>([])
 
 const rows = computed((): LotRow[] => props.stats.map((stats) => ({
@@ -182,7 +183,7 @@ const headers = computed(() => prepareTableHeaders([
   { title: 'Sold', key: 'sold', align: 'end' as const },
   { title: 'Shelf value', key: 'value', align: 'end' as const },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
-], { lot: 150, supplier: 150, count: 80, shelf: 280, sold: 60, value: 100, actions: 84 }))
+].filter((header) => !narrow.value || header.key !== 'sold'), { lot: 136, supplier: 130, count: 70, shelf: 200, sold: 56, value: 92, actions: 80 }))
 
 function rowProps({ item }: { item: LotRow }): Record<string, unknown> {
   return item.stats.lot.onSale ? {} : { class: 'lots__row--off' }
@@ -304,10 +305,15 @@ function onMenu(id: string, stats: LotStats): void {
   font-weight: 600;
 }
 
+:deep(.lots__grid th),
+:deep(.lots__grid td) {
+  padding-inline: 10px !important;
+}
+
 .lot-pills {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
 }
 
 .lot-pill {

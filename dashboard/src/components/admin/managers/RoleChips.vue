@@ -17,7 +17,7 @@
 
 <script setup lang="ts">
 import type { ManagerRole } from '@/adminDemo'
-import { ROLES } from '@/components/admin/managers/managersModel'
+import { ROLES } from '@/components/admin/managers/roleModel'
 
 defineProps<{
   modelValue: ManagerRole[]

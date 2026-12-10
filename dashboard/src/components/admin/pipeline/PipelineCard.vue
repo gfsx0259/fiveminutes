@@ -37,6 +37,12 @@
       {{ terms.stopLabel[0].toUpperCase() + terms.stopLabel.slice(1) }} {{ ago(card.lastAt, now) }}
     </p>
 
+    <button v-if="hint" type="button" class="pcard__hint" :title="`${hint.reason}. Move to ${hintTitle}?`" @click.stop="emit('move', card, hint.stage)">
+      <v-icon icon="mdi-arrow-right-bold-circle-outline" size="15" />
+      <span>{{ hint.reason }}</span>
+      <b>Move to {{ hintTitle }}</b>
+    </button>
+
     <footer class="pcard__badges">
       <span class="pcard__badge pcard__badge--days" :class="{ 'pcard__badge--bad': stuck }" :title="stuck ? `Over the ${stage.stallDays} d limit for this stage` : 'Time in this stage'">
         <v-icon :icon="stuck ? 'mdi-timer-alert-outline' : 'mdi-timer-sand'" size="13" />{{ days === 0 ? 'Today' : `${days} d` }}
@@ -88,6 +94,8 @@ const terms = computed(() => ROLE_TERMS[props.card.role])
 const days = computed(() => daysIn(props.card.since, props.now))
 const stuck = computed(() => props.stage.stallDays > 0 && days.value > props.stage.stallDays)
 const stopped = computed(() => props.stage.id === STOPPED_STAGE)
+const hint = computed(() => (props.card.hint && props.card.hint.stage !== props.card.stage ? props.card.hint : null))
+const hintTitle = computed(() => props.stages.find((stage) => stage.id === hint.value?.stage)?.title ?? '')
 
 const menu = computed((): UiActionMenuItem[] => [
   { id: 'open', title: props.card.kind === 'account' ? 'Open company card' : 'Open details', icon: 'mdi-open-in-new' },
@@ -297,6 +305,43 @@ function onDragStart(event: DragEvent): void {
   line-height: 1;
   margin-left: auto;
   padding: 5px 10px 5px 8px;
+}
+
+.pcard__hint {
+  align-items: flex-start;
+  background: #eefaf5;
+  border: 1px solid #c6eadb;
+  border-radius: 10px;
+  color: var(--success-strong);
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: 12px;
+  gap: 2px 6px;
+  line-height: 1.35;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.pcard__hint .v-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.pcard__hint span {
+  color: var(--lm-foreground);
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.pcard__hint b {
+  flex: 0 0 100%;
+  padding-left: 21px;
+}
+
+.pcard__hint:hover {
+  border-color: var(--success-strong);
 }
 
 .pcard__win:hover {

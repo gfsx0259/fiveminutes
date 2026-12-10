@@ -36,7 +36,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ROLE_TITLE, type DemoAccount } from '@/adminDemo'
-import { accountManagers, accountTarget, dayDate, personName, queryOfType } from '@/components/admin/accounts/accountFacts'
+import { accountManagers, dayDate, personName, queryOfType } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
 import CopyableText from '@/components/CopyableText.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -60,10 +60,8 @@ const manager = computed({
   set: (value: string | null) => {
     const next = value ?? ''
     if (next === props.account.manager) return
-    const from = personName(demo.world, props.account.manager)
-    props.account.manager = next
+    demo.assignManager(props.account.id, next)
     const to = personName(demo.world, next)
-    demo.log('accounts', next ? `Assigned ${to} as the manager of ${props.account.name}` : `Removed the manager of ${props.account.name}`, accountTarget(props.account), [{ field: 'Manager', from, to }])
     showToast(next ? `${to} manages ${props.account.name} now` : `${props.account.name} has no manager now`)
   },
 })

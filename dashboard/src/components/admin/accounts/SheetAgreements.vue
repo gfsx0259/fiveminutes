@@ -48,14 +48,12 @@ import { showToast } from '@/composables/useToast'
 import { COUNTRY_SELECT_ITEMS, countryName } from '@/countries'
 import { stamp } from '@/dates'
 import { useAdminDemoStore } from '@/stores/adminDemo'
-import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{
   account: DemoAccount
 }>()
 
 const demo = useAdminDemoStore()
-const session = useSessionStore()
 const draft = ref('')
 
 const countryItems = COUNTRY_SELECT_ITEMS
@@ -87,8 +85,7 @@ const verticals = computed({
 function add(): void {
   const text = draft.value.trim()
   if (text.length < 3) return
-  props.account.agreements.unshift({ id: crypto.randomUUID(), at: Date.now(), by: session.payload?.user?.email ?? 'admin', text })
-  demo.log('accounts', `Added an agreement note for ${props.account.name}`, accountTarget(props.account))
+  demo.addAgreement(props.account.id, text)
   draft.value = ''
   showToast('Note added')
 }

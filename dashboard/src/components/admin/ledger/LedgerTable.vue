@@ -5,8 +5,9 @@
         <span class="ledger-icon" :style="{ '--tone': ledgerTypeView(item.type).color }"><v-icon :icon="ledgerTypeView(item.type).icon" size="15" /></span>
         <span class="ledger-phone__main">
           <strong>{{ item.group && item.group.accounts > 1 ? detailsOf(item).title : item.accountName }}</strong>
-          <small>{{ item.group && item.group.accounts > 1 ? detailsOf(item).text : `${detailsOf(item).title} · ${detailsOf(item).short}` }}</small>
+          <small>{{ item.group && item.group.accounts > 1 ? detailsOf(item).text : [detailsOf(item).title, detailsOf(item).short].filter(Boolean).join(' · ') }}</small>
           <small>{{ [rowTime(item), byText(item)].filter(Boolean).join(' · ') }}<span v-if="item.fresh" class="ledger-new">New</span></small>
+          <LedgerWallet v-if="item.wallet" :row="item" compact />
         </span>
         <span class="ledger-phone__money">
           <b class="ledger-amount" :class="{ 'ledger-amount--in': item.amountCents > 0, 'ledger-amount--quiet': focusFee }">{{ signedDollars(item.amountCents) }}</b>
@@ -50,7 +51,7 @@
       </span>
     </template>
     <template #item.account="{ item }">
-      <span v-if="item.group && item.group.accounts > 1" class="ledger-muted">{{ countText(item.group.accounts, item.role === 'buyer' ? 'buyer' : 'partner', item.role === 'buyer' ? 'buyers' : 'partners') }}</span>
+      <span v-if="item.group && item.group.accounts > 1" class="ledger-muted">{{ countText(item.group.accounts, item.role === 'buyer' ? 'affiliate' : 'partner', item.role === 'buyer' ? 'affiliates' : 'partners') }}</span>
       <span v-else class="ledger-account">
         <AccountLink :id="item.accountId" @click.stop />
         <small>{{ roleTitle(item.role) }}</small>
@@ -63,7 +64,8 @@
         </span>
         <span class="ledger-details__text">
           <strong>{{ detailsOf(item).title }}<span v-if="item.fresh" class="ledger-new">New</span></strong>
-          <small :title="item.group ? 'Open to see each entry' : detailsOf(item).text">{{ detailsOf(item).text }}</small>
+          <small v-if="detailsOf(item).text" :title="item.group ? 'Open to see each entry' : detailsOf(item).text">{{ detailsOf(item).text }}</small>
+          <LedgerWallet v-if="item.wallet" :row="item" />
         </span>
       </span>
     </template>
@@ -99,6 +101,7 @@
 import { computed, ref, watch } from 'vue'
 import type { LedgerType } from '@/adminDemo'
 import AccountLink from '@/components/admin/AccountLink.vue'
+import LedgerWallet from '@/components/admin/ledger/LedgerWallet.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiRowList from '@/components/ui/UiRowList.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
@@ -138,8 +141,8 @@ const headers = computed(() => prepareTableHeaders([
   ...(props.narrow && !props.focusFee ? [] : [{ title: 'Fee', key: 'feeCents', align: 'end' as const }]),
   { title: 'Balance after', key: 'balanceAfterCents', align: 'end' as const, sortable: false },
 ], props.narrow
-  ? { at: 104, account: 150, details: 200, amountCents: 112, feeCents: 84, balanceAfterCents: 116 }
-  : { at: 118, account: 170, details: 230, amountCents: 112, feeCents: 84, balanceAfterCents: 116 }))
+  ? { at: 104, account: 150, details: 230, amountCents: 112, feeCents: 84, balanceAfterCents: 116 }
+  : { at: 118, account: 170, details: 280, amountCents: 112, feeCents: 84, balanceAfterCents: 116 }))
 
 const sortBy = ref<{ key: string, order: 'asc' | 'desc' }[]>([{ key: 'at', order: 'desc' }])
 const page = ref(1)
@@ -241,7 +244,7 @@ function onRow(_event: Event, data: { item: LedgerRow }): void {
 }
 
 .ledger-table--narrow .ledger-details__text {
-  max-width: 170px;
+  max-width: 200px;
 }
 
 .ledger-icon {
@@ -259,7 +262,7 @@ function onRow(_event: Event, data: { item: LedgerRow }): void {
   display: flex;
   flex-direction: column;
   line-height: 1.3;
-  max-width: 220px;
+  max-width: 260px;
   min-width: 0;
 }
 

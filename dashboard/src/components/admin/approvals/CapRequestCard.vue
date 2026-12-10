@@ -7,7 +7,7 @@
           <small>{{ ROLE_TITLE[request.account.role] }} · with us {{ waitText(now - request.account.createdAt) }}</small>
         </div>
         <span class="cap-card__wait" :class="{ 'cap-card__wait--old': request.waitingMs > 4 * 3_600_000 }">
-          <v-icon icon="mdi-clock-outline" size="14" />Waiting {{ waitText(request.waitingMs) }}
+          <v-icon icon="mdi-clock-outline" size="14" />Waiting for {{ waitText(request.waitingMs) }}
         </span>
       </header>
 
@@ -43,13 +43,14 @@
     </div>
 
     <aside class="cap-card__risk">
-      <div class="cap-card__score">
+      <button type="button" class="cap-card__score" :aria-label="`Why ${request.risk.score}% risk`" @click="emit('explain', request)">
         <RiskGauge :score="request.risk.score" :level="request.risk.level" />
-        <div>
+        <span class="cap-card__score-text">
           <strong>{{ riskLabel(request.risk.level) }}</strong>
           <small>A hint, not a verdict</small>
-        </div>
-      </div>
+          <em>Why {{ request.risk.score }}%?<v-icon icon="mdi-chevron-right" size="16" /></em>
+        </span>
+      </button>
       <ul class="cap-card__lines">
         <li v-for="line in lines" :key="line.text" :data-good="line.good">
           <v-icon :icon="line.good ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline'" size="16" />
@@ -59,6 +60,7 @@
     </aside>
 
     <footer class="cap-card__actions">
+      <ResponsibleLine kind="caps" :owner-email="request.account.manager" class="cap-card__deciders" />
       <UiButton variant="outline" icon="mdi-close" @click="emit('reject', request)">Reject</UiButton>
       <UiButton icon="mdi-check" @click="emit('approve', request)">Approve</UiButton>
     </footer>
@@ -69,6 +71,7 @@
 import { computed } from 'vue'
 import { ROLE_TITLE } from '@/adminDemo'
 import AccountLink from '@/components/admin/AccountLink.vue'
+import ResponsibleLine from '@/components/admin/approvals/ResponsibleLine.vue'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
 import {
   fulfilmentText,
@@ -91,6 +94,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   approve: [request: CapRequest]
   reject: [request: CapRequest]
+  explain: [request: CapRequest]
 }>()
 
 const cap = computed(() => props.request.cap)
@@ -287,14 +291,36 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
 
 .cap-card__score {
   align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  cursor: pointer;
   display: flex;
+  font: inherit;
   gap: 14px;
+  margin: -4px;
+  padding: 4px;
+  text-align: left;
 }
 
-.cap-card__score div {
+.cap-card__score:hover {
+  background: var(--lm-lavender);
+}
+
+.cap-card__score-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.cap-card__score em {
+  align-items: center;
+  color: var(--lm-primary);
+  display: inline-flex;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 600;
 }
 
 .cap-card__score strong {
@@ -330,10 +356,17 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
 }
 
 .cap-card__actions {
+  align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   grid-column: 1 / -1;
   justify-content: flex-end;
+}
+
+.cap-card__deciders {
+  flex: 1 1 260px;
+  margin-right: auto;
 }
 
 @container (max-width: 640px) {
@@ -352,7 +385,7 @@ const lines = computed(() => riskLines(props.request.risk).slice(0, 5))
     padding: 14px;
   }
 
-  .cap-card__actions > * {
+  .cap-card__actions > .ui-btn {
     flex: 1 1 0;
   }
 }

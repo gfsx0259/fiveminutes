@@ -16,7 +16,7 @@
 
     <div v-if="items.length || loading" class="attention__frame">
       <ul class="attention__list">
-        <li v-for="item in items" :key="item.key" class="attention-item" :data-severity="item.severity">
+        <li v-for="item in shown" :key="item.key" class="attention-item" :data-severity="item.severity">
           <div class="attention-item__grid">
             <span class="attention-item__tile"><v-icon :icon="item.icon" size="20" /></span>
             <strong class="attention-item__title">{{ item.title }}</strong>
@@ -27,6 +27,10 @@
             <div class="attention-item__entries">
               <span v-for="entry in item.entries" :key="entry.key" class="attention-item__entry">
                 <AccountLink v-if="entry.accountId" :id="entry.accountId" class="attention-item__who" />
+                <RouterLink v-else-if="entry.to" :to="entry.to" class="attention-item__who attention-item__who--plain attention-item__who--link" :title="entry.label">
+                  <i v-if="entry.role" class="attention-item__dot" :data-role="entry.role" aria-hidden="true" />
+                  <span class="attention-item__label">{{ entry.label }}</span>
+                </RouterLink>
                 <span v-else-if="entry.country" class="attention-item__who attention-item__who--plain">
                   <CountryPick :code="entry.country" label="code" />
                   <span>{{ entry.label }}</span>
@@ -37,7 +41,7 @@
                 </span>
                 <span class="attention-item__detail">{{ entry.detail }}</span>
               </span>
-              <span v-if="item.more > 0" class="attention-item__more">+{{ item.more }} more</span>
+              <RouterLink v-if="item.more > 0" :to="item.action.to" class="attention-item__more">+{{ item.more }} more</RouterLink>
             </div>
             <p class="attention-item__note">{{ item.note }}</p>
           </div>
@@ -50,17 +54,22 @@
           </div>
         </li>
       </ul>
+      <button v-if="items.length > LIMIT" type="button" class="attention__toggle" :aria-expanded="expanded" @click="expanded = !expanded">
+        {{ expanded ? 'Show fewer' : `Show all ${items.length}` }}
+        <v-icon :icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
+      </button>
     </div>
 
     <div v-else class="attention__clear">
       <strong>All clear</strong>
-      <span>No waiting money requests, low balances, failing CRMs, silent affiliates, aging stock or old invitations.</span>
+      <span>{{ mine ? 'Nothing waits on your companies: no approvals, low balances, failing CRMs, stopped companies or stuck pipeline cards.' : 'No waiting approvals or money requests, low balances, failing CRMs, stopped companies, stuck pipeline cards, aging stock or old invitations.' }}</span>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -70,15 +79,22 @@ import type { AttentionItem } from '@/components/admin/dashboard/attention'
 const props = withDefaults(defineProps<{
   items: AttentionItem[]
   loading?: boolean
+  mine?: boolean
 }>(), {
   loading: false,
+  mine: false,
 })
+
+const LIMIT = 6
+const expanded = ref(false)
+const shown = computed(() => (expanded.value ? props.items : props.items.slice(0, LIMIT)))
 
 const urgent = computed(() => props.items.filter((item) => item.severity === 'danger').length)
 
 const subtitle = computed(() => {
-  if (props.items.length === 0) return props.loading ? 'Checking accounts, money and integrations…' : 'Nothing needs you right now'
-  return 'Most urgent first. Each item opens the place where you fix it.'
+  if (props.items.length === 0) return props.loading ? 'Checking accounts, money and integrations…' : props.mine ? 'Nothing needs you on your companies' : 'Nothing needs you right now'
+  const scope = props.mine ? 'Your companies only. ' : ''
+  return `${scope}Most urgent first. Each item opens the place where you fix it.`
 })
 </script>
 
@@ -273,8 +289,9 @@ const subtitle = computed(() => {
   border: 1px solid var(--lm-lavender);
   border-radius: 8px;
   display: inline-flex;
+  flex-wrap: wrap;
   font-size: 12.5px;
-  gap: 6px;
+  gap: 0 6px;
   line-height: 1.3;
   max-width: 100%;
   min-width: 0;
@@ -321,9 +338,9 @@ const subtitle = computed(() => {
 
 .attention-item__detail {
   color: var(--lm-muted);
-  flex: none;
+  flex: 0 1 auto;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .attention-item__more {
@@ -331,7 +348,42 @@ const subtitle = computed(() => {
   font-size: 12.5px;
   font-weight: 600;
   padding: 0 2px;
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.attention-item__more:hover {
+  color: var(--lm-primary);
+  text-decoration: underline;
+}
+
+.attention-item__who--link {
+  color: var(--lm-foreground);
+  text-decoration: none;
+}
+
+.attention-item__who--link:hover {
+  color: var(--lm-primary);
+  text-decoration: underline;
+}
+
+.attention__toggle {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--lm-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px 2px;
+}
+
+.attention__toggle:hover {
+  text-decoration: underline;
 }
 
 .attention-item__note {

@@ -25,16 +25,21 @@
             role="img"
           />
         </span>
-        <span class="leaders__bar"><i :style="{ width: `${Math.max(2, row.share * 100)}%` }" /></span>
+        <span class="leaders__meter">
+          <span class="leaders__bar"><i :style="{ width: `${Math.max(2, row.share * 100)}%` }" /></span>
+          <RouterLink v-if="row.badge" class="leaders__badge" :data-tone="row.badge.tone" :to="row.badge.to" :title="row.badge.title">{{ row.badge.text }}</RouterLink>
+        </span>
       </span>
-      <span class="leaders__num leaders__secondary">{{ row.secondary }}</span>
-      <b class="leaders__num">{{ row.primary }}</b>
+      <RouterLink v-if="row.secondaryTo" class="leaders__num leaders__secondary leaders__figure" :to="row.secondaryTo">{{ row.secondary }}</RouterLink>
+      <span v-else class="leaders__num leaders__secondary">{{ row.secondary }}</span>
+      <RouterLink v-if="row.primaryTo" class="leaders__num leaders__figure leaders__figure--main" :to="row.primaryTo">{{ row.primary }}</RouterLink>
+      <b v-else class="leaders__num">{{ row.primary }}</b>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
@@ -48,6 +53,9 @@ export interface LeaderRow {
   primary: string
   secondary: string
   warning: { text: string, tone: 'danger' | 'warning' } | null
+  badge?: { text: string, title: string, tone: 'danger' | 'warning' | 'info', to: RouteLocationRaw } | null
+  primaryTo?: RouteLocationRaw
+  secondaryTo?: RouteLocationRaw
 }
 
 defineProps<{
@@ -147,7 +155,59 @@ defineProps<{
   color: #c42f50;
 }
 
+.leaders__badge {
+  background: #e8efff;
+  border-radius: 999px;
+  color: #345caa;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  padding: 2px 8px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaders__badge[data-tone='danger'] {
+  background: #ffe7eb;
+  color: #b82732;
+}
+
+.leaders__badge[data-tone='warning'] {
+  background: var(--yellow-soft);
+  color: var(--yellow-strong);
+}
+
+.leaders__badge:hover {
+  text-decoration: underline;
+}
+
+.leaders__figure {
+  color: inherit;
+  text-decoration: none;
+}
+
+.leaders__figure--main {
+  font-weight: 700;
+}
+
+.leaders__figure:hover {
+  color: var(--lm-primary);
+  text-decoration: underline;
+}
+
+.leaders__meter {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .leaders__bar {
+  flex: 1 1 0;
+  min-width: 24px;
   background: var(--lm-lavender);
   border-radius: 999px;
   height: 4px;

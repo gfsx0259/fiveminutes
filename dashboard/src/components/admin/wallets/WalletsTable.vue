@@ -1,6 +1,6 @@
 <template>
   <div v-if="list" class="wallets-list">
-    <article v-for="row in rows" :key="row.id" class="wallets-list__item" :data-shared="row.sharedWith.length > 0">
+    <article v-for="row in rows" :key="row.id" class="wallets-list__item" :data-shared="row.sharedWith.length > 0" @click="emit('open', row)">
       <div class="wallets-list__top">
         <AccountLink :id="row.account.id" class="wallets-list__name" />
         <WalletStateChip :state="row.state" />
@@ -11,8 +11,12 @@
         <template v-if="row.verifiedBy"> · by {{ nameOf(row.verifiedBy) }}</template>
       </p>
       <p v-if="row.sharedWith.length" class="wallets-list__shared"><v-icon icon="mdi-content-duplicate" size="14" />Also used by {{ row.sharedWith.map((item) => item.name).join(', ') }}</p>
+      <p class="wallets-list__meta">
+        <template v-if="row.usage.count">{{ row.usage.count }} transactions · {{ dollars(row.usage.totalCents / 100) }} · last {{ stamp(row.usage.last?.at ?? 0) }}</template>
+        <template v-else>No transactions</template>
+      </p>
       <p v-if="row.flagged" class="wallets-list__flag"><v-icon icon="mdi-flag" size="14" />Marked as suspicious</p>
-      <div class="wallets-list__actions">
+      <div class="wallets-list__actions" @click.stop>
         <template v-if="row.state === 'pending' && row.direction === 'out'">
           <UiButton variant="outline" icon="mdi-close" @click="emit('reject', row)">Reject</UiButton>
           <UiButton icon="mdi-check" @click="emit('approve', row)">Approve</UiButton>
@@ -32,14 +36,14 @@
     :row-props="rowProps"
     item-value="id"
     hover
+    @click:row="onRow"
   >
     <template #item.address="{ item: raw }">
       <span class="wallets-table__address">
         <WalletAddress :address="rowOf(raw).address" />
-        <small>{{ rowOf(raw).network }}</small>
+        <small>{{ rowOf(raw).network }} · {{ DIRECTION_TITLE[rowOf(raw).direction] }}</small>
       </span>
     </template>
-    <template #item.direction="{ item: raw }">{{ DIRECTION_TITLE[rowOf(raw).direction] }}</template>
     <template #item.company="{ item: raw }"><AccountLink :id="rowOf(raw).account.id" /></template>
     <template #item.state="{ item: raw }">
       <span class="wallets-table__state">
@@ -57,8 +61,15 @@
       </span>
       <span v-else class="wallets-table__one">1 company</span>
     </template>
+    <template #item.usage="{ item: raw }">
+      <span v-if="rowOf(raw).usage.count" class="wallets-table__usage">
+        <b>{{ rowOf(raw).usage.count }} · {{ dollars(rowOf(raw).usage.totalCents / 100) }}</b>
+        <small>last {{ stamp(rowOf(raw).usage.last?.at ?? 0) }}</small>
+      </span>
+      <span v-else class="wallets-table__one">No transactions</span>
+    </template>
     <template #item.actions="{ item: raw }">
-      <span class="wallets-table__actions">
+      <span class="wallets-table__actions" @click.stop>
         <template v-if="rowOf(raw).state === 'pending' && rowOf(raw).direction === 'out'">
           <UiIconButton icon="mdi-close" label="Reject wallet" @click="emit('reject', rowOf(raw))" />
           <UiIconButton icon="mdi-check" label="Approve wallet" @click="emit('approve', rowOf(raw))" />
@@ -78,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import WalletAddress from '@/components/admin/wallets/WalletAddress.vue'
 import WalletStateChip from '@/components/admin/wallets/WalletStateChip.vue'
@@ -87,8 +99,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import { stamp } from '@/dates'
+import { dollars } from '@/money'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { prepareTableHeaders } from '@/tableHeaders'
+import { useCompactTableActions } from '@/viewport'
 
 defineProps<{
   rows: WalletRow[]
@@ -99,19 +113,22 @@ const emit = defineEmits<{
   approve: [row: WalletRow]
   reject: [row: WalletRow]
   suspicious: [row: WalletRow]
+  open: [row: WalletRow]
 }>()
 
 const demo = useAdminDemoStore()
 
-const headers = prepareTableHeaders([
+const narrow = useCompactTableActions()
+
+const headers = computed(() => prepareTableHeaders([
   { title: 'Address', key: 'address', sortable: false },
-  { title: 'Direction', key: 'direction', sortable: false },
   { title: 'Company', key: 'company', sortable: false },
   { title: 'State', key: 'state', sortable: false },
   { title: 'Added', key: 'addedAt', sortable: false },
   { title: 'Used by', key: 'used', sortable: false },
+  { title: 'Transactions', key: 'usage', sortable: false },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
-], { address: 190, direction: 120, company: 170, state: 150, addedAt: 130, used: 120, actions: 120 })
+].filter((header) => !narrow.value || header.key !== 'addedAt'), { address: 184, company: 152, state: 136, addedAt: 120, used: 112, usage: 144, actions: 110 }))
 
 function rowOf(item: unknown): WalletRow {
   return item as WalletRow
@@ -123,6 +140,10 @@ function nameOf(email: string): string {
 
 function menuOf(row: WalletRow): UiActionMenuItem[] {
   return [{ id: 'suspicious', title: row.flagged ? 'Clear suspicious mark' : 'Mark as suspicious', icon: row.flagged ? 'mdi-flag-off-outline' : 'mdi-flag-outline' }]
+}
+
+function onRow(_event: Event, row: { item: WalletRow }): void {
+  emit('open', row.item)
 }
 
 function rowProps(data: { item: WalletRow }): Record<string, unknown> {
@@ -141,6 +162,21 @@ function rowProps(data: { item: WalletRow }): Record<string, unknown> {
 .wallets-table__one {
   color: var(--lm-muted);
   font-size: 12px;
+}
+
+.wallets-table__usage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wallets-table__usage small {
+  color: var(--lm-muted);
+  font-size: 12px;
+}
+
+:deep(.wallets-table tbody tr) {
+  cursor: pointer;
 }
 
 .wallets-table__state {
@@ -196,6 +232,7 @@ function rowProps(data: { item: WalletRow }): Record<string, unknown> {
 }
 
 .wallets-list__item {
+  cursor: pointer;
   border-bottom: 1px solid var(--lm-lavender);
   display: flex;
   flex-direction: column;

@@ -6,13 +6,23 @@
         <p>Health of the marketplace: leads, money and what needs you now.</p>
       </div>
       <div class="dashboard__actions">
+        <UiSegmented v-model="scope" :items="scopeItems" aria-label="Whose companies" />
         <PeriodPicker v-model="choice" :now="now" />
       </div>
     </div>
 
     <AdminPreviewBanner />
 
-    <AttentionCenter :items="attention" :loading="requestsLoading" />
+    <p v-if="mine" class="admin-dashboard__scope">
+      <v-icon icon="mdi-account-filter-outline" size="16" />
+      <span>
+        Showing the {{ plural(mineIds.size, 'company', 'companies') }} you manage in attention, leaders and activity.
+        Market figures and the money position stay whole.
+      </span>
+      <RouterLink :to="{ path: '/companies', query: { manager: me } }">Open my companies</RouterLink>
+    </p>
+
+    <AttentionCenter :items="attention" :loading="requestsLoading" :mine="mine" />
 
     <MoneyHero
       :position="position"
@@ -24,7 +34,7 @@
 
     <DashboardSection
       title="Marketplace"
-      :subtitle="`Leads that came in and were sold, and the money that moved · ${period.title}, ${period.versus}`"
+      :subtitle="`Leads that came in and were sold, and the money that moved${mine ? ' · whole market' : ''} · ${period.title}, ${period.versus}`"
       icon="mdi-swap-horizontal"
     >
       <div class="admin-dashboard__figures">
@@ -36,7 +46,7 @@
             :value="count(current.received)"
             :note="period.versus"
             :trend="trend.map((item) => item.received)"
-            to="/buyers"
+            to="/leads"
           >
             <template #delta><DeltaChip :current="current.received" :previous="previous.received" /></template>
           </StatCard>
@@ -97,7 +107,7 @@
             :note="`${count(current.approved)} of ${count(current.approved + current.rejected)} decided`"
             :trend="trend.map((item) => decidedRate(item) ?? 0)"
             :trend-color="SUCCESS_STRONG"
-            to="/partners"
+            :to="{ path: '/companies', query: { type: 'partner' } }"
           >
             <template #delta><DeltaChip :current="approval ?? 0" :previous="decidedRate(previous) ?? 0" points /></template>
           </StatCard>
@@ -114,36 +124,36 @@
 
     <DashboardSection
       title="Accounts"
-      :subtitle="`Who drove the market · ${period.title}`"
+      :subtitle="`${mine ? 'Who drove your companies' : 'Who drove the market'} · ${period.title}`"
       icon="mdi-account-group-outline"
     >
       <div class="admin-dashboard__leaders">
         <div class="admin-dashboard__leaders-grid">
           <UiCard title="Top partners" subtitle="By spend">
             <template #actions>
-              <RouterLink class="dashboard__link" to="/partners">All partners <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
+              <RouterLink class="dashboard__link" :to="companiesTo('partner')">{{ mine ? 'My partners' : 'All partners' }} <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
             </template>
             <LeaderList
               :rows="topPartners"
               name-title="Partner"
               secondary-title="Leads"
               primary-title="Spend"
-              :empty="{ icon: 'mdi-briefcase-outline', title: 'No partner spend', text: 'Partners who buy leads in the period show up here.' }"
+              :empty="{ icon: 'mdi-briefcase-outline', title: 'No partner spend', text: mine ? 'None of your partners bought leads in the period.' : 'Partners who buy leads in the period show up here.' }"
             />
           </UiCard>
           <UiCard title="Top affiliates" subtitle="By earned">
             <template #actions>
-              <RouterLink class="dashboard__link" to="/buyers">All affiliates <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
+              <RouterLink class="dashboard__link" :to="companiesTo('affiliate')">{{ mine ? 'My affiliates' : 'All affiliates' }} <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
             </template>
             <LeaderList
               :rows="topBuyers"
               name-title="Affiliate"
               secondary-title="Sold %"
               primary-title="Earned"
-              :empty="{ icon: 'mdi-account-arrow-up-outline', title: 'No affiliate earnings', text: 'Affiliates whose leads are sold in the period show up here.' }"
+              :empty="{ icon: 'mdi-account-arrow-up-outline', title: 'No affiliate earnings', text: mine ? 'None of your affiliates had leads sold in the period.' : 'Affiliates whose leads are sold in the period show up here.' }"
             />
           </UiCard>
-          <UiCard title="Top countries" subtitle="By leads sold">
+          <UiCard title="Top countries" :subtitle="mine ? 'By leads sold, your companies' : 'By leads sold'">
             <template #actions>
               <RouterLink class="dashboard__link" to="/performance">Performance <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
             </template>
@@ -152,18 +162,18 @@
               name-title="Country"
               secondary-title="Spend"
               primary-title="Sold"
-              :empty="{ icon: 'mdi-earth', title: 'No leads sold', text: 'Countries where partners buy leads show up here.' }"
+              :empty="{ icon: 'mdi-earth', title: 'No leads sold', text: mine ? 'Your companies sold no leads in the period.' : 'Countries where partners buy leads show up here.' }"
             />
           </UiCard>
         </div>
       </div>
 
       <div class="dashboard__grid">
-        <UiCard title="Latest activity" subtitle="Changes by admins, accounts and the system">
+        <UiCard title="Latest activity" :subtitle="mine ? 'Changes on your companies' : 'Changes by admins, companies and the system'">
           <template #actions>
             <RouterLink class="dashboard__link" to="/activity">Open Activity <v-icon icon="mdi-arrow-right" size="14" /></RouterLink>
           </template>
-          <LatestActivity :entries="demo.world.activity.slice(0, 6)" :now="now" />
+          <LatestActivity :entries="activity" :now="now" :mine="mine" />
         </UiCard>
       </div>
     </DashboardSection>
@@ -172,8 +182,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { DAY, lastLeadAt, runwayDays } from '@/adminDemo'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { DAY, accountPath, lastLeadAt, riskOf, runwayDays, type DemoAccount } from '@/adminDemo'
 import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import AttentionCenter from '@/components/admin/dashboard/AttentionCenter.vue'
 import LatestActivity from '@/components/admin/dashboard/LatestActivity.vue'
@@ -188,6 +198,7 @@ import {
   decidedRate,
   marketOf,
   moneyPositionOf,
+  plural,
   rolesOf,
   rowsWithin,
   slicesOf,
@@ -197,6 +208,7 @@ import DashboardSection from '@/components/dashboard/DashboardSection.vue'
 import DeltaChip from '@/components/DeltaChip.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatCard from '@/components/ui/StatCard.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { usePeriodChoice } from '@/composables/usePeriod'
 import { compactDollars, wholeDollars } from '@/money'
@@ -204,9 +216,13 @@ import { SUCCESS_STRONG } from '@/palette'
 import { bucketsOf, choicePeriodOf, percent, startOfDay } from '@/purchases'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
+import { useSessionStore } from '@/stores/session'
 
 const LEADERS = 5
 
+const route = useRoute()
+const router = useRouter()
+const session = useSessionStore()
 const demo = useAdminDemoStore()
 const desk = useFundsDeskStore()
 const choice = usePeriodChoice()
@@ -218,8 +234,8 @@ const buckets = computed(() => bucketsOf(period.value))
 const partialLast = computed(() => (buckets.value.at(-1)?.to ?? 0) > now.value)
 const roles = computed(() => rolesOf(demo.world))
 const rows = computed(() => rowsWithin(demo.world, Math.min(period.value.from, period.value.previousFrom), period.value.to))
-const slices = computed(() => slicesOf(rows.value, period.value.from, period.value.to, demo.world.now))
-const current = computed(() => marketOf(slices.value, roles.value))
+const marketSlices = computed(() => slicesOf(rows.value, period.value.from, period.value.to, demo.world.now))
+const current = computed(() => marketOf(marketSlices.value, roles.value))
 const previous = computed(() => marketOf(slicesOf(rows.value, period.value.previousFrom, period.value.previousTo, demo.world.now), roles.value))
 const trend = computed(() => buckets.value.map((bucket) => marketOf(slicesOf(rows.value, bucket.from, bucket.to, demo.world.now), roles.value)))
 const soldRate = computed(() => (current.value.received >= 1 ? current.value.sold / current.value.received : 0))
@@ -231,11 +247,57 @@ const today = computed(() => {
 })
 
 const position = computed(() => moneyPositionOf(demo.world))
+const scopeItems = [
+  { title: 'Everything', value: 'all' },
+  { title: 'Mine', value: 'mine' },
+]
+const me = computed(() => session.payload?.user?.email ?? '')
+const scope = computed({
+  get: () => (route.query.scope === 'mine' ? 'mine' : 'all'),
+  set: (value: string) => {
+    void router.replace({ query: { ...route.query, scope: value === 'mine' ? 'mine' : undefined } })
+  },
+})
+const mine = computed(() => scope.value === 'mine')
+const mineIds = computed(() => new Set(demo.accounts.filter((account) => account.manager === me.value).map((account) => account.id)))
+const slices = computed(() => {
+  if (!mine.value) return marketSlices.value
+  return new Map([...marketSlices.value].filter(([id]) => mineIds.value.has(id)))
+})
+const activity = computed(() => demo.world.activity
+  .filter((entry) => !mine.value || (entry.target?.kind === 'account' && mineIds.value.has(entry.target.id)))
+  .slice(0, 6))
+
+function companiesTo(type: 'partner' | 'affiliate'): RouteLocationRaw {
+  return { path: '/companies', query: mine.value ? { type, manager: me.value } : { type } }
+}
+
+function stageBadge(account: DemoAccount): LeaderRow['badge'] {
+  if (account.status === 'blocked' || account.status === 'paused') {
+    return { text: account.status === 'blocked' ? 'Blocked' : 'Paused', title: 'Open the company card', tone: 'warning', to: accountPath(account) }
+  }
+  if (account.stage === 'active') return null
+  const title = demo.world.pipelines[account.role].find((stage) => stage.id === account.stage)?.title ?? account.stage
+  return {
+    text: title,
+    title: `In the pipeline: ${title}`,
+    tone: account.stage === 'stalled' ? 'warning' : 'info',
+    to: { path: '/pipeline', query: { type: account.role === 'partner' ? 'partner' : 'affiliate' } },
+  }
+}
+
+function riskBadge(account: DemoAccount): LeaderRow['badge'] {
+  const risk = riskOf(demo.world, account)
+  if (risk.level !== 'high') return null
+  return { text: `Risk ${risk.score}%`, title: 'High risk score. Open the company card', tone: 'danger', to: accountPath(account) }
+}
+
 const requestsLoading = computed(() => desk.loading && !desk.desk)
-const attention = computed(() => attentionOf(demo.world, desk.pending, now.value))
+const attention = computed(() => attentionOf(demo.world, desk.pending, now.value, mine.value ? me.value : null))
 
 const topPartners = computed((): LeaderRow[] => {
   const ranked = demo.partners
+    .filter((account) => !mine.value || mineIds.value.has(account.id))
     .map((account) => ({ account, slice: slices.value.get(account.id) }))
     .filter((row) => (row.slice?.moneyCents ?? 0) >= 1)
     .sort((left, right) => (right.slice?.moneyCents ?? 0) - (left.slice?.moneyCents ?? 0))
@@ -250,6 +312,9 @@ const topPartners = computed((): LeaderRow[] => {
       share: (slice?.moneyCents ?? 0) / max,
       primary: wholeDollars((slice?.moneyCents ?? 0) / 100),
       secondary: count(slice?.sold ?? 0),
+      badge: stageBadge(account),
+      primaryTo: { path: '/ledger', query: { account: account.id, type: 'charge' } },
+      secondaryTo: { path: '/deliveries', query: { partner: account.id } },
       warning: days !== null && days < 2
         ? { tone: days < 1 ? 'danger' : 'warning', text: `Balance covers about ${spanOf(Math.max(0, days) * DAY)} of buying` }
         : null,
@@ -259,6 +324,7 @@ const topPartners = computed((): LeaderRow[] => {
 
 const topBuyers = computed((): LeaderRow[] => {
   const ranked = demo.buyers
+    .filter((account) => !mine.value || mineIds.value.has(account.id))
     .map((account) => ({ account, slice: slices.value.get(account.id) }))
     .filter((row) => (row.slice?.moneyCents ?? 0) >= 1)
     .sort((left, right) => (right.slice?.moneyCents ?? 0) - (left.slice?.moneyCents ?? 0))
@@ -274,6 +340,8 @@ const topBuyers = computed((): LeaderRow[] => {
       share: (slice?.moneyCents ?? 0) / max,
       primary: wholeDollars((slice?.moneyCents ?? 0) / 100),
       secondary: leads >= 1 ? percent((slice?.sold ?? 0) / leads) : '—',
+      badge: riskBadge(account) ?? stageBadge(account),
+      primaryTo: { path: '/ledger', query: { account: account.id, type: 'buyer_credit' } },
       warning: last !== null && now.value - last > DAY
         ? { tone: 'warning', text: `No leads for ${spanOf(now.value - last)}` }
         : null,
@@ -294,6 +362,7 @@ const topCountries = computed((): LeaderRow[] => {
     share: row.sold / max,
     primary: count(row.sold),
     secondary: compactDollars(row.spendCents / 100),
+    primaryTo: { path: '/leads', query: { fc: row.country } },
     warning: null,
   }))
 })
@@ -313,6 +382,35 @@ onUnmounted(() => {
 <style scoped src="@/styles/dashboard-layout.css"></style>
 
 <style scoped>
+.admin-dashboard__scope {
+  align-items: center;
+  background: var(--lm-lavender);
+  border-radius: 12px;
+  color: var(--lm-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 8px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+}
+
+.admin-dashboard__scope span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.admin-dashboard__scope a {
+  color: var(--lm-primary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-dashboard__scope a:hover {
+  text-decoration: underline;
+}
+
 .admin-dashboard__market {
   grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
 }

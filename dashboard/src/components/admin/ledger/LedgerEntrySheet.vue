@@ -44,11 +44,24 @@
           <dt>Platform fee</dt>
           <dd class="entry-sheet__fee">{{ centsText(row.feeCents) }} <span class="entry-sheet__muted">· {{ feeShare }}</span></dd>
         </div>
+        <div v-if="row.wallet">
+          <dt>{{ row.type === 'deposit' ? 'Paid from wallet' : 'Paid to wallet' }}</dt>
+          <dd>
+            <span class="entry-sheet__wallet">
+              <LedgerWallet :row="row" />
+              <span v-if="flagged" class="entry-sheet__warn">Not verified: this payout went to a wallet nobody approved.</span>
+            </span>
+          </dd>
+        </div>
+        <div v-if="manager">
+          <dt>Account manager</dt>
+          <dd><RouterLink :to="{ path: '/companies', query: { manager: manager.email } }" class="entry-sheet__manager">{{ manager.name }}</RouterLink></dd>
+        </div>
         <div v-if="row.type === 'adjustment' && row.note">
           <dt>Reason</dt>
           <dd>“{{ row.note }}”</dd>
         </div>
-        <div v-if="row.reference && row.reference !== row.note && !row.leads">
+        <div v-if="row.reference && row.reference !== row.note && !row.leads && !row.wallet">
           <dt>Reference</dt>
           <dd><CopyableText :text="row.reference" truncate max-width="100%" toast-label="Reference copied" /></dd>
         </div>
@@ -75,6 +88,7 @@
         <button type="button" @click="emit('only', row.accountId)">
           <v-icon icon="mdi-format-list-bulleted" size="16" />All transactions of this account
         </button>
+        <RouterLink v-if="row.wallet" :to="walletLink(row.wallet.id)"><v-icon icon="mdi-wallet-outline" size="16" />Wallet card</RouterLink>
         <RouterLink v-if="money" to="/balances"><v-icon icon="mdi-scale-balance" size="16" />Money requests</RouterLink>
         <RouterLink :to="{ path: '/activity', query: { account: row.accountId, category: 'money' } }"><v-icon icon="mdi-history" size="16" />Money activity</RouterLink>
       </nav>
@@ -91,10 +105,11 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
+import LedgerWallet from '@/components/admin/ledger/LedgerWallet.vue'
 import CopyableText from '@/components/CopyableText.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import { centsText, ledgerTypeView, roleTitle, signedDollars, type LedgerRow } from '@/components/admin/ledger/ledgerModel'
+import { centsText, ledgerTypeView, roleTitle, signedDollars, unverifiedPayout, walletLink, type LedgerRow } from '@/components/admin/ledger/ledgerModel'
 import { stamp } from '@/dates'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 
@@ -112,6 +127,11 @@ const demo = useAdminDemoStore()
 
 const view = computed(() => ledgerTypeView(props.row?.type ?? 'charge'))
 const account = computed(() => demo.account(props.row?.accountId))
+const flagged = computed(() => (props.row ? unverifiedPayout(props.row) : false))
+const manager = computed(() => {
+  const email = account.value?.manager
+  return email ? demo.world.managers.find((item) => item.email === email) ?? null : null
+})
 const money = computed(() => props.row?.type === 'deposit' || props.row?.type === 'withdrawal' || props.row?.type === 'withdrawal_return')
 
 const statusTitle = computed(() => {
@@ -296,6 +316,27 @@ const feeShare = computed(() => {
 
 .entry-sheet__fee {
   font-variant-numeric: tabular-nums;
+}
+
+.entry-sheet__wallet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entry-sheet__warn {
+  color: #b3263f;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.entry-sheet__manager {
+  color: var(--lm-primary-deep);
+  text-decoration: none;
+}
+
+.entry-sheet__manager:hover {
+  text-decoration: underline;
 }
 
 .entry-sheet__by {

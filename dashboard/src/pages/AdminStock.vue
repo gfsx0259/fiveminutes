@@ -66,6 +66,12 @@
       <StockBreakdown v-model:by="groupBy" :stats="stocked" :segments="segments" :active="breakdownActive" @pick="pickGroup" />
     </div>
 
+    <div class="admin-stock__grid">
+      <StockSuppliers :rows="quality" :old-from="oldFrom" />
+      <StockBuyers v-if="groups.length" :groups="groups" />
+      <UiCard v-else title="Who could buy the leads leaving soon" subtitle="Nothing is about to leave stock, so there is nobody to find." />
+    </div>
+
     <UiTableCard :title="`Lots · ${filtered.length.toLocaleString('en-US')}`">
       <template #actions>
         <UiSearch v-model="search" placeholder="Supplier, country or vertical" class="admin-stock__search" />
@@ -160,19 +166,24 @@ import { api } from '@/api'
 import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import LotExpireDialog from '@/components/admin/stock/LotExpireDialog.vue'
 import StockAgeCard from '@/components/admin/stock/StockAgeCard.vue'
+import StockBuyers from '@/components/admin/stock/StockBuyers.vue'
 import StockBreakdown from '@/components/admin/stock/StockBreakdown.vue'
 import StockLotsTable from '@/components/admin/stock/StockLotsTable.vue'
+import StockSuppliers from '@/components/admin/stock/StockSuppliers.vue'
 import {
   ageRows,
   countText,
   DEFAULT_POLICY,
   LEAVING,
   LEAVING_WINDOW_MINUTES,
+  leavingGroups,
   lotStats,
   lotTitle,
   minutesText,
+  oldFromMinutes,
   policyFromApi,
   segmentsOf,
+  supplierQuality,
   type GroupBy,
   type LotStats,
   type StockPolicy,
@@ -180,6 +191,7 @@ import {
 import CountryPick from '@/components/CountryPick.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiFilterChips from '@/components/ui/UiFilterChips.vue'
@@ -226,6 +238,10 @@ const liveText = computed(() => {
 const stats = computed(() => demo.world.stock.map((lot) => lotStats(lot, segments.value, now.value)))
 const stocked = computed(() => stats.value.filter((item) => item.count > 0))
 const ageSlices = computed(() => ageRows(segments.value, stocked.value))
+
+const oldFrom = computed(() => oldFromMinutes(policy.value))
+const quality = computed(() => supplierQuality(stocked.value, oldFrom.value, now.value))
+const groups = computed(() => leavingGroups(filtered.value, demo.partners, demo.world))
 
 const totals = computed(() => {
   const sum = { leads: 0, lots: 0, valueCents: 0, leaving: 0, leavingValueCents: 0, offLeads: 0, offLots: 0, sold: 0 }
@@ -378,19 +394,21 @@ function currentQuery(): Record<string, string> {
   const query: Record<string, string> = {}
   if (age.value) query.age = age.value === LEAVING ? 'expiring' : age.value
   if (sale.value) query.sale = sale.value
+  if (supplier.value) query.supplier = supplier.value
   return query
 }
 
 function applyQuery(): void {
   age.value = queryAge(route.query.age)
   sale.value = route.query.sale === 'on' || route.query.sale === 'off' ? route.query.sale : null
+  supplier.value = typeof route.query.supplier === 'string' && demo.account(route.query.supplier)?.role === 'buyer' ? route.query.supplier : null
 }
 
 watch(() => route.query, (query) => {
   if (!sameQuery(query, currentQuery())) applyQuery()
 }, { immediate: true })
 
-watch([age, sale], () => {
+watch([age, sale, supplier], () => {
   replacePageQuery(router, route, currentQuery())
 })
 

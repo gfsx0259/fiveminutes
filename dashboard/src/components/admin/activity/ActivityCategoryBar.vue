@@ -113,24 +113,14 @@ const model = defineModel<ActivityCategory | ''>({ required: true })
   --tile-fg: var(--success-strong);
 }
 
-.category-bar__item[data-category='marketplace'] {
-  --tile-bg: #e8efff;
-  --tile-fg: #345caa;
-}
-
-.category-bar__item[data-category='settings'] {
-  --tile-bg: #eef0f6;
-  --tile-fg: var(--lm-muted);
-}
-
 .category-bar__item[data-category='security'] {
-  --tile-bg: #ffe7eb;
-  --tile-fg: #c42f50;
+  --tile-bg: var(--yellow-soft);
+  --tile-fg: var(--yellow-strong);
 }
 
 .category-bar__item[data-category='integrations'] {
-  --tile-bg: var(--yellow-soft);
-  --tile-fg: var(--yellow-strong);
+  --tile-bg: #e8efff;
+  --tile-fg: #345caa;
 }
 
 @media (max-width: 600px) {

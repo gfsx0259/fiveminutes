@@ -1,4 +1,4 @@
-import { SHELF_HORIZON_MINUTES, SHELF_ZONES, type DemoStockLot } from '@/adminDemo'
+import { SHELF_HORIZON_MINUTES, SHELF_ZONES, runwayDays, type DemoAccount, type DemoStockLot, type DemoWorld, type Model } from '@/adminDemo'
 import type { ShelfAgePolicy } from '@/stores/market'
 
 export const LEAVING = 'leaving'
@@ -216,4 +216,77 @@ export function removalOf(lot: DemoStockLot, segments: AgeSegment[], olderThanMi
     if (segment.onShelf) valueCents += zonePriceCents(lot.basePriceCents, segment.discountPercent)
   }
   return { count, valueCents }
+}
+
+export function oldFromMinutes(policy: StockPolicy): number {
+  return policy.zones.at(-1)?.fromMinutes ?? LEAVING_WINDOW_MINUTES
+}
+
+export interface SupplierQuality {
+  id: string
+  total: number
+  old: number
+  share: number
+  lots: number
+}
+
+export function supplierQuality(stats: LotStats[], oldFrom: number, now: number): SupplierQuality[] {
+  const rows = new Map<string, SupplierQuality>()
+  for (const item of stats) {
+    const row = rows.get(item.lot.buyerId) ?? { id: item.lot.buyerId, total: 0, old: 0, share: 0, lots: 0 }
+    row.total += item.count
+    row.lots += 1
+    row.old += item.lot.addedAt.filter((at) => (now - at) / 60_000 >= oldFrom).length
+    rows.set(item.lot.buyerId, row)
+  }
+  return [...rows.values()]
+    .map((row) => ({ ...row, share: row.total ? row.old / row.total : 0 }))
+    .sort((left, right) => right.share - left.share || right.total - left.total)
+}
+
+export interface BuyerCandidate {
+  account: DemoAccount
+  balanceCents: number
+  runway: number | null
+  tight: boolean
+}
+
+export interface LeavingGroup {
+  key: string
+  country: string
+  vertical: string
+  model: Model
+  leads: number
+  valueCents: number
+  buyers: BuyerCandidate[]
+}
+
+export function runwayText(days: number | null): string {
+  if (days === null) return 'no recent spend'
+  if (days < 1) return 'less than a day'
+  const value = days < 10 ? (Math.round(days * 10) / 10).toFixed(1) : String(Math.round(days))
+  return `${value}\u00a0days`
+}
+
+export function leavingGroups(stats: LotStats[], partners: DemoAccount[], world: DemoWorld): LeavingGroup[] {
+  const groups = new Map<string, LeavingGroup>()
+  for (const item of stats) {
+    if (item.leaving === 0 || !item.lot.onSale) continue
+    const { country, vertical, model } = item.lot
+    const key = `${country}-${vertical}-${model}`
+    const group = groups.get(key) ?? { key, country, vertical, model, leads: 0, valueCents: 0, buyers: [] }
+    group.leads += item.leaving
+    group.valueCents += item.leavingValueCents
+    groups.set(key, group)
+  }
+  for (const group of groups.values()) {
+    group.buyers = partners
+      .filter((partner) => partner.status === 'active' && partner.countries.includes(group.country) && partner.verticals.includes(group.vertical))
+      .map((account) => {
+        const runway = runwayDays(world, account)
+        return { account, balanceCents: account.balanceCents, runway, tight: account.balanceCents <= 0 || (runway !== null && runway < 2) }
+      })
+      .sort((left, right) => Number(left.tight) - Number(right.tight) || right.balanceCents - left.balanceCents)
+  }
+  return [...groups.values()].sort((left, right) => right.valueCents - left.valueCents)
 }

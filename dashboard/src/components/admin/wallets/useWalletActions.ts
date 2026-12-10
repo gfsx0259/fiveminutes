@@ -3,13 +3,18 @@ import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { useSessionStore } from '@/stores/session'
-import { accountTarget, flaggedWallets, shortAddress, STATE_TITLE, type WalletRow } from '@/components/admin/wallets/walletModel'
+import { journal, journalKey } from '@/components/admin/approvals/decisionLog'
+import { accountTarget, flaggedWallets, shortAddress, type WalletRow } from '@/components/admin/wallets/walletModel'
 
 const rejecting = ref<WalletRow | null>(null)
 
 export function useWalletActions() {
   const demo = useAdminDemoStore()
   const session = useSessionStore()
+
+  function record(row: WalletRow, note: string): void {
+    journal.set(journalKey('wallet', row.id), { kind: 'wallet', id: row.id, at: Date.now(), by: session.payload?.user?.email ?? 'admin', prevStage: null, prevCapPerDay: null, note })
+  }
 
   async function approve(row: WalletRow): Promise<void> {
     const shared = row.sharedWith.map((item) => item.name).join(', ')
@@ -21,12 +26,10 @@ export function useWalletActions() {
       confirmLabel: 'Approve wallet',
     })
     if (!ok) return
-    row.wallet.state = 'verified'
-    row.wallet.verifiedBy = session.payload?.user?.email ?? 'admin'
-    demo.log('money', `Approved payout wallet ${shortAddress(row.address)} of ${row.account.name}`, accountTarget(row.account), [
-      { field: 'Wallet', from: STATE_TITLE.pending, to: STATE_TITLE.verified },
-    ])
-    showToast(`Wallet of ${row.account.name} approved`)
+    demo.decideWallet(row.account.id, row.id, 'verified')
+    if (row.wallet.state !== 'verified') return
+    record(row, '')
+    showToast({ title: `Wallet of ${row.account.name} approved`, lines: ['You can undo it in Decided.'] })
   }
 
   function startReject(row: WalletRow): void {
@@ -37,12 +40,10 @@ export function useWalletActions() {
     const row = rejecting.value
     rejecting.value = null
     if (!row) return
-    row.wallet.state = 'rejected'
-    row.wallet.verifiedBy = null
-    demo.log('money', `Rejected payout wallet ${shortAddress(row.address)} of ${row.account.name}: ${reason}`, accountTarget(row.account), [
-      { field: 'Wallet', from: STATE_TITLE.pending, to: STATE_TITLE.rejected },
-    ])
-    showToast(`Wallet of ${row.account.name} rejected`)
+    demo.decideWallet(row.account.id, row.id, 'rejected', reason)
+    if (row.wallet.state !== 'rejected') return
+    record(row, reason)
+    showToast({ title: `Wallet of ${row.account.name} rejected`, lines: ['You can undo it in Decided.'] })
   }
 
   async function toggleSuspicious(row: WalletRow): Promise<void> {

@@ -1,5 +1,11 @@
 <template>
-  <AccountProblems :problems="row.problems" :fine="fine" @action="emit('action', $event)" />
+  <NextStep :account="account" :step="step" :note="fine" @action="emit('action', $event)" />
+
+  <AccountProblems v-if="problems.length" :problems="problems" :fine="fine" @action="emit('action', $event)" />
+
+  <StageStory :account="account" />
+
+  <Decisions :account="account" />
 
   <div class="sheet-overview__signals">
     <section class="sheet-overview__block sheet-overview__card">
@@ -144,7 +150,11 @@ import OverlapsPanel from '@/components/admin/accounts/OverlapsPanel.vue'
 import RiskBlock from '@/components/admin/accounts/RiskBlock.vue'
 import SheetCaps from '@/components/admin/accounts/SheetCaps.vue'
 import AccountProblems from '@/components/admin/accounts/AccountProblems.vue'
-import { count, rateText, runwayText, sharedOverlaps, since, type AccountAction, type AccountRow } from '@/components/admin/accounts/accountFacts'
+import Decisions from '@/components/admin/accounts/Decisions.vue'
+import NextStep from '@/components/admin/accounts/NextStep.vue'
+import { nextStepOf } from '@/components/admin/accounts/accountStory'
+import StageStory from '@/components/admin/accounts/StageStory.vue'
+import { count, rateText, runwayText, since, uniqueOverlaps, type AccountAction, type AccountRow } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
 import ChartLegend from '@/components/charts/ChartLegend.vue'
 import ComboChart from '@/components/charts/ComboChart.vue'
@@ -180,15 +190,9 @@ const choice = usePeriodChoice()
 const now = useNow()
 
 const partner = computed(() => props.account.role === 'partner')
-const overlaps = computed(() => {
-  const seen = new Set<string>()
-  return sharedOverlaps(demo.world, props.account).filter((item) => {
-    const key = `${item.kind}:${item.value}:${item.otherId}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-})
+const step = computed(() => nextStepOf(demo.world, props.account, now.value))
+const problems = computed(() => props.row.problems.filter((problem) => problem.key !== step.value.covers))
+const overlaps = computed(() => uniqueOverlaps(demo.world, props.account))
 const barColor = computed(() => (partner.value ? '#5b45e8' : SUCCESS_STRONG))
 const lineColor = computed(() => (partner.value ? '#1fb58f' : '#5b45e8'))
 const legend = computed(() => [
@@ -240,7 +244,7 @@ const decisionLabel = computed(() => decisions.value.map((item) => `${item.label
 const fine = computed(() => {
   if (partner.value) {
     const parts = [props.row.runway === null ? 'Nothing to fix' : `The balance lasts ${runwayText(props.row.runway, false)}`]
-    if (props.account.crm?.state === 'connected') parts.push(`the ${props.account.crm.adapter} CRM accepts leads`)
+    if (props.account.crm?.state === 'connected') parts.push(`the CRM (${props.account.crm.adapter}) accepts leads`)
     return `${parts.join(', ')}.`
   }
   return props.row.lastLeadAt === null ? 'Nothing to fix.' : `Sends leads, the last one came ${since(props.row.lastLeadAt, now.value)}.`

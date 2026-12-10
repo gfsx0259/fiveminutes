@@ -1,8 +1,9 @@
-import type { AccountRole, DemoAccount, DemoLedgerEntry, LedgerType } from '@/adminDemo'
+import type { AccountRole, DemoAccount, DemoLedgerEntry, DemoWallet, LedgerType } from '@/adminDemo'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
 import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
 import { HOUR, startOfDay, timeOf, type Bucket } from '@/purchases'
+import { shortAddress } from '@/components/admin/wallets/walletModel'
 
 export type LedgerFilterType = LedgerType | 'fee'
 export type LedgerView = 'entry' | 'hour' | 'day'
@@ -59,6 +60,8 @@ export interface LedgerRow {
   by: string
   balanceAfterCents: number
   fresh: boolean
+  walletId: string | null
+  wallet: DemoWallet | null
   group: LedgerGroup | null
 }
 
@@ -71,6 +74,7 @@ export interface LedgerFilter {
   type: LedgerFilterType | ''
   side: AccountRole | ''
   account: string
+  wallet: string
   search: string
   window: LedgerWindow | null
 }
@@ -94,6 +98,8 @@ export function ledgerRowsOf(entries: DemoLedgerEntry[], accounts: Map<string, D
       by: entry.by,
       balanceAfterCents: entry.balanceAfterCents,
       fresh: entry.at > freshAfter,
+      walletId: entry.walletId ?? null,
+      wallet: entry.walletId ? account?.wallets.find((item) => item.id === entry.walletId) ?? null : null,
       group: null,
     }
   })
@@ -110,11 +116,12 @@ export function feeSourceOf(scope: AccountRole | ''): LedgerType {
 
 export function inScope(row: LedgerRow, filter: LedgerFilter): boolean {
   if (filter.account && row.accountId !== filter.account) return false
+  if (filter.wallet && row.walletId !== filter.wallet) return false
   if (filter.side && row.role !== filter.side) return false
   if (filter.window && (row.at < filter.window.from || row.at >= filter.window.to)) return false
   const search = filter.search.trim().toLowerCase()
   if (search) {
-    const haystack = [row.reference, row.note, row.by, row.accountName, row.accountEmail, row.id, ledgerTypeView(row.type).label].join(' ').toLowerCase()
+    const haystack = [row.reference, row.note, row.by, row.accountName, row.accountEmail, row.id, row.wallet?.address ?? '', ledgerTypeView(row.type).label].join(' ').toLowerCase()
     if (!haystack.includes(search)) return false
   }
   return true
@@ -291,12 +298,13 @@ export interface RowDetails {
 export function detailsOf(row: LedgerRow): RowDetails {
   const view = ledgerTypeView(row.type)
   if (row.group) {
-    const who = row.group.accounts === 1 ? '' : `${countText(row.group.accounts, row.role === 'buyer' ? 'buyer' : 'partner', row.role === 'buyer' ? 'buyers' : 'partners')} · `
+    const who = row.group.accounts === 1 ? '' : `${countText(row.group.accounts, row.role === 'buyer' ? 'affiliate' : 'partner', row.role === 'buyer' ? 'affiliates' : 'partners')} · `
     const text = `${who}${countText(row.leads, 'lead', 'leads')}`
     return { title: `${view.plural} · ${countText(row.group.count, 'entry', 'entries')}`, text, short: text }
   }
   if (row.type === 'charge') return { title: view.label, text: countText(row.leads, 'lead delivered', 'leads delivered'), short: countText(row.leads, 'lead', 'leads') }
   if (row.type === 'buyer_credit') return { title: view.label, text: countText(row.leads, 'lead paid', 'leads paid'), short: countText(row.leads, 'lead', 'leads') }
+  if (row.wallet && (row.type === 'deposit' || row.type === 'withdrawal')) return { title: view.label, text: row.note, short: row.note }
   const text = row.type === 'adjustment' ? [...new Set([row.note, row.reference].filter(Boolean))].join(' · ') : row.reference || row.note
   return { title: view.label, text, short: text }
 }
@@ -337,3 +345,15 @@ export const EXPORT_COLUMNS = [
   { title: 'Note', key: 'note' },
   { title: 'Entry ID', key: 'id' },
 ]
+
+export function walletTitle(wallet: DemoWallet): string {
+  return `${shortAddress(wallet.address)} · ${wallet.network}`
+}
+
+export function unverifiedPayout(row: LedgerRow): boolean {
+  return row.type === 'withdrawal' && row.wallet !== null && row.wallet.state !== 'verified'
+}
+
+export function walletLink(walletId: string): { path: string, query: { wallet: string } } {
+  return { path: '/wallets', query: { wallet: walletId } }
+}

@@ -4,6 +4,8 @@ import {
   dailySpendCents,
   DAY,
   DEFAULT_PIPELINES,
+  ROLE_TITLE,
+  stageHint,
   lastLeadAt,
   overlapsOf,
   riskOf,
@@ -12,7 +14,7 @@ import {
   type DemoAccount,
   type DemoProspect,
   type DemoStage,
-  type DemoTarget,
+  type StageHint,
   type DemoWorld,
 } from '@/adminDemo'
 import { initialsOf } from '@/components/admin/accounts/accountFacts'
@@ -42,6 +44,7 @@ export interface PipelineCard {
   month: number
   lastAt: number | null
   telegram: string
+  hint: StageHint | null
 }
 
 export interface PipelineFilters {
@@ -195,6 +198,7 @@ export function cardsOf(world: DemoWorld, role: AccountRole): PipelineCard[] {
       month,
       lastAt,
       telegram: account.telegram,
+      hint: stageHint(world, account),
     })
   }
   for (const prospect of world.prospects) {
@@ -217,6 +221,7 @@ export function cardsOf(world: DemoWorld, role: AccountRole): PipelineCard[] {
       month: 0,
       lastAt: null,
       telegram: prospect.telegram,
+      hint: null,
     })
   }
   return cards
@@ -274,78 +279,78 @@ export function statsOf(world: DemoWorld, role: AccountRole, cards: PipelineCard
   }
 }
 
-function targetOf(card: PipelineCard): DemoTarget {
-  const path = card.kind === 'account' ? accountPath({ id: card.id, role: card.role }) : `/pipeline?type=${card.role === 'partner' ? 'partner' : 'affiliate'}`
-  return { kind: 'account', id: card.id, label: card.name, path }
-}
-
-export function moveCard(demo: DemoStore, card: PipelineCard, stageId: string): boolean {
+export function moveCard(demo: DemoStore, card: PipelineCard, stageId: string, note = ''): boolean {
   const stages = demo.world.pipelines[card.role]
-  const to = stages.find((stage) => stage.id === stageId)
-  const from = stages[indexOf(stages, card.stage)]
-  if (!to || !from || from.id === to.id) return false
-  const now = Date.now()
-  if (card.kind === 'account') {
-    const account = demo.account(card.id)
-    if (!account) return false
-    account.stage = to.id
-    account.stageSince = now
-  } else {
-    const prospect = demo.world.prospects.find((item) => item.id === card.id)
-    if (!prospect) return false
-    prospect.stage = to.id
-    prospect.stageSince = now
-  }
-  demo.log('accounts', `Moved ${card.name} in the pipeline: ${from.title} to ${to.title}`, targetOf(card), [{ field: 'Pipeline stage', from: from.title, to: to.title }])
-  return true
+  if (!stages.some((stage) => stage.id === stageId)) return false
+  return demo.moveStage(card.id, stageId, note)
 }
 
 export function winBack(demo: DemoStore, card: PipelineCard, text: string): void {
-  const account = demo.account(card.id)
-  if (!account) return
-  account.agreements.unshift({ id: crypto.randomUUID(), at: Date.now(), by: demo.world.managers.find((manager) => manager.email === card.manager)?.name ?? 'Admin', text })
-  demo.log('accounts', `Win-back note for ${card.name}: ${text}`, targetOf(card))
+  demo.addAgreement(card.id, text)
 }
 
-export function addProspect(demo: DemoStore, input: { role: AccountRole, name: string, contact: string, telegram: string, manager: string, note: string }): DemoProspect {
-  const prospect: DemoProspect = {
+export interface NewCompany {
+  role: AccountRole
+  name: string
+  contact: string
+  telegram: string
+  manager: string
+  note: string
+}
+
+export function draftOf(input: NewCompany, now: number): DemoProspect {
+  return {
     id: crypto.randomUUID(),
     role: input.role,
     name: input.name,
     contact: input.contact,
     telegram: input.telegram,
     stage: FIRST_STAGE,
-    stageSince: Date.now(),
+    stageSince: now,
     manager: input.manager,
     note: input.note,
   }
+}
+
+export function pipelinePath(role: AccountRole): string {
+  return `/pipeline?type=${role === 'partner' ? 'partner' : 'affiliate'}`
+}
+
+export function addProspect(demo: DemoStore, input: NewCompany, overlapCount = 0): DemoProspect {
+  const prospect = draftOf(input, Date.now())
   demo.world.prospects.push(prospect)
-  demo.log('accounts', `Added ${input.name} to the pipeline as a ${input.role === 'partner' ? 'partner' : 'affiliate'} prospect`, {
-    kind: 'account',
-    id: prospect.id,
-    label: prospect.name,
-    path: `/pipeline?type=${input.role === 'partner' ? 'partner' : 'affiliate'}`,
-  })
+  demo.log('accounts', `Added ${input.name} to KYC as a ${ROLE_TITLE[input.role].toLowerCase()} prospect${overlapCount ? `, ${overlapCount} ${overlapCount === 1 ? 'match' : 'matches'} with other companies` : ''}`, { kind: 'account', id: prospect.id, label: prospect.name, path: pipelinePath(input.role) })
   return prospect
 }
 
-export function createOwnerAccount(demo: DemoStore, prospect: DemoProspect): DemoAccount {
+function ownerAccount(prospect: DemoProspect, stage: string, history: DemoAccount['stageHistory'], by: string, since: number): DemoAccount {
   const now = Date.now()
   const owner = prospect.contact.trim().toLowerCase()
-  const invited = demo.world.pipelines[prospect.role].find((stage) => stage.id === 'invited')
-  const account: DemoAccount = {
+  return {
     ...prospectAsAccount(prospect, now),
     id: crypto.randomUUID(),
-    stage: invited?.id ?? 'invited',
-    stageSince: now,
+    stage,
+    stageSince: since,
+    stageHistory: history,
     email: owner,
+    invitedBy: by,
     members: [{ id: crypto.randomUUID(), email: owner, role: 'Owner', team: 'Account', lastSeenAt: null, twoFactor: false }],
     api: prospect.role === 'buyer' ? { keyCreatedAt: now, lastLeadAt: null } : null,
   }
+}
+
+export function createOwnerAccount(demo: DemoStore, prospect: DemoProspect, by: string, overlapCount = 0): DemoAccount {
+  const kyc = demo.world.pipelines[prospect.role].find((stage) => stage.id === FIRST_STAGE)
+  const fromKyc = demo.world.prospects.some((item) => item.id === prospect.id)
+  const invited = demo.world.pipelines[prospect.role].find((stage) => stage.id === 'invited')?.id ?? 'invited'
+  const account = fromKyc && kyc
+    ? ownerAccount(prospect, kyc.id, [{ stage: kyc.id, at: prospect.stageSince, by: prospect.manager || by, note: '' }], by, prospect.stageSince)
+    : ownerAccount(prospect, invited, [{ stage: invited, at: Date.now(), by, note: 'Owner account created' }], by, Date.now())
   demo.world.accounts.push(account)
   const index = demo.world.prospects.findIndex((item) => item.id === prospect.id)
   if (index !== -1) demo.world.prospects.splice(index, 1)
-  demo.log('accounts', `Created the owner account for ${account.name} (${owner}) from the pipeline`, { kind: 'account', id: account.id, label: account.name, path: accountPath(account) })
+  demo.log('accounts', `Created the owner account for ${account.name} (${account.email})${overlapCount ? `, ${overlapCount} ${overlapCount === 1 ? 'match' : 'matches'} with other companies` : ''}`, { kind: 'account', id: account.id, label: account.name, path: accountPath(account) })
+  if (account.stage !== invited) demo.moveStage(account.id, invited, 'Owner account created')
   return account
 }
 

@@ -1,4 +1,7 @@
-import type { DeliveryStatus, DemoAccount, DemoActivity, DemoAttempt, DemoDelivery, DemoHttp } from '@/adminDemo'
+import type { DeliveryStatus, DemoAccount, DemoActivity, DemoAttempt, DemoDelivery, DemoHttp, DemoManager, DemoWorld } from '@/adminDemo'
+import { stamp } from '@/dates'
+import { dollars } from '@/money'
+import { startOfDay } from '@/purchases'
 import { leadDisplayId, matchesLeadDisplayId } from '@/orderDisplay'
 
 export type DeliveryWindow = '1h' | '6h' | '24h' | '3d'
@@ -39,6 +42,10 @@ export interface CrmProblem {
   since: number | null
   sinceBy: string | null
   lastDeliveredAt: number | null
+  manager: DemoManager | null
+  stakeLeads: number
+  stakeCents: number
+  priceCents: number
 }
 
 export const DELIVERY_WINDOWS: WindowOption[] = [
@@ -195,7 +202,18 @@ function latestEntry(activity: DemoActivity[], partnerId: string, match: (entry:
   return found
 }
 
-export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWindow: DemoDelivery[], activity: DemoActivity[]): CrmProblem[] {
+export function leadPriceCents(world: DemoWorld, partnerId: string): number {
+  let money = 0
+  let sold = 0
+  for (const day of world.days) {
+    if (day.accountId !== partnerId) continue
+    money += day.moneyCents
+    sold += day.sold
+  }
+  return sold > 0 ? Math.round(money / sold) : 0
+}
+
+export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWindow: DemoDelivery[], activity: DemoActivity[], world: DemoWorld, now: number): CrmProblem[] {
   const problems: CrmProblem[] = []
   for (const partner of partners) {
     const crm = partner.crm
@@ -220,6 +238,9 @@ export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWind
     if (since === null && resendable.length > 0) {
       since = Math.min(...resendable.map((delivery) => delivery.at))
     }
+    const today = startOfDay(now)
+    const stakeLeads = history.filter((delivery) => delivery.at >= today && isResendable(delivery)).length
+    const priceCents = leadPriceCents(world, partner.id)
     problems.push({
       partner,
       kind,
@@ -230,6 +251,10 @@ export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWind
       since,
       sinceBy,
       lastDeliveredAt: lastDeliveredOf(history),
+      manager: world.managers.find((item) => item.email === partner.manager) ?? null,
+      stakeLeads,
+      stakeCents: stakeLeads * priceCents,
+      priceCents,
     })
   }
   const order: Record<ProblemKind, number> = { failing: 0, unstable: 1, paused: 2 }
@@ -275,4 +300,33 @@ export function findDeliveryByLead(list: DemoDelivery[], lead: string): DemoDeli
   return list.find((delivery) => delivery.leadId.toLowerCase() === needle)
     ?? list.find((delivery) => leadDisplayId(delivery.leadId).toLowerCase() === needle)
     ?? null
+}
+
+export function stakeText(problem: CrmProblem): string {
+  if (problem.stakeLeads === 0) return 'Nothing sold today is stuck'
+  const money = problem.priceCents > 0 ? `${dollars(problem.stakeCents / 100)} at stake` : 'Money at stake unknown'
+  return `${money} · ${countText(problem.stakeLeads, 'lead', 'leads')} sold today not delivered`
+}
+
+export function partnerMessage(problem: CrmProblem, now: number, windowPhrase: string): string {
+  const crm = problem.partner.crm
+  const host = hostOf(crm?.endpoint ?? '')
+  const error = problem.lastFailure
+  const lines = [`Hello ${problem.partner.name} team,`, '']
+  if (problem.kind === 'paused') {
+    lines.push(`We paused lead deliveries to your CRM (${crm?.adapter ?? 'CRM'}, ${host})${problem.since ? ` on ${stamp(problem.since, now)}` : ''}, so new leads are not pushed there right now.`)
+  } else {
+    lines.push(`Leads we send to your CRM (${crm?.adapter ?? 'CRM'}, ${host}) are not being accepted.`)
+    lines.push(`What fails: ${countText(problem.bad, 'push', 'pushes')} of ${problem.pushes.toLocaleString('en-US')} ${windowPhrase} did not go through${error ? `. The last answer from your server was ${httpText(error.status)}${error.error ? ` (${error.error})` : ''} on ${stamp(error.at, now)}` : ''}.`)
+    if (problem.since) lines.push(`Since when: ${stamp(problem.since, now)}, about ${spanText(now - problem.since).replace('\u00a0', ' ')} ago.`)
+  }
+  if (problem.lastDeliveredAt) lines.push(`The last lead reached you on ${stamp(problem.lastDeliveredAt, now)}.`)
+  const waiting = problem.resendable.length
+  lines.push('')
+  lines.push('What we did:')
+  if (problem.kind !== 'paused') lines.push('- Rider retried every failed push automatically.')
+  if (problem.kind === 'paused') lines.push('- We stopped pushing so that no lead gets lost on the way.')
+  lines.push(waiting ? `- ${countText(waiting, 'lead is', 'leads are')} kept on our side and will be sent again as soon as your CRM answers.` : '- No leads are waiting on our side.')
+  lines.push('', 'Please check that your CRM is reachable and the token is valid, and let us know when it is back. We will resend everything that is waiting.', '', 'Thank you,', 'The Rider team')
+  return lines.join('\n')
 }

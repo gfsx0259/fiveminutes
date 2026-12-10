@@ -1,17 +1,18 @@
-import { reactive } from 'vue'
 import {
   DAY,
   capFulfilment,
-  overlapsOf,
+  overlapPairs,
   riskOf,
   type DemoAccount,
   type DemoCap,
+  type DemoCheck,
   type DemoOverlap,
   type DemoRisk,
   type DemoWorld,
 } from '@/adminDemo'
+import { activityAt, journal, journalKey, type DecisionKind } from '@/components/admin/approvals/decisionLog'
 
-export type ApprovalTab = 'caps' | 'wallets' | 'checks'
+export type ApprovalTab = 'caps' | 'wallets' | 'checks' | 'decided'
 export type CapSort = 'risk' | 'waiting'
 
 export interface CapRequest {
@@ -34,10 +35,8 @@ export interface CheckPair {
   blocked: boolean
   fresh: boolean
   newest: number
-  checked: boolean
+  check: DemoCheck | null
 }
-
-export const checkedPairs = reactive(new Set<string>())
 
 export const KIND_TITLE: Record<DemoOverlap['kind'], string> = {
   wallet: 'same wallet',
@@ -54,7 +53,7 @@ export const KIND_ICON: Record<DemoOverlap['kind'], string> = {
 }
 
 export function isApprovalTab(value: unknown): value is ApprovalTab {
-  return value === 'caps' || value === 'wallets' || value === 'checks'
+  return value === 'caps' || value === 'wallets' || value === 'checks' || value === 'decided'
 }
 
 export function capRequests(world: DemoWorld, now: number): CapRequest[] {
@@ -138,42 +137,143 @@ export function fulfilmentText(account: DemoAccount): string {
 export function weekStats(world: DemoWorld, now: number): { approved: number, rejected: number } {
   let approved = 0
   let rejected = 0
-  for (const account of world.accounts) {
-    for (const cap of account.caps) {
-      if (cap.requestedAt < now - 7 * DAY) continue
-      if (cap.status === 'approved') approved += 1
-      else if (cap.status === 'rejected') rejected += 1
-    }
+  for (const item of decidedItems(world)) {
+    if (item.kind !== 'cap' || item.at < now - 7 * DAY) continue
+    if (item.approved) approved += 1
+    else rejected += 1
   }
   return { approved, rejected }
 }
 
 export function checkPairs(world: DemoWorld, now: number): CheckPair[] {
-  const byKey = new Map<string, CheckPair>()
+  const found: CheckPair[] = []
+  for (const pair of overlapPairs(world)) {
+    const left = world.accounts.find((item) => item.id === pair.accountId)
+    const right = world.accounts.find((item) => item.id === pair.otherId)
+    if (!left || !right) continue
+    found.push({
+      key: pair.key,
+      left,
+      right,
+      kinds: [...new Set(pair.overlaps.map((item) => item.kind))],
+      blocked: pair.blocked,
+      fresh: left.createdAt > now - 14 * DAY || left.wallets.some((wallet) => wallet.addedAt > now - 3 * DAY),
+      newest: Math.max(left.createdAt, ...left.wallets.map((wallet) => wallet.addedAt)),
+      check: pair.check,
+    })
+  }
+  return found.sort((first, second) => Number(second.blocked) - Number(first.blocked) || Number(second.fresh) - Number(first.fresh) || second.newest - first.newest || first.key.localeCompare(second.key))
+}
+
+export interface DecidedItem {
+  key: string
+  kind: DecisionKind
+  id: string
+  title: string
+  accountId: string
+  otherId: string | null
+  approved: boolean
+  by: string
+  at: number
+  note: string
+  undoable: boolean
+}
+
+const DECIDED_LIMIT = 20
+
+export function decidedItems(world: DemoWorld): DecidedItem[] {
+  const items: DecidedItem[] = []
   for (const account of world.accounts) {
-    for (const overlap of overlapsOf(world, account)) {
-      const other = world.accounts.find((item) => item.id === overlap.otherId)
-      if (!other) continue
-      const [left, right] = account.createdAt >= other.createdAt ? [account, other] : [other, account]
-      const key = [left.id, right.id].sort().join(':')
-      const found = byKey.get(key)
-      if (found) {
-        if (!found.kinds.includes(overlap.kind)) found.kinds.push(overlap.kind)
-        continue
-      }
-      byKey.set(key, {
+    for (const cap of account.caps) {
+      if (cap.status === 'pending' || !cap.decidedBy) continue
+      const key = journalKey('cap', cap.id)
+      const verb = cap.status === 'approved' ? 'Approved a cap request' : 'Rejected a cap request'
+      items.push({
         key,
-        left,
-        right,
-        kinds: [overlap.kind],
-        blocked: left.status === 'blocked' || right.status === 'blocked',
-        fresh: left.createdAt > now - 14 * DAY || left.wallets.some((wallet) => wallet.addedAt > now - 3 * DAY),
-        newest: Math.max(left.createdAt, ...left.wallets.map((wallet) => wallet.addedAt)),
-        checked: checkedPairs.has(key),
+        kind: 'cap',
+        id: cap.id,
+        title: `${cap.country} ${cap.vertical} ${cap.model}, ${cap.capPerDay} a day`,
+        accountId: account.id,
+        otherId: null,
+        approved: cap.status === 'approved',
+        by: cap.decidedBy,
+        at: journal.get(key)?.at ?? activityAt(world, account.id, verb)?.at ?? cap.requestedAt,
+        note: cap.decisionNote,
+        undoable: journal.has(key),
+      })
+    }
+    for (const wallet of account.wallets) {
+      if (wallet.direction !== 'out' || wallet.state === 'pending') continue
+      const key = journalKey('wallet', wallet.id)
+      const entry = activityAt(world, account.id, wallet.state === 'verified' ? 'Verified a payout wallet' : 'Rejected a payout wallet')
+      items.push({
+        key,
+        kind: 'wallet',
+        id: wallet.id,
+        title: `${wallet.network} payout wallet ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`,
+        accountId: account.id,
+        otherId: null,
+        approved: wallet.state === 'verified',
+        by: wallet.verifiedBy ?? journal.get(key)?.by ?? entry?.actor ?? '',
+        at: journal.get(key)?.at ?? entry?.at ?? wallet.addedAt,
+        note: journal.get(key)?.note ?? '',
+        undoable: journal.has(key),
       })
     }
   }
-  return [...byKey.values()].sort((left, right) => Number(left.checked) - Number(right.checked) || Number(right.blocked) - Number(left.blocked) || Number(right.fresh) - Number(left.fresh) || right.newest - left.newest)
+  for (const check of world.checks) {
+    const [first, second] = check.key.split(':')
+    const key = journalKey('check', check.key)
+    items.push({
+      key,
+      kind: 'check',
+      id: check.key,
+      title: 'Overlap between two companies',
+      accountId: first,
+      otherId: second ?? null,
+      approved: true,
+      by: check.by,
+      at: check.at,
+      note: check.note,
+      undoable: journal.has(key),
+    })
+  }
+  return items.sort((left, right) => right.at - left.at || left.key.localeCompare(right.key)).slice(0, DECIDED_LIMIT)
+}
+
+export const RISK_START = 20
+
+export interface RiskRow {
+  label: string
+  text: string
+  tip: string
+  points: number
+  good: boolean
+}
+
+const FACTOR_TIPS: Record<string, string> = {
+  'Brand new account': 'Drops to +15 after 3 days and to −10 once the account is 30 days old.',
+  'Young account': 'Turns into a bonus of −10 after 30 days.',
+  'Long history': 'Accounts older than 30 days get a bonus.',
+  'No caps delivered yet': 'Goes away once the first cap is delivered.',
+  'Often misses caps': 'Falls as more caps are filled. Under 15% missed gives a bonus.',
+  'Delivers caps': 'Stays low while the affiliate fills at least 90% of every cap.',
+  'Real CR below declared': 'Grows with the gap, up to +25. Gone when real CR is within 2 points of declared.',
+  'Matches a blocked account': 'The strongest signal. Gone only if the shared wallet, IP or Telegram is not shared any more.',
+  'Shares data with another account': 'Marking the pair as checked in Approvals does not change the score, only the signal.',
+  'New payout wallet': 'Goes away when the wallet is approved in Approvals.',
+  'Large cap for a young account': 'A smaller cap removes it. Counted for caps of 150 or more on accounts under 30 days.',
+}
+
+export function riskRows(risk: DemoRisk): RiskRow[] {
+  const lines = riskLines(risk)
+  return risk.factors.map((factor, index) => ({
+    label: factor.label,
+    text: lines[index]?.text ?? factor.detail,
+    tip: FACTOR_TIPS[factor.label] ?? '',
+    points: factor.points,
+    good: factor.points <= 0,
+  }))
 }
 
 export function pairSentence(pair: CheckPair): string {

@@ -140,7 +140,7 @@ import { stamp } from '@/dates'
 import { dollars } from '@/money'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { prepareTableHeaders } from '@/tableHeaders'
-import { useViewport } from '@/viewport'
+import { useCompactTableActions, useViewport } from '@/viewport'
 
 const props = defineProps<{
   role: ListType
@@ -156,8 +156,10 @@ const emit = defineEmits<{
 }>()
 
 const { mobile } = useViewport()
+const narrow = useCompactTableActions()
+const NARROW_HIDDEN = new Set(['managerName', 'lastLeadAt'])
 const demo = useAdminDemoStore()
-const MONEY_TITLE: Record<ListType, string> = { all: 'Money in period', partner: 'Spend', buyer: 'Earned' }
+const MONEY_TITLE: Record<ListType, string> = { all: 'Money', partner: 'Spend', buyer: 'Earned' }
 const now = useNow()
 const page = ref(1)
 const perPage = ref(50)
@@ -176,12 +178,12 @@ const headers = computed(() => prepareTableHeaders([
   { title: 'Stage', key: 'stageDays' },
   { title: 'Manager', key: 'managerName' },
   { title: 'Status', key: 'status', sortable: false },
+  { title: 'Risk', key: 'risk', sort: riskSort },
   { title: 'Balance', key: 'balanceCents', align: 'end' as const },
   { title: MONEY_TITLE[props.role], key: 'moneyCents', align: 'end' as const },
   { title: 'Last activity', key: 'lastLeadAt', sort: nullable },
-  { title: 'Risk', key: 'risk', sort: riskSort },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
-], { name: 176, role: 78, stageDays: 108, managerName: 100, status: 100, balanceCents: 98, moneyCents: 92, lastLeadAt: 90, risk: 92, actions: 44 }))
+].filter((header) => !narrow.value || !NARROW_HIDDEN.has(header.key)), { name: 172, role: 74, stageDays: 108, managerName: 100, status: 98, risk: 78, balanceCents: 96, moneyCents: 96, lastLeadAt: 88, actions: 44 }))
 
 watch(() => props.role, () => {
   page.value = 1

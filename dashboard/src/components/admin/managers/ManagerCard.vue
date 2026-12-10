@@ -12,11 +12,14 @@
     <p v-if="manager.roles.length === 0" class="manager-card__warn"><v-icon icon="mdi-alert-outline" size="15" />No roles: this person gets no work.</p>
 
     <section class="manager-card__block">
-      <h3>Companies <b>{{ mine.length }}</b></h3>
+      <h3>
+        Companies <b>{{ mine.length }}</b>
+        <RouterLink v-if="mine.length" :to="`/companies?manager=${encodeURIComponent(manager.email)}`">Open list</RouterLink>
+      </h3>
       <p v-if="mine.length === 0" class="manager-card__none">No companies assigned.</p>
       <ul v-else class="manager-card__companies">
         <li v-for="account in mine.slice(0, 4)" :key="account.id"><AccountLink :id="account.id" /></li>
-        <li v-if="mine.length > 4" class="manager-card__more">+{{ mine.length - 4 }} more</li>
+        <li v-if="mine.length > 4" class="manager-card__more"><RouterLink :to="`/companies?manager=${encodeURIComponent(manager.email)}`">+{{ mine.length - 4 }} more</RouterLink></li>
       </ul>
     </section>
 
@@ -144,6 +147,21 @@ const last = computed(() => lastActionOf(demo.world, props.manager))
 
 .manager-card__block h3 b {
   color: var(--lm-foreground);
+}
+
+.manager-card__block h3 a {
+  color: var(--lm-primary);
+  float: right;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+}
+
+.manager-card__more a {
+  color: var(--lm-muted);
+  text-decoration: none;
 }
 
 .manager-card__companies,

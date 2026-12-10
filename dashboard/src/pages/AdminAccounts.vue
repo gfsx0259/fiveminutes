@@ -37,6 +37,9 @@
               </template>
             </UiSelect>
           </UiLabeledField>
+          <UiLabeledField label="Manager">
+            <UiSelect v-model="managerModel" :items="managerOptions" placeholder="All managers" empty-label="All managers" clearable />
+          </UiLabeledField>
           <UiLabeledField label="Vertical">
             <UiSelect v-model="verticals" :items="verticalOptions" placeholder="All verticals" empty-label="All verticals" multiple clearable />
           </UiLabeledField>
@@ -99,12 +102,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ROLE_PLURAL, VERTICALS, type DemoAccount } from '@/adminDemo'
+import { ROLE_PLURAL, VERTICALS } from '@/adminDemo'
 import AccountSheet from '@/components/admin/accounts/AccountSheet.vue'
 import AccountsFigures from '@/components/admin/accounts/AccountsFigures.vue'
 import AccountsTable from '@/components/admin/accounts/AccountsTable.vue'
 import AdjustBalanceDialog from '@/components/admin/accounts/AdjustBalanceDialog.vue'
-import AddCompanyDialog from '@/components/admin/accounts/AddCompanyDialog.vue'
+import AddCompanyDialog, { type AddedCompany } from '@/components/admin/accounts/AddCompanyDialog.vue'
 import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
 import {
   byAttention,
@@ -154,7 +157,6 @@ const { mobile } = useViewport()
 const search = ref('')
 const countries = ref<string[]>([])
 const verticals = ref<string[]>([])
-const adding = ref(false)
 const sheetTab = ref<SheetTab>('overview')
 
 const role = computed((): ListType => typeOfQuery(route.query.type))
@@ -162,6 +164,16 @@ const copy = computed(() => ROLE_COPY[role.value])
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const quick = computed(() => quickOf(route.query.filter, role.value))
 const accountId = computed(() => (typeof route.query.account === 'string' ? route.query.account : ''))
+const managerFilter = computed(() => (typeof route.query.manager === 'string' ? route.query.manager : ''))
+const adding = computed({
+  get: () => route.query.add === '1',
+  set: (value: boolean) => setQuery({ add: value ? '1' : null }),
+})
+const managerModel = computed({
+  get: () => managerFilter.value || null,
+  set: (value: string | null) => setQuery({ manager: value || null }),
+})
+const managerOptions = computed(() => demo.world.managers.map((item) => ({ title: item.name, value: item.email })))
 const sheetAccount = computed(() => demo.account(accountId.value))
 
 const typeItems = computed(() => [
@@ -184,12 +196,13 @@ const all = computed(() => {
 const rows = computed(() => {
   const text = search.value.trim().toLowerCase()
   return all.value.filter((row) => matchesQuick(row, quick.value)
+    && (!managerFilter.value || row.account.manager === managerFilter.value)
     && (!text || row.name.toLowerCase().includes(text) || row.id.startsWith(text) || row.account.members.some((member) => member.email.toLowerCase().includes(text)))
     && (!countries.value.length || row.account.countries.some((code) => countries.value.includes(code)))
     && (!verticals.value.length || row.account.verticals.some((vertical) => verticals.value.includes(vertical))))
 })
 
-const filtered = computed(() => quick.value !== '' || search.value.trim() !== '' || countries.value.length > 0 || verticals.value.length > 0)
+const filtered = computed(() => quick.value !== '' || managerFilter.value !== '' || search.value.trim() !== '' || countries.value.length > 0 || verticals.value.length > 0)
 
 const tableTitle = computed(() => {
   const total = all.value.length
@@ -212,10 +225,11 @@ const verticalOptions = computed(() => {
   return [...present].map((vertical) => ({ title: vertical, value: vertical }))
 })
 
-const menuCount = computed(() => (statusModel.value ? 1 : 0) + countries.value.length + verticals.value.length)
+const menuCount = computed(() => (statusModel.value ? 1 : 0) + (managerFilter.value ? 1 : 0) + countries.value.length + verticals.value.length)
 
 const chips = computed(() => [
   ...(quick.value ? [{ key: 'quick', label: QUICK_TITLE[quick.value as Exclude<QuickFilter, ''>] }] : []),
+  ...(managerFilter.value ? [{ key: 'manager', label: `Manager: ${managerOptions.value.find((item) => item.value === managerFilter.value)?.title ?? managerFilter.value}` }] : []),
   ...countries.value.map((code) => ({ key: `country:${code}`, label: countryName(code) })),
   ...verticals.value.map((vertical) => ({ key: `vertical:${vertical}`, label: vertical })),
 ])
@@ -247,17 +261,18 @@ function setQuick(value: QuickFilter): void {
 
 function open(id: string, tab: SheetTab = 'overview'): void {
   sheetTab.value = tab
-  setQuery({ account: id })
+  setQuery({ account: id, tab: tab === 'overview' ? null : tab })
 }
 
 function close(): void {
-  setQuery({ account: null })
+  setQuery({ account: null, tab: null })
 }
 
 const { adjusting, blocking, resetting, run, runMember, block, resetTwoFactor } = useAccountActions(open)
 
 function removeChip(key: string): void {
   if (key === 'quick') setQuick('')
+  else if (key === 'manager') setQuery({ manager: null })
   else if (key.startsWith('country:')) countries.value = countries.value.filter((code) => `country:${code}` !== key)
   else if (key.startsWith('vertical:')) verticals.value = verticals.value.filter((vertical) => `vertical:${vertical}` !== key)
 }
@@ -266,7 +281,7 @@ function resetFilters(): void {
   search.value = ''
   countries.value = []
   verticals.value = []
-  setQuick('')
+  setQuery({ filter: null, manager: null })
 }
 
 function exportCsv(): void {
@@ -279,8 +294,18 @@ function exportCsv(): void {
   showToast(`Exported ${rows.value.length} ${rows.value.length === 1 ? copy.value.one : copy.value.title.toLowerCase()}`)
 }
 
-function onAdded(account: DemoAccount): void {
+function onAdded(result: AddedCompany): void {
   adding.value = false
+  if (result.kind === 'prospect') {
+    const { prospect } = result
+    showToast({
+      title: `${prospect.name} added to KYC`,
+      lines: ['No account yet. Create it from the Pipeline when the talk is done.'],
+      action: { label: 'Open in Pipeline', run: () => { void router.push(`/pipeline?type=${prospect.role === 'buyer' ? 'affiliate' : 'partner'}`) } },
+    })
+    return
+  }
+  const { account } = result
   showToast({ title: `${account.name} added`, lines: [`Owner invitation sent to ${account.email}`], action: { label: 'Open', run: () => open(account.id) } })
 }
 
@@ -289,6 +314,14 @@ watch(() => role.value, () => {
   countries.value = []
   verticals.value = []
 })
+
+const SHEET_TABS: SheetTab[] = ['overview', 'money', 'wallets', 'team', 'integration', 'settings', 'activity']
+
+watch([accountId, () => route.query.tab], ([id, tab]) => {
+  if (!id) return
+  const found = SHEET_TABS.find((item) => item === tab)
+  if (found) sheetTab.value = found
+}, { immediate: true })
 
 watch(accountId, (id) => {
   if (!id || demo.account(id)) return

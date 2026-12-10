@@ -1,4 +1,4 @@
-import type { ActivityCategory, ActorKind, DemoAccount, DemoActivity, DemoTarget } from '@/adminDemo'
+import type { ActivityCategory, DemoAccount, DemoActivity, DemoManager, DemoTarget } from '@/adminDemo'
 import { stamp } from '@/dates'
 
 export type QuickView = 'impersonation' | 'changes' | 'system'
@@ -18,18 +18,42 @@ export const CATEGORIES: CategoryView[] = [
   { value: 'integrations', label: 'Integrations', icon: 'mdi-transit-connection-variant' },
 ]
 
-export interface ActorView {
-  value: ActorKind
-  label: string
-  icon: string
+export interface WhoItem {
+  value: string
+  title: string
 }
 
-export const ACTORS: ActorView[] = [
-  { value: 'admin', label: 'Admins', icon: 'mdi-shield-account-outline' },
-  { value: 'partner', label: 'Partners', icon: 'mdi-handshake-outline' },
-  { value: 'buyer', label: 'Affiliates', icon: 'mdi-account-tie-outline' },
-  { value: 'system', label: 'System', icon: 'mdi-robot-outline' },
-]
+export const WHO_ACCOUNTS = 'accounts'
+export const WHO_SYSTEM = 'system'
+
+export function whoItems(managers: DemoManager[]): WhoItem[] {
+  return [
+    ...managers.map((manager) => ({ value: `manager:${manager.email}`, title: manager.name })),
+    { value: WHO_ACCOUNTS, title: 'Partner and affiliate accounts' },
+    { value: WHO_SYSTEM, title: 'System' },
+  ]
+}
+
+export function whoTitle(value: string, managers: DemoManager[]): string {
+  return whoItems(managers).find((item) => item.value === value)?.title ?? value
+}
+
+export function isWho(value: unknown, managers: DemoManager[]): value is string {
+  return typeof value === 'string' && whoItems(managers).some((item) => item.value === value)
+}
+
+function byManager(entry: DemoActivity, manager: DemoManager | undefined): boolean {
+  if (!manager || entry.actorKind !== 'admin') return false
+  const actor = entry.actor.toLowerCase()
+  return actor === manager.email.toLowerCase() || actor === manager.name.toLowerCase()
+}
+
+export function matchesWho(entry: DemoActivity, who: string, managers: DemoManager[]): boolean {
+  if (!who) return true
+  if (who === WHO_SYSTEM) return entry.actorKind === 'system'
+  if (who === WHO_ACCOUNTS) return entry.actorKind === 'partner' || entry.actorKind === 'buyer'
+  return byManager(entry, managers.find((manager) => `manager:${manager.email}` === who))
+}
 
 export interface QuickViewItem {
   value: QuickView
@@ -59,10 +83,6 @@ export function categoryView(value: ActivityCategory): CategoryView {
   return CATEGORIES.find((item) => item.value === value) ?? CATEGORIES[0]!
 }
 
-export function actorView(value: ActorKind): ActorView {
-  return ACTORS.find((item) => item.value === value) ?? ACTORS[0]!
-}
-
 export function targetIcon(target: DemoTarget): string {
   return TARGET_ICONS[target.kind]
 }
@@ -71,17 +91,13 @@ export function isCategory(value: unknown): value is ActivityCategory {
   return CATEGORIES.some((item) => item.value === value)
 }
 
-export function isActor(value: unknown): value is ActorKind {
-  return ACTORS.some((item) => item.value === value)
-}
-
 export function isQuickView(value: unknown): value is QuickView {
   return QUICK_VIEWS.some((item) => item.value === value)
 }
 
 export interface ActivityFilter {
   category: ActivityCategory | ''
-  actor: ActorKind | ''
+  actor: string
   account: string
   search: string
   quick: QuickView | ''
@@ -98,10 +114,10 @@ export function matchesQuick(entry: DemoActivity, quick: QuickView | ''): boolea
   return true
 }
 
-export function matchesActivity(entry: DemoActivity, filter: ActivityFilter, accountEmails: Set<string> | null, skip: 'category' | 'quick' | '' = ''): boolean {
+export function matchesActivity(entry: DemoActivity, filter: ActivityFilter, accountEmails: Set<string> | null, managers: DemoManager[], skip: 'category' | 'quick' | '' = ''): boolean {
   if (skip !== 'category' && filter.category && entry.category !== filter.category) return false
   if (skip !== 'quick' && !matchesQuick(entry, filter.quick)) return false
-  if (filter.actor && entry.actorKind !== filter.actor) return false
+  if (!matchesWho(entry, filter.actor, managers)) return false
   if (filter.account) {
     const onTarget = entry.target?.kind === 'account' && entry.target.id === filter.account
     const byMember = accountEmails !== null && (accountEmails.has(entry.actor.toLowerCase()) || (entry.asAccount !== null && accountEmails.has(entry.asAccount.toLowerCase())))
@@ -144,7 +160,7 @@ export function exportCellOf(key: string, entry: DemoActivity): string {
     case 'at': return stamp(entry.at)
     case 'category': return categoryView(entry.category).label
     case 'actor': return entry.actor
-    case 'actorKind': return actorView(entry.actorKind).label
+    case 'actorKind': return entry.actorKind === 'admin' ? 'Manager' : entry.actorKind === 'system' ? 'System' : 'Account'
     case 'asAccount': return entry.asAccount ?? ''
     case 'text': return entry.text
     case 'target': return entry.target?.label ?? ''
@@ -152,4 +168,77 @@ export function exportCellOf(key: string, entry: DemoActivity): string {
     case 'ip': return entry.ip ?? ''
     default: return ''
   }
+}
+
+export type ActivityKind = 'stage' | 'manager' | 'cap' | 'wallet' | 'check' | 'stock' | 'other'
+
+export function activityKind(entry: DemoActivity): ActivityKind {
+  const fields = entry.changes.map((change) => change.field)
+  if (fields.includes('Stage')) return 'stage'
+  if (fields.includes('Manager')) return 'manager'
+  if (/^(Approved|Rejected) a cap request/.test(entry.text)) return 'cap'
+  if (/ wallet/.test(entry.text) && /^(Verified|Rejected)/.test(entry.text)) return 'wallet'
+  if (entry.text.startsWith('Checked the match')) return 'check'
+  if (entry.target?.kind === 'stock') return 'stock'
+  return 'other'
+}
+
+export interface ActivityLink {
+  label: string
+  icon: string
+  to: { path: string, query?: Record<string, string> }
+}
+
+export function extraLinkOf(entry: DemoActivity): ActivityLink | null {
+  const kind = activityKind(entry)
+  const target = entry.target
+  if (kind === 'cap') return { label: 'Decided requests', icon: 'mdi-check-decagram-outline', to: { path: '/approvals', query: { tab: 'decided' } } }
+  if (kind === 'check') return { label: 'Checks', icon: 'mdi-shield-search', to: { path: '/approvals', query: { tab: 'checks' } } }
+  if (kind === 'wallet' && target?.kind === 'account') return { label: 'Company wallets', icon: 'mdi-wallet-outline', to: { path: '/wallets', query: { account: target.id } } }
+  return null
+}
+
+const CLUSTER_GAP = 10 * 60_000
+
+export type ActivityBlock =
+  | { kind: 'single', entry: DemoActivity }
+  | { kind: 'cluster', id: string, entries: DemoActivity[] }
+
+function sameKind(first: DemoActivity, second: DemoActivity): boolean {
+  return first.actor === second.actor
+    && first.actorKind === second.actorKind
+    && first.category === second.category
+    && first.asAccount === second.asAccount
+    && activityKind(first) === activityKind(second)
+    && first.changes.length > 0 === second.changes.length > 0
+}
+
+export function blocksOf(entries: DemoActivity[]): ActivityBlock[] {
+  const blocks: ActivityBlock[] = []
+  let run: DemoActivity[] = []
+  const flush = (): void => {
+    if (run.length > 1) blocks.push({ kind: 'cluster', id: `cluster-${run[0]!.id}`, entries: run })
+    else if (run.length === 1) blocks.push({ kind: 'single', entry: run[0]! })
+    run = []
+  }
+  for (const entry of entries) {
+    const last = run.at(-1)
+    if (last && !(sameKind(last, entry) && Math.abs(last.at - entry.at) <= CLUSTER_GAP)) flush()
+    run.push(entry)
+  }
+  flush()
+  return blocks
+}
+
+export function actorIcon(kind: DemoActivity['actorKind']): string {
+  if (kind === 'system') return 'mdi-robot-outline'
+  if (kind === 'partner') return 'mdi-handshake-outline'
+  if (kind === 'buyer') return 'mdi-account-tie-outline'
+  return 'mdi-shield-account-outline'
+}
+
+export function actorTitle(kind: DemoActivity['actorKind']): string {
+  if (kind === 'system') return 'System'
+  if (kind === 'admin') return 'Manager'
+  return kind === 'partner' ? 'Partner account' : 'Affiliate account'
 }

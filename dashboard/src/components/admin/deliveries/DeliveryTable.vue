@@ -131,7 +131,7 @@ import { stamp } from '@/dates'
 import { leadDisplayId } from '@/orderDisplay'
 import { useAdminDemoStore } from '@/stores/adminDemo'
 import { prepareTableHeaders } from '@/tableHeaders'
-import { useViewport } from '@/viewport'
+import { useCompactTableActions, useViewport } from '@/viewport'
 import { durationText, isResendable, STATUS_VIEW, type StatusView } from './deliveryView'
 
 interface DeliveryRow {
@@ -160,6 +160,7 @@ const selected = defineModel<string[]>('selected', { default: () => [] })
 
 const demo = useAdminDemoStore()
 const { mobile } = useViewport()
+const narrow = useCompactTableActions()
 
 const page = ref(1)
 const itemsPerPage = ref(100)
@@ -194,7 +195,7 @@ const headers = computed(() => prepareTableHeaders([
   { title: 'Result', key: 'status' },
   { title: 'Response', key: 'durationMs', align: 'end' as const },
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
-], { at: 112, lead: 88, partner: 176, affiliate: 160, country: 72, status: 170, durationMs: 88, actions: 84 }))
+].filter((header) => !narrow.value || !['country', 'durationMs'].includes(header.key)), { at: 104, lead: 80, partner: 150, buyer: 140, country: 64, status: 150, durationMs: 80, actions: 80 }))
 
 const keySort = {
   status: (left: DeliveryStatus, right: DeliveryStatus) => STATUS_RANK[left] - STATUS_RANK[right],
