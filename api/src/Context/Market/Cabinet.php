@@ -225,43 +225,45 @@ final readonly class Cabinet
         $organizationId = $admin->getOrganizationId();
         $presets = $this->presetIndex($organizationId);
         $members = $this->members($organizationId);
-        $offers = $this->offers->findByOrganization($organizationId);
+        $pending = $this->offers->findPendingByOrganization($organizationId);
 
         $buyerIds = [];
-        $historyByBuyer = [];
-        foreach ($offers as $offer) {
+        foreach ($pending as $offer) {
             $buyerIds[] = $offer->getBuyerId();
-            // Past caps = finished only. Approved (in progress) is still open — not a miss yet.
-            if ($offer->getStatus() !== OfferStatus::Finished) {
-                continue;
-            }
-            $historyByBuyer[$offer->getBuyerId()][] = $offer;
+        }
+        $buyerIds = array_values(array_unique($buyerIds));
+
+        /** @var array<string, list<Offer>> past finished offers by buyer × vertical × geo × traffic */
+        $historyBySegment = [];
+        foreach ($this->offers->findFinishedByBuyers($organizationId, $buyerIds) as $offer) {
+            $historyPreset = $presets[$offer->getPresetId()] ?? null;
+            $segmentKey = $this->conversionStats->key(
+                $offer->getBuyerId(),
+                $historyPreset?->getVertical() ?? '',
+                $offer->getGeo(),
+                $historyPreset?->getTrafficSource() ?? '',
+            );
+            $historyBySegment[$segmentKey][] = $offer;
         }
         $buyerStats = $this->conversionStats->forBuyers($organizationId, $buyerIds);
 
         $weekAgo = $now->modify('-7 days');
-        $approvedThisWeek = 0;
-        $rejectedThisWeek = 0;
-        foreach ($offers as $offer) {
-            if ($offer->getCreatedAt() < $weekAgo) {
-                continue;
-            }
-            $status = $offer->getStatus();
-            if ($status === OfferStatus::Approved || $status === OfferStatus::Finished) {
-                $approvedThisWeek++;
-            } elseif ($status === OfferStatus::Rejected) {
-                $rejectedThisWeek++;
-            }
-        }
+        $approvedThisWeek = $this->offers->countCreatedSince(
+            $organizationId,
+            $weekAgo,
+            [OfferStatus::Approved->value, OfferStatus::Finished->value],
+        );
+        $rejectedThisWeek = $this->offers->countCreatedSince(
+            $organizationId,
+            $weekAgo,
+            [OfferStatus::Rejected->value],
+        );
 
         $items = [];
         $riskTotal = 0;
         $highRisk = 0;
         $oldestWaitingMs = null;
-        foreach ($offers as $offer) {
-            if ($offer->getStatus() !== OfferStatus::Pending) {
-                continue;
-            }
+        foreach ($pending as $offer) {
             $preset = $presets[$offer->getPresetId()] ?? null;
             $buyer = $members[$offer->getBuyerId()] ?? null;
             $vertical = $preset?->getVertical() ?? '';
@@ -271,7 +273,7 @@ final readonly class Cabinet
             $stats = $buyerStats[$statsKey] ?? ConversionStats::empty();
             $presetCr = $preset?->getCr() ?? 0;
             $buyerCr = $stats->crPercent();
-            $past = $this->pastCapsForBuyer($historyByBuyer[$offer->getBuyerId()] ?? [], $offer->getId());
+            $past = $this->pastCapsForBuyer($historyBySegment[$statsKey] ?? [], $offer->getId());
             $risk = $this->capRisk->score(
                 $now,
                 $buyer?->getCreatedAt() ?? $offer->getCreatedAt(),
@@ -350,6 +352,8 @@ final readonly class Cabinet
     }
 
     /**
+     * Finished offers in the same buyer × vertical × geo × traffic segment (same key as buyer CR).
+     *
      * @param list<Offer> $offers
      * @return list<array{id: string, day: string|null, volume: int, supplied: int, fill: float}>
      */
