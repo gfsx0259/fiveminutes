@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\User;
 
 use App\Clock;
+use App\Context\Admin\AdminRole;
 use App\Value\Balance;
 use App\Value\Email;
 use App\Value\Money;
@@ -22,6 +23,16 @@ class User
 
     #[Column(type: 'string')]
     private readonly string $role;
+
+    #[Column(type: 'string')]
+    private string $status = AccountStatus::Active->value;
+
+    #[Column(type: 'string')]
+    private string $name = '';
+
+    /** @var list<string>|null */
+    #[Column(type: 'jsonb', name: 'admin_roles', nullable: true, typecast: 'json')]
+    private ?array $adminRoles = null;
 
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
@@ -85,11 +96,49 @@ class User
         return $this->meta;
     }
 
-    public function company(): string
+    public function getStatus(): AccountStatus
     {
-        $name = $this->meta['company'] ?? '';
+        return AccountStatus::from($this->status);
+    }
 
-        return is_string($name) ? trim($name) : '';
+    public function changeStatus(AccountStatus $status, Clock $clock): void
+    {
+        $this->status = $status->value;
+        $this->updatedAt = $clock->now();
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function rename(string $name, Clock $clock): void
+    {
+        $this->name = trim($name);
+        $this->updatedAt = $clock->now();
+    }
+
+    /**
+     * @return list<AdminRole>
+     */
+    public function adminRoles(): array
+    {
+        if ($this->getRole() !== UserRole::Admin) {
+            return [];
+        }
+
+        return $this->adminRoles === null
+            ? AdminRole::cases()
+            : array_values(array_filter(array_map(AdminRole::tryFrom(...), $this->adminRoles)));
+    }
+
+    /**
+     * @param list<AdminRole> $roles
+     */
+    public function grantAdminRoles(array $roles, Clock $clock): void
+    {
+        $this->adminRoles = array_map(static fn (AdminRole $role): string => $role->value, $roles);
+        $this->updatedAt = $clock->now();
     }
 
     public function apiKey(): ?string

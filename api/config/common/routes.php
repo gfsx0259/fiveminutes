@@ -119,5 +119,10 @@ return [
         Route::post('/offers')->action([MarketController::class, 'openOffer'])->name('offer-create'),
         Route::post('/offers/{id}/approve')->action([MarketController::class, 'approveOffer'])->name('offer-approve'),
         Route::post('/offers/{id}/reject')->action([MarketController::class, 'rejectOffer'])->name('offer-reject'),
+        ...require __DIR__ . '/routes/clients.php',
+        ...require __DIR__ . '/routes/control.php',
+        ...require __DIR__ . '/routes/reads.php',
+        ...require __DIR__ . '/routes/money.php',
+        ...require __DIR__ . '/routes/account.php',
     ),
 ];

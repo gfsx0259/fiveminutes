@@ -10,10 +10,12 @@ final readonly class OrderPeople
 {
     /**
      * @param array<string, User> $partners
+     * @param array<string, string> $companies
      * @param array<string, string> $openers
      */
     public function __construct(
         private array $partners,
+        private array $companies,
         private array $openers,
     ) {}
 
@@ -27,7 +29,7 @@ final readonly class OrderPeople
         return [
             'partnerId' => $order->getPartnerId(),
             'partnerEmail' => $partner?->getEmail() ?? '',
-            'partnerCompany' => $partner?->company() ?? '',
+            'partnerCompany' => $this->companies[$order->getPartnerId()] ?? '',
             'openedBy' => $this->openers[$order->getId()] ?? '',
         ];
     }

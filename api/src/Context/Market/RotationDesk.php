@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
+use App\Context\Company\CompanyRepository;
 use App\Context\Organization\OrganizationRepository;
 use App\Context\Team\AssetKind;
 use App\Context\Team\TeamAssetRepository;
@@ -20,6 +21,7 @@ final readonly class RotationDesk
         private OrderRepository $orders,
         private UserRepository $users,
         private TeamAssetRepository $assets,
+        private CompanyRepository $companies,
         private RotationPicture $picture,
     ) {}
 
@@ -43,7 +45,11 @@ final readonly class RotationDesk
                 $partners[$member->getId()] = $member;
             }
         }
-        $people = new OrderPeople($partners, $this->assets->openersOf(array_keys($partners), AssetKind::Order));
+        $people = new OrderPeople(
+            $partners,
+            $this->companies->namesByAccount($user->getOrganizationId()),
+            $this->assets->openersOf(array_keys($partners), AssetKind::Order),
+        );
 
         $axes = $organization->getRotationAxes();
 
