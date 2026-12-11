@@ -444,7 +444,7 @@ final readonly class Lead
         );
     }
 
-    /** Partner rejected the lead; placement stays sold. */
+    /** Partner rejected the lead (or asked for it again with false); placement stays sold. */
     public function withClientRejected(bool $rejected, Clock $clock): self
     {
         return new self(
@@ -473,7 +473,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
-            $this->clientRejected || $rejected,
+            $rejected,
             $this->presetId,
             $this->meta,
             $this->isTest,

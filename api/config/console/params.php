@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Command\ClickHouseMigrateCommand;
 use App\Command\RebuildConversionStatsCommand;
+use App\Command\FailedMessagesCommand;
+use App\Command\LeadFingerprintsCommand;
 use App\Command\LiveDayInjectCommand;
 use App\Command\MatchLeadsCommand;
+use App\Command\OrderPoolCommand;
 use App\Command\PostbackDeliverCommand;
 use App\Command\PostbackDispatchCommand;
 use App\Command\CrmDispatchCommand;
@@ -23,6 +26,7 @@ use App\Command\OrderDayCloseCommand;
 use App\Command\TeamBudgetAlertsCommand;
 use App\Command\UserCompanyCommand;
 use App\Command\WipePipelineCommand;
+use App\Command\WalletBackfillCommand;
 
 return [
     'yiisoft/yii-console' => [
@@ -31,6 +35,7 @@ return [
             'clickhouse:rebuild-conversion-stats' => RebuildConversionStatsCommand::class,
             'lead:match' => MatchLeadsCommand::class,
             'wallet:settle' => SettleLeadsCommand::class,
+            'wallet:backfill' => WalletBackfillCommand::class,
             'crm:import-adapters' => CrmImportAdaptersCommand::class,
             'crm:dispatch' => CrmDispatchCommand::class,
             'crm:push' => CrmPushCommand::class,
@@ -40,6 +45,9 @@ return [
             'live-day:inject' => LiveDayInjectCommand::class,
             'cron:offers:sync' => OfferDayCloseCommand::class,
             'cron:orders:sync' => OrderDayCloseCommand::class,
+            'lead:fingerprints' => LeadFingerprintsCommand::class,
+            'order:pool' => OrderPoolCommand::class,
+            'queue:failed' => FailedMessagesCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
             'dev:org' => DevOrgCommand::class,
             'dev:seed' => DevSeedCommand::class,

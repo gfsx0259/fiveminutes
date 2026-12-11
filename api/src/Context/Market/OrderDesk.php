@@ -5,19 +5,20 @@ declare(strict_types=1);
 namespace App\Context\Market;
 
 use App\Clock;
-use App\Context\Lead\LiveDayInjector;
-use App\Context\Lead\LiveDayInjectStore;
+use App\Context\Admin\AdminJournal;
+use App\Context\Admin\EventCategory;
+use App\Context\Admin\EventTarget;
 use App\Context\Lead\StockFulfillment;
-use App\Context\Tree\OrderPool;
+use App\Context\User\AccountStanding;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
 use App\Context\Wallet\InsufficientBalanceException;
 use App\Context\Wallet\SettlementDesk;
 use App\Value\Money;
-use Cycle\ORM\EntityManagerInterface;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\Common\Collections\ArrayCollection;
 use DomainException;
 use InvalidArgumentException;
 use Ramsey\Uuid\UuidFactoryInterface;
@@ -29,16 +30,15 @@ final readonly class OrderDesk
         private Clock $clock,
         private PresetRepository $presets,
         private OrderRepository $orders,
-        private OrderPool $pool,
-        private Warehouse $warehouse,
         private StockFulfillment $stock,
-        private EntityManagerInterface $entityManager,
         private UserRepository $users,
         private SettlementDesk $settlement,
         private OrganizationShelfAge $shelfAge,
         private StockPickPlan $pickPlan,
-        private LiveDayInjector $liveDayInject,
-        private LiveDayInjectStore $liveDayInjectStore,
+        private OrderSwitch $switch,
+        private AccountOrders $accounts,
+        private AccountStanding $standing,
+        private AdminJournal $journal,
     ) {}
 
     public function open(
@@ -78,7 +78,7 @@ final readonly class OrderDesk
                 throw new InvalidArgumentException('Price cannot be below the preset base price');
             }
         }
-        $stockTotalCents = null;
+        $quote = null;
         if ($stock) {
             $policy = $this->shelfAge->forOrganization($partner->getOrganizationId());
             $quote = $this->pickPlan->quote(
@@ -89,19 +89,14 @@ final readonly class OrderDesk
                 $stockLeadGender,
                 $stockPick,
             );
-            $stockTotalCents = $quote->totalCents;
         }
 
         $freshPartner = $this->users->findByPK($partner->getId());
         if (!$freshPartner instanceof User) {
             throw new DomainException('Partner was not found');
         }
-        $affordCents = $stockTotalCents ?? ($priceCents * $volume);
-        try {
-            $this->settlement->assertPartnerCanAfford($freshPartner, new Money($affordCents));
-        } catch (InsufficientBalanceException $exception) {
-            throw new InvalidArgumentException($exception->getMessage(), 0, $exception);
-        }
+        $stock ? $this->standing->requireActive($freshPartner) : $this->standing->requireNotBlocked($freshPartner);
+        $this->requireFunds($freshPartner, $quote?->totalCents ?? $priceCents * $volume);
 
         $order = new Order(
             $this->uuids->uuid4()->toString(),
@@ -125,15 +120,19 @@ final readonly class OrderDesk
             $stock ? 'UTC' : $timezone,
             $meta,
         );
-        $this->save($order);
-        if ($stock) {
-            $filled = $this->stock->fill($order, $stockLeadGender);
-            if ($filled < $volume) {
-                throw new InvalidArgumentException('Stock changed while the order was opening');
-            }
-        } else {
-            $this->liveDayInject->scheduleForOrder($order, $preset);
+        if ($quote !== null) {
+            $this->stock->buy($order, $quote);
+
+            return $order;
         }
+        if ($order->isOver($this->clock->now())) {
+            throw new InvalidArgumentException('This day is already over in ' . $timezone);
+        }
+        if (!$this->standing->isActive($freshPartner)) {
+            $order->pause($this->clock->now(), AccountOrders::ACCOUNT);
+        }
+        $this->switch->save($order);
+        $this->switch->schedule($order);
 
         return $order;
     }
@@ -141,11 +140,10 @@ final readonly class OrderDesk
     public function pause(User $actor, string $id): Order
     {
         $order = $this->owned($actor, $id);
-        $order->pause($this->clock->now());
-        $this->save($order);
-        if (!$order->isStock()) {
-            $this->liveDayInjectStore->cancelScheduledForOrder($order->getId());
+        if ($order->getStatus() === OrderStatus::InProgress) {
+            $this->recordByAdmin($actor, $order, 'Paused an order', OrderStatus::Paused);
         }
+        $this->switch->pause(new ArrayCollection([$order]));
 
         return $order;
     }
@@ -153,14 +151,11 @@ final readonly class OrderDesk
     public function resume(User $actor, string $id): Order
     {
         $order = $this->owned($actor, $id);
-        $order->resume($this->clock->now());
-        $this->save($order);
-        if (!$order->isStock() && $order->hasRoom() && $order->getStatus() === OrderStatus::InProgress) {
-            $preset = $this->presets->findById($order->getPresetId());
-            if ($preset instanceof Preset) {
-                $this->liveDayInject->scheduleForOrder($order, $preset);
-            }
+        if ($order->getStatus() === OrderStatus::Paused) {
+            $this->accounts->requireSellable($this->partnerOf($order), $order);
+            $this->recordByAdmin($actor, $order, 'Resumed an order', OrderStatus::InProgress);
         }
+        $this->switch->resume($order);
 
         return $order;
     }
@@ -168,20 +163,42 @@ final readonly class OrderDesk
     public function finish(User $actor, string $id): Order
     {
         $order = $this->owned($actor, $id);
-        $order->finish($this->clock->now());
-        $this->save($order);
-        if (!$order->isStock()) {
-            $this->liveDayInjectStore->cancelScheduledForOrder($order->getId());
+        if ($order->getStatus() !== OrderStatus::Finished) {
+            $this->recordByAdmin($actor, $order, 'Finished an order', OrderStatus::Finished);
         }
+        $this->switch->finish(new ArrayCollection([$order]));
 
         return $order;
     }
 
-    private function save(Order $order): void
+    private function requireFunds(User $partner, int $cents): void
     {
-        $this->entityManager->persist($order);
-        $this->entityManager->run();
-        $this->pool->publish($order, $this->clock->now()->setTimezone(new DateTimeZone('UTC')));
+        try {
+            $this->settlement->assertPartnerCanAfford($partner, new Money($cents));
+        } catch (InsufficientBalanceException $exception) {
+            throw new InvalidArgumentException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    private function partnerOf(Order $order): User
+    {
+        $partner = $this->users->findByPK($order->getPartnerId());
+
+        return $partner instanceof User ? $partner : throw new DomainException('Partner was not found');
+    }
+
+    private function recordByAdmin(User $actor, Order $order, string $message, OrderStatus $next): void
+    {
+        if ($actor->getRole() !== UserRole::Admin) {
+            return;
+        }
+        $this->journal->record(
+            $actor,
+            EventCategory::Marketplace,
+            $message,
+            new EventTarget('order', $order->getId(), strtoupper($order->getPaymentModel()) . ' ' . $order->getGeo() . ' · ' . substr($order->getId(), 0, 8)),
+            [['field' => 'Status', 'from' => $order->getStatus()->value, 'to' => $next->value]],
+        );
     }
 
     private function preset(User $partner, string $presetId): Preset
@@ -190,6 +207,7 @@ final readonly class OrderDesk
         if (!$preset instanceof Preset || $preset->getOrganizationId() !== $partner->getOrganizationId()) {
             throw new PresetMissingException('Preset was not found');
         }
+        $preset->assertOpen();
 
         return $preset;
     }

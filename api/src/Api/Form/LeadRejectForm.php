@@ -6,15 +6,15 @@ namespace App\Api\Form;
 
 use Yiisoft\Input\Http\AbstractInput;
 use Yiisoft\Input\Http\Attribute\Data\FromBody;
+use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
-use Yiisoft\Validator\Rule\StringValue;
 
 #[FromBody]
 final class LeadRejectForm extends AbstractInput
 {
     public function __construct(
-        #[Required]
-        #[StringValue(max: 2000)]
+        #[Required(message: 'Reject reason is required')]
+        #[Length(max: 2000, greaterThanMaxMessage: 'Reason must be 2000 characters or fewer')]
         public readonly string $reason = '',
     ) {}
 

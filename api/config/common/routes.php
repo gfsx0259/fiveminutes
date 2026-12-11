@@ -79,7 +79,6 @@ return [
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
         Route::post('/leads/{uuid}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),
-        Route::post('/leads/{uuid}/deliver')->action([LeadController::class, 'deliver'])->name('lead-deliver'),
         Route::get('/integration')->action([IntegrationController::class, 'show'])->name('integration'),
         Route::get('/integration/test-lead')->action([IntegrationController::class, 'testLead'])->name('integration-test-lead'),
         Route::get('/postbacks')->action([PostbackController::class, 'index'])->name('postbacks'),

@@ -14,6 +14,8 @@ final readonly class KafkaMessage
     public function __construct(
         public ?string $value,
         public ?string $key,
+        public string $topic,
+        public string $group,
         private Message $raw,
     ) {}
 

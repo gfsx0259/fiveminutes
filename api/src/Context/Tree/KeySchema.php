@@ -11,6 +11,11 @@ final readonly class KeySchema
         return $this->prefix($organizationId) . 'preset:' . $presetId . ':orders';
     }
 
+    public function presetOf(string $organizationId, string $pool): string
+    {
+        return substr($pool, strlen($this->prefix($organizationId) . 'preset:'), -strlen(':orders'));
+    }
+
     public function data(string $organizationId, string $orderId): string
     {
         return $this->prefix($organizationId) . 'order:' . $orderId . ':data';

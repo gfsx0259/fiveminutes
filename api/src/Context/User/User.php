@@ -148,6 +148,13 @@ class User
         return is_string($key) && $key !== '' ? $key : null;
     }
 
+    public function apiKeyIssuedAt(): ?string
+    {
+        $at = $this->meta['apiKeyIssuedAt'] ?? null;
+
+        return is_string($at) && $at !== '' ? $at : null;
+    }
+
     /**
      * When the buyer's first test lead came through; null while the integration is still unproven.
      */
@@ -174,6 +181,7 @@ class User
         }
 
         $this->putMeta('apiKey', $key->value(), $clock);
+        $this->putMeta('apiKeyIssuedAt', $clock->now()->format(DATE_ATOM), $clock);
     }
 
     public function putMeta(string $key, mixed $value, Clock $clock): void

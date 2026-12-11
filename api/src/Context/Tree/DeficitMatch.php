@@ -6,6 +6,7 @@ namespace App\Context\Tree;
 
 use DateTimeImmutable;
 use Redis;
+use RedisException;
 use RuntimeException;
 
 final readonly class DeficitMatch
@@ -56,7 +57,7 @@ final readonly class DeficitMatch
             $error = $this->redis->getLastError();
             if (is_string($error) && $error !== '') {
                 $this->redis->clearLastError();
-                throw new RuntimeException('Redis eval failed: ' . $error);
+                throw new RedisException('Redis eval failed: ' . $error);
             }
 
             return null;

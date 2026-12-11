@@ -7,7 +7,7 @@ namespace App\Context\Wallet;
 use App\Clock;
 use App\Context\Lead\Lead;
 use App\Context\Lead\LeadRepository;
-use Cycle\ORM\ORMInterface;
+use Cycle\ORM\EntityManagerInterface;
 use DomainException;
 
 final readonly class SettlementApply
@@ -16,12 +16,12 @@ final readonly class SettlementApply
         private SettlementDesk $desk,
         private LeadRepository $leads,
         private Clock $clock,
-        private ORMInterface $orm,
+        private EntityManagerInterface $entityManager,
     ) {}
 
     public function apply(SettlementPayload $payload): void
     {
-        $this->orm->getHeap()->clean();
+        $this->entityManager->clean(true);
         $lead = $this->leads->findByUuid($payload->leadUuid);
         if ($lead === null) {
             throw new DomainException('Lead was not found for settlement');
