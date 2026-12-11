@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Context\Market;
 
 use App\Clock;
+use App\Context\Company\CompanyRepository;
+use App\Context\Team\AssetKind;
+use App\Context\Team\TeamAssetRepository;
 use App\Context\User\User;
 use App\Context\Lead\ConversionStats;
 use App\Context\Lead\ConversionStatsRepository;
@@ -27,6 +30,8 @@ final readonly class Cabinet
         private ConversionStatsRepository $conversionStats,
         private CapRiskScorer $capRisk,
         private Clock $clock,
+        private CompanyRepository $companies,
+        private TeamAssetRepository $assets,
     ) {}
 
     /**
@@ -36,6 +41,9 @@ final readonly class Cabinet
     {
         $rows = [];
         foreach ($this->presets->findByOrganization($user->getOrganizationId()) as $preset) {
+            if ($preset->isArchived() && $user->getRole() !== UserRole::Admin) {
+                continue;
+            }
             $rows[] = [
                 'id' => $preset->getId(),
                 'country' => $preset->getCountry(),
@@ -46,6 +54,7 @@ final readonly class Cabinet
                 'paymentModel' => $preset->getPaymentModel(),
                 'cr' => $preset->getCr(),
                 'basePriceCents' => $preset->getBasePriceCents(),
+                'archived' => $preset->isArchived(),
                 'createdAt' => $preset->getCreatedAt()->format(DATE_ATOM),
             ];
         }
@@ -59,13 +68,13 @@ final readonly class Cabinet
     public function orders(User $user): array
     {
         if ($user->getRole() === UserRole::Buyer) {
-            throw new DomainException('A buyer sees caps, not orders');
+            throw new DomainException('An affiliate sees demands, not orders');
         }
         $source = $user->getRole() === UserRole::Partner
             ? $this->orders->findByPartner($user->getOrganizationId(), $user->getId())
             : $this->orders->findByOrganization($user->getOrganizationId());
         $presets = $this->presetIndex($user->getOrganizationId());
-        $emails = $this->emails($user->getOrganizationId());
+        $people = $this->people($user);
         $pricing = $this->markup->forOrganization($user->getOrganizationId());
         $rows = [];
         foreach ($source as $order) {
@@ -99,8 +108,8 @@ final readonly class Cabinet
                 'timezone' => $order->getTimezone(),
                 'meta' => MetaMap::from($order->getMeta())->forJson(),
                 'status' => $order->getStatus()->value,
-                'partnerId' => $order->getPartnerId(),
-                'partnerEmail' => $emails[$order->getPartnerId()] ?? '',
+                'pauseReason' => $order->getPauseReason(),
+                ...$people->of($order),
                 'createdAt' => $order->getCreatedAt()->format(DATE_ATOM),
             ];
         }
@@ -114,7 +123,7 @@ final readonly class Cabinet
     public function caps(User $user): array
     {
         if ($user->getRole() === UserRole::Partner) {
-            throw new DomainException('A partner sees orders, not caps');
+            throw new DomainException('A partner sees orders, not demands');
         }
         $presets = $this->presetIndex($user->getOrganizationId());
         $grouped = [];
@@ -154,7 +163,7 @@ final readonly class Cabinet
     public function offers(User $user): array
     {
         if ($user->getRole() === UserRole::Partner) {
-            throw new DomainException('A partner does not see offers');
+            throw new DomainException('A partner does not see affiliate offers');
         }
         $source = $user->getRole() === UserRole::Buyer
             ? $this->offers->findByBuyer($user->getOrganizationId(), $user->getId())
@@ -198,6 +207,8 @@ final readonly class Cabinet
                 'buyerEmail' => $emails[$offer->getBuyerId()] ?? '',
                 'presetCr' => $preset?->getCr() ?? 0,
                 'buyerCr' => $buyer->crPercent(),
+                'decisionNote' => $offer->getDecisionNote(),
+                'requestedVolume' => $offer->getRequestedVolume(),
                 'buyerSold' => $buyer->sold,
                 'buyerApproved' => $buyer->approved,
                 'buyerRejected' => $buyer->rejected,
@@ -402,6 +413,22 @@ final readonly class Cabinet
         }
 
         return $index;
+    }
+
+    private function people(User $user): OrderPeople
+    {
+        $partners = [];
+        foreach ($this->users->findByOrganization($user->getOrganizationId()) as $member) {
+            if ($member->getRole() === UserRole::Partner) {
+                $partners[$member->getId()] = $member;
+            }
+        }
+
+        return new OrderPeople(
+            $partners,
+            $this->companies->namesByAccount($user->getOrganizationId()),
+            $this->assets->openersOf(array_keys($partners), AssetKind::Order),
+        );
     }
 
     /**

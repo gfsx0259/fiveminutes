@@ -10,4 +10,5 @@ enum OfferStatus: string
     case Approved = 'approved';
     case Finished = 'finished';
     case Rejected = 'rejected';
+    case Cancelled = 'cancelled';
 }

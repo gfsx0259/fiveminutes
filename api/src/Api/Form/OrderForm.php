@@ -73,14 +73,14 @@ final class OrderForm extends AbstractInput
         return MetaMap::from($this->meta)->pairs();
     }
 
-    public function teamId(): ?string
-    {
-        return $this->team_id === '' ? null : $this->team_id;
-    }
-
     public function partnerId(): ?string
     {
         return $this->partner_id === '' ? null : $this->partner_id;
+    }
+
+    public function teamId(): ?string
+    {
+        return $this->team_id === '' ? null : $this->team_id;
     }
 
     public function kindAndHours(mixed $value, Callback $rule, ValidationContext $context): Result

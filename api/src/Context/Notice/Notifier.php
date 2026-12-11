@@ -21,6 +21,7 @@ final readonly class Notifier
         private Clock $clock,
         private MailerInterface $mailer,
         private LoggerInterface $logger,
+        private MailPreferences $preferences,
         private string $from,
     ) {}
 
@@ -38,7 +39,7 @@ final readonly class Notifier
             $path,
             $this->clock->now(),
         ));
-        if ($mail) {
+        if ($mail && $this->preferences->allows($account, $kind)) {
             $this->mail($account->getEmail(), $title, $body);
         }
     }

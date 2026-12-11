@@ -32,17 +32,36 @@ final readonly class PresetMatch
      */
     public function allForLead(Lead $lead): array
     {
-        if (
-            $lead->getCountry() === ''
-            || $lead->getTrafficSource() === ''
-            || $this->vertical($lead) === ''
-        ) {
+        return $this->forSegment(
+            $lead->getOrganizationId(),
+            $this->vertical($lead),
+            $lead->getCountry(),
+            $lead->getTrafficSource(),
+            $lead->getAge(),
+            $lead->getGender(),
+        );
+    }
+
+    /**
+     * Every preset a segment of leads fits, in the fixed payment order.
+     *
+     * @return list<Preset>
+     */
+    public function forSegment(
+        string $organizationId,
+        string $vertical,
+        string $country,
+        string $trafficSource,
+        string $age,
+        string $gender,
+    ): array {
+        if ($country === '' || $trafficSource === '' || $vertical === '') {
             return [];
         }
 
         $matched = [];
-        foreach ($this->presets->findByOrganization($lead->getOrganizationId()) as $preset) {
-            if ($preset instanceof Preset && $this->matches($preset, $lead)) {
+        foreach ($this->presets->findActiveByOrganization($organizationId) as $preset) {
+            if ($preset instanceof Preset && $this->matches($preset, $vertical, $country, $trafficSource, $age, $gender)) {
                 $matched[] = $preset;
             }
         }
@@ -61,21 +80,21 @@ final readonly class PresetMatch
         };
     }
 
-    private function matches(Preset $preset, Lead $lead): bool
+    private function matches(Preset $preset, string $vertical, string $country, string $trafficSource, string $age, string $gender): bool
     {
-        if (strcasecmp($preset->getVertical(), $this->vertical($lead)) !== 0) {
+        if (strcasecmp($preset->getVertical(), $vertical) !== 0) {
             return false;
         }
-        if ($preset->getCountry() !== $lead->getCountry()) {
+        if ($preset->getCountry() !== $country) {
             return false;
         }
-        if (strcasecmp($preset->getTrafficSource(), $lead->getTrafficSource()) !== 0) {
+        if (strcasecmp($preset->getTrafficSource(), $trafficSource) !== 0) {
             return false;
         }
-        if (!$this->ageMatches($preset->getAge(), $lead->getAge())) {
+        if (!$this->ageMatches($preset->getAge(), $age)) {
             return false;
         }
-        if (!$this->genderMatches($preset->getGender(), $lead->getGender())) {
+        if (!$this->genderMatches($preset->getGender(), $gender)) {
             return false;
         }
 
