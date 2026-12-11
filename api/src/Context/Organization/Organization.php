@@ -42,6 +42,10 @@ class Organization
     #[Column(type: 'jsonb', name: 'funding_details', typecast: 'json')]
     private array $fundingDetails = [];
 
+    /** @var array<string, list<array{id: string, title: string, hint: string, stallDays: int}>> */
+    #[Column(type: 'jsonb', typecast: 'json')]
+    private array $pipelines = [];
+
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
         private readonly string $id,
@@ -111,6 +115,23 @@ class Organization
     public function setFundingDetails(array $details, Clock $clock): void
     {
         $this->fundingDetails = array_filter(array_map('trim', $details), static fn (string $text): bool => $text !== '');
+        $this->updatedAt = $clock->now();
+    }
+
+    /**
+     * @return array<string, list<array{id: string, title: string, hint: string, stallDays: int}>>
+     */
+    public function getPipelines(): array
+    {
+        return $this->pipelines;
+    }
+
+    /**
+     * @param array<string, list<array{id: string, title: string, hint: string, stallDays: int}>> $pipelines
+     */
+    public function setPipelines(array $pipelines, Clock $clock): void
+    {
+        $this->pipelines = $pipelines;
         $this->updatedAt = $clock->now();
     }
 
