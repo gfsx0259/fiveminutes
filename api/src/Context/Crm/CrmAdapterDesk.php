@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Context\Crm;
 
 use App\Clock;
+use App\Context\Admin\AdminJournal;
+use App\Context\Admin\EventCategory;
+use App\Context\Admin\EventTarget;
 use App\Context\User\User;
 use App\Context\User\UserRole;
 use Cycle\ORM\EntityManagerInterface;
@@ -28,6 +31,7 @@ final readonly class CrmAdapterDesk
         private EntityManagerInterface $entityManager,
         private UuidFactoryInterface $uuids,
         private Clock $clock,
+        private AdminJournal $journal,
     ) {}
 
     /**
@@ -65,6 +69,7 @@ final readonly class CrmAdapterDesk
             $now,
             $now,
         );
+        $this->journal->record($admin, EventCategory::Integrations, 'Created the ' . $adapter->getName() . ' adapter', $this->target($adapter));
         $this->entityManager->persist($adapter);
         $this->entityManager->run();
 
@@ -82,7 +87,25 @@ final readonly class CrmAdapterDesk
         $clean = $this->schema->check($fields, $push, $pull);
         $slug = $this->slug($slug);
         $this->requireFreeSlug($admin, $slug, $adapter->getId());
+        $changes = [];
+        $beforeName = $adapter->getName();
+        $beforeSlug = $adapter->getSlug();
+        $beforeActive = $adapter->isActive();
+        $beforeSchema = [$adapter->getFields(), $adapter->getPushSchema(), $adapter->getPullSchema()];
         $adapter->revise($slug, $this->name($name), $clean['fields'], $clean['push'], $clean['pull'], $active, $this->clock->now());
+        if ($beforeName !== $adapter->getName()) {
+            $changes[] = ['field' => 'Name', 'from' => $beforeName, 'to' => $adapter->getName()];
+        }
+        if ($beforeSlug !== $adapter->getSlug()) {
+            $changes[] = ['field' => 'Slug', 'from' => $beforeSlug, 'to' => $adapter->getSlug()];
+        }
+        if ($beforeActive !== $adapter->isActive()) {
+            $changes[] = ['field' => 'Active', 'from' => $beforeActive ? 'Yes' : 'No', 'to' => $adapter->isActive() ? 'Yes' : 'No'];
+        }
+        if ($beforeSchema !== [$adapter->getFields(), $adapter->getPushSchema(), $adapter->getPullSchema()]) {
+            $changes[] = ['field' => 'Request settings', 'from' => 'Previous', 'to' => 'Updated'];
+        }
+        $this->journal->record($admin, EventCategory::Integrations, 'Updated the ' . $adapter->getName() . ' adapter', $this->target($adapter), $changes);
         $this->entityManager->persist($adapter);
         $this->entityManager->run();
 
@@ -96,6 +119,7 @@ final readonly class CrmAdapterDesk
         if ($used > 0) {
             throw new DomainException(sprintf('Adapter is used by %d %s of partners. Switch it off instead', $used, $used === 1 ? 'connection' : 'connections'));
         }
+        $this->journal->record($admin, EventCategory::Integrations, 'Deleted the ' . $adapter->getName() . ' adapter', $this->target($adapter));
         $this->entityManager->delete($adapter);
         $this->entityManager->run();
     }
@@ -137,6 +161,11 @@ final readonly class CrmAdapterDesk
         }
 
         return $result;
+    }
+
+    private function target(CrmAdapter $adapter): EventTarget
+    {
+        return new EventTarget('setting', $adapter->getId(), $adapter->getName());
     }
 
     private function owned(User $admin, string $id): CrmAdapter

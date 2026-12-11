@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Wallet;
 
 use App\Infrastructure\Orm\Repository;
+use Doctrine\Common\Collections\Collection;
 
 /**
  * @extends Repository<FundsRequest>
@@ -45,6 +46,14 @@ class FundsRequestRepository extends Repository
         ])->toArray());
 
         return $requests;
+    }
+
+    /**
+     * @return Collection<int, FundsRequest>
+     */
+    public function findWithoutWallet(): Collection
+    {
+        return $this->collection(['walletId' => null]);
     }
 
     public function depositReferenceTaken(string $organizationId, string $reference): bool

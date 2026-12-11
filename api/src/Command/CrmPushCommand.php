@@ -9,6 +9,10 @@ use App\Context\Crm\CrmJob;
 use App\Context\Crm\CrmJobInbox;
 use App\Context\Crm\CrmJobInboxes;
 use App\Context\Crm\CrmStage;
+use App\Context\Queue\FailedMessageDesk;
+use App\Infrastructure\Kafka\Inbox;
+use App\Infrastructure\Outage;
+use LogicException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -30,8 +34,10 @@ final class CrmPushCommand extends ConsumerCommand
         private readonly CrmJobInboxes $inboxes,
         private readonly CrmCourier $courier,
         EventDispatcherInterface $events,
+        FailedMessageDesk $failed,
+        Outage $outage,
     ) {
-        parent::__construct($events);
+        parent::__construct($events, $failed, $outage);
     }
 
     protected function configure(): void
@@ -54,9 +60,9 @@ final class CrmPushCommand extends ConsumerCommand
         return $this->consume($output);
     }
 
-    protected function next(): ?object
+    protected function inbox(): Inbox
     {
-        return $this->inbox?->pull();
+        return $this->inbox ?? throw new LogicException('The queue is not open yet');
     }
 
     protected function beforeHandle(object $message): void
@@ -78,10 +84,5 @@ final class CrmPushCommand extends ConsumerCommand
             $delivery?->status ?? 'dropped',
             $delivery === null ? '' : ($delivery->responseCode ?? $delivery->error),
         );
-    }
-
-    protected function acknowledge(): void
-    {
-        $this->inbox?->ack();
     }
 }

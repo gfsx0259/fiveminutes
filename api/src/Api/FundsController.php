@@ -12,6 +12,7 @@ use App\Context\Identity\NoSessionException;
 use App\Context\User\User;
 use App\Context\Wallet\FundsDesk;
 use App\Context\Wallet\FundsRequest;
+use App\Context\Wallet\WalletNotApprovedException;
 use DomainException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -97,6 +98,9 @@ final readonly class FundsController
     {
         if ($exception instanceof NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
+        }
+        if ($exception instanceof WalletNotApprovedException) {
+            return $this->responses->createResponse(['error' => $exception->getMessage()], 409);
         }
         if ($exception instanceof InvalidArgumentException) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 400);

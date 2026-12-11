@@ -9,6 +9,7 @@ use App\Context\Identity\KratosSessions;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
 use App\Context\Identity\SecondFactor;
+use App\Context\User\SignInTrace;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -26,6 +27,7 @@ final readonly class SecondFactorGate implements MiddlewareInterface
         private KratosSessions $sessions,
         private CurrentUser $currentUser,
         private SecondFactor $secondFactor,
+        private SignInTrace $trace,
         private DataResponseFactoryInterface $responses,
     ) {}
 
@@ -35,6 +37,7 @@ final readonly class SecondFactorGate implements MiddlewareInterface
 
         try {
             $session = $this->sessions->read($cookie);
+            $this->trace->note($session, $request);
             if ($this->secondFactor->isPassed($session)) {
                 return $handler->handle($request);
             }

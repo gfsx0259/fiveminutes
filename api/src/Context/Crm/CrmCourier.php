@@ -29,6 +29,7 @@ final readonly class CrmCourier
         private HostBreaker $breaker,
         private CrmJournal $journal,
         private CrmJobQueue $queue,
+        private CrmFailureWatch $watch,
         private Clock $clock,
     ) {}
 
@@ -61,6 +62,26 @@ final readonly class CrmCourier
                 null,
                 '',
                 $exception->getMessage(),
+                null,
+                0,
+                null,
+                $secrets,
+            );
+        }
+
+        if ($connection->isHeld()) {
+            return $this->journal->record(
+                $job->id,
+                $stage->attempt(),
+                $connection,
+                $job->leadUuid,
+                CrmDelivery::PUSH,
+                false,
+                CrmDelivery::HELD,
+                $request,
+                null,
+                '',
+                'The CRM is paused by the team, the lead waits for it to be resumed',
                 null,
                 0,
                 null,
@@ -106,6 +127,7 @@ final readonly class CrmCourier
         if ($next !== null && $retryAt !== null) {
             $this->queue->publish($next, $job->due(microtime(true) + $next->delay()));
         }
+        $this->watch->after($connection, $delivery);
 
         return $delivery;
     }

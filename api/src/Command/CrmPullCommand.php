@@ -7,6 +7,7 @@ namespace App\Command;
 use App\Context\Crm\CrmAdapterRepository;
 use App\Context\Crm\CrmConnectionRepository;
 use App\Context\Crm\CrmPuller;
+use App\Infrastructure\Heartbeat;
 use App\Infrastructure\Kafka\AfterMessage;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -19,6 +20,8 @@ use Throwable;
 #[AsCommand('crm:pull', 'Asks the CRMs which of the pushed leads have deposited and approves them')]
 final class CrmPullCommand extends Command
 {
+    use Heartbeat;
+
     public function __construct(
         private readonly CrmConnectionRepository $connections,
         private readonly CrmAdapterRepository $adapters,
@@ -39,6 +42,7 @@ final class CrmPullCommand extends Command
         $every = max(10, (int) $input->getOption('every'));
         $output->writeln('Checking CRMs for deposits every ' . $every . ' s');
         while (true) {
+            $this->beat();
             $round = microtime(true);
             foreach ($this->connections->findActive() as $connection) {
                 $adapter = $this->adapters->findById($connection->getAdapterId());

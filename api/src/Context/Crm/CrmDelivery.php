@@ -18,6 +18,7 @@ final readonly class CrmDelivery
     public const string SENT = 'sent';
     public const string RETRY = 'retry';
     public const string FAILED = 'failed';
+    public const string HELD = 'held';
 
     /**
      * @param array<string, string> $headers
