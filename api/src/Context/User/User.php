@@ -72,12 +72,24 @@ class User
         return UserRole::from($this->role);
     }
 
+    public function getCreatedAt(): DateTimeInterface
+    {
+        return $this->createdAt;
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function getMeta(): array
     {
         return $this->meta;
+    }
+
+    public function company(): string
+    {
+        $name = $this->meta['company'] ?? '';
+
+        return is_string($name) ? trim($name) : '';
     }
 
     public function apiKey(): ?string

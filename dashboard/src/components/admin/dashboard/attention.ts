@@ -187,7 +187,7 @@ function lowBalances(scope: Scope): AttentionItem | null {
   }
 }
 
-function moneyRequests(requests: FundsRequest[], now: number): AttentionItem | null {
+function moneyRequests(world: DemoWorld, requests: FundsRequest[], now: number): AttentionItem | null {
   if (requests.length === 0) return null
   const sorted = [...requests].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
   const oldest = Math.max(0, now - Date.parse(sorted[0].createdAt))
@@ -204,14 +204,17 @@ function moneyRequests(requests: FundsRequest[], now: number): AttentionItem | n
     severity: oldest > DAY ? 'danger' : 'warning',
     icon: 'mdi-cash-clock',
     title: `${plural(requests.length, 'money request', 'money requests')} waiting`,
-    entries: sorted.slice(0, SHOWN).map((request) => ({
-      key: request.id,
-      accountId: null,
-      role: request.account?.role === 'partner' || request.account?.role === 'buyer' ? request.account.role : null,
-      country: null,
-      label: request.account?.email ?? request.requestedBy,
-      detail: `${dollars(request.amountCents / 100)} ${request.kind === 'deposit' ? 'top-up' : 'withdrawal'}`,
-    })),
+    entries: sorted.slice(0, SHOWN).map((request) => {
+      const company = world.accounts.find((account) => account.email === request.account?.email)
+      return {
+        key: request.id,
+        accountId: company?.id ?? null,
+        role: request.account?.role === 'partner' || request.account?.role === 'buyer' ? request.account.role : null,
+        country: null,
+        label: company?.name ?? request.account?.email ?? request.requestedBy,
+        detail: `${dollars(request.amountCents / 100)} ${request.kind === 'deposit' ? 'top-up' : 'withdrawal'}`,
+      }
+    }),
     more: requests.length - SHOWN,
     note: `${parts.join(' and ')} · the oldest waits ${spanOf(oldest)}`,
     action: { label: 'Review requests', to: '/balances' },
@@ -480,7 +483,7 @@ export function attentionOf(world: DemoWorld, requests: FundsRequest[], now: num
     failingCrms(scope),
     lowBalances(scope),
     overlapChecks(scope),
-    manager ? null : moneyRequests(requests, now),
+    manager ? null : moneyRequests(world, requests, now),
     walletRequests(scope, requests),
     capRequests(scope),
     stoppedCompanies(scope, 'partner', hints),

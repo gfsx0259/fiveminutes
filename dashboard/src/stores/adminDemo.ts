@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import {
+  accountExtras,
   accountPath,
   createWorld,
+  type AccountRole,
   type AccountStatus,
   type ActivityCategory,
   type DemoAccount,
@@ -11,6 +13,7 @@ import {
   type DemoLedgerEntry,
   type DemoTarget,
 } from '@/adminDemo'
+import { api } from '@/api'
 import { dollars } from '@/money'
 import { useSessionStore } from '@/stores/session'
 
@@ -21,9 +24,18 @@ const STATUS_TITLE: Record<AccountStatus, string> = {
   invited: 'Invited',
 }
 
+interface OrgUser {
+  id: string
+  email: string
+  role: string
+  company: string
+  createdAt: string
+}
+
 export const useAdminDemoStore = defineStore('adminDemo', () => {
   const session = useSessionStore()
   const world = reactive(createWorld(Date.now()))
+  const ready = ref(false)
 
   const accounts = computed(() => world.accounts)
   const partners = computed(() => world.accounts.filter((account) => account.role === 'partner'))
@@ -270,8 +282,73 @@ export const useAdminDemoStore = defineStore('adminDemo', () => {
     log('security', `Checked the match between ${item?.name ?? 'a company'} and ${other?.name ?? 'a company'}${note ? `: ${note}` : ''}`, item ? target(item) : null)
   }
 
+  function adopt(item: DemoAccount, user: OrgUser): void {
+    const before = item.id
+    const owner = item.email
+    item.id = user.id
+    item.email = user.email
+    for (const member of item.members) if (member.email === owner) member.email = user.email
+    for (const cap of item.caps) cap.accountId = user.id
+    for (const day of world.days) if (day.accountId === before) day.accountId = user.id
+    for (const entry of world.ledger) if (entry.accountId === before) entry.accountId = user.id
+    for (const lot of world.stock) if (lot.buyerId === before) lot.buyerId = user.id
+    for (const delivery of world.deliveries) {
+      if (delivery.partnerId === before) delivery.partnerId = user.id
+      if (delivery.buyerId === before) delivery.buyerId = user.id
+    }
+    for (const event of world.activity) {
+      if (event.actor === owner) event.actor = user.email
+      if (event.target?.kind === 'account' && event.target.id === before) event.target = target(item)
+    }
+  }
+
+  function addReal(user: OrgUser, role: AccountRole): void {
+    const createdAt = Date.parse(user.createdAt) || Date.now()
+    world.accounts.push({
+      ...accountExtras(),
+      stageSince: createdAt,
+      manager: world.managers[0]?.email ?? '',
+      id: user.id,
+      role,
+      name: user.company || user.email,
+      email: user.email,
+      status: 'active',
+      createdAt,
+      balanceCents: 0,
+      heldCents: 0,
+      markupPercent: null,
+      countries: [],
+      verticals: [],
+      members: [{ id: user.id, email: user.email, role: 'Owner', team: 'Account', lastSeenAt: null, twoFactor: false }],
+      notes: '',
+      crm: null,
+      api: role === 'buyer' ? { keyCreatedAt: createdAt, lastLeadAt: null } : null,
+      trafficSources: [],
+    })
+  }
+
+  async function bindOrganization(): Promise<void> {
+    world.ownDomain = actor().split('@')[1] ?? world.ownDomain
+    try {
+      const response = await api('/users')
+      if (!response.ok) return
+      const body = await response.json() as { items?: OrgUser[] }
+      for (const user of body.items ?? []) {
+        if ((user.role !== 'partner' && user.role !== 'buyer') || account(user.id)) continue
+        const twin = user.company ? world.accounts.find((item) => item.role === user.role && item.name === user.company) : undefined
+        if (twin) adopt(twin, user)
+        else addReal(user, user.role)
+      }
+    } finally {
+      ready.value = true
+    }
+  }
+
+  void bindOrganization().catch(() => undefined)
+
   return {
     world,
+    ready,
     accounts,
     partners,
     buyers,

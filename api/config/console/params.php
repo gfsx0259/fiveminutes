@@ -21,6 +21,7 @@ use App\Command\DevTeamCommand;
 use App\Command\OfferDayCloseCommand;
 use App\Command\OrderDayCloseCommand;
 use App\Command\TeamBudgetAlertsCommand;
+use App\Command\UserCompanyCommand;
 use App\Command\WipePipelineCommand;
 
 return [
@@ -46,6 +47,7 @@ return [
             'dev:stock' => DevStockCommand::class,
             'dev:team' => DevTeamCommand::class,
             'dev:wipe-pipeline' => WipePipelineCommand::class,
+            'user:company' => UserCompanyCommand::class,
         ],
     ],
 ];

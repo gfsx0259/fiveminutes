@@ -280,6 +280,7 @@ export interface DemoActivity {
 
 export interface DemoWorld {
   now: number
+  ownDomain: string
   accounts: DemoAccount[]
   days: DemoDay[]
   deliveries: DemoDelivery[]
@@ -358,7 +359,7 @@ export function overlapsOf(world: DemoWorld, account: DemoAccount): DemoOverlap[
     for (const ip of account.ips) {
       if (other.ips.includes(ip)) found.push({ kind: 'ip', value: ip, otherId: other.id })
     }
-    if (domain && other.email.split('@')[1] === domain) found.push({ kind: 'domain', value: domain, otherId: other.id })
+    if (domain && domain !== world.ownDomain && other.email.split('@')[1] === domain) found.push({ kind: 'domain', value: domain, otherId: other.id })
   }
   return found
 }
@@ -1256,6 +1257,7 @@ export function createWorld(now: number): DemoWorld {
 
   return {
     now,
+    ownDomain: ADMIN.split('@')[1],
     accounts,
     days,
     deliveries,
