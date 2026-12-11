@@ -7,6 +7,7 @@
     submit-label="Add manager"
     submit-icon="mdi-plus"
     :max-width="520"
+    :loading="saving"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
   >
@@ -27,7 +28,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { ManagerRole } from '@/adminDemo'
+import type { ManagerRole } from '@/desk'
+import { saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import RoleChips from '@/components/admin/managers/RoleChips.vue'
 import { ROLES } from '@/components/admin/managers/roleModel'

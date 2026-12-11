@@ -31,10 +31,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AccountRole, DemoAccount } from '@/adminDemo'
+import type { AccountRole, DeskAccount } from '@/desk'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { centsText, roleTitle } from '@/components/admin/ledger/ledgerModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = withDefaults(defineProps<{
   role?: AccountRole | ''
@@ -52,19 +52,19 @@ const props = withDefaults(defineProps<{
 
 const model = defineModel<string | null>({ default: null })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
-const accounts = computed(() => demo.accounts
+const accounts = computed(() => desk.accounts
   .filter((account) => !props.role || account.role === props.role)
   .slice()
   .sort((left, right) => (left.role === right.role ? left.name.localeCompare(right.name) : left.role === 'partner' ? -1 : 1)))
 
 const items = computed(() => accounts.value.map((account) => ({ title: `${account.name} ${account.email}`, value: account.id })))
 
-const pickedAccount = computed(() => demo.account(model.value))
+const pickedAccount = computed(() => desk.account(model.value))
 
-function accountOf(id: string | number): DemoAccount | null {
-  return demo.account(String(id))
+function accountOf(id: string | number): DeskAccount | null {
+  return desk.account(String(id))
 }
 </script>
 

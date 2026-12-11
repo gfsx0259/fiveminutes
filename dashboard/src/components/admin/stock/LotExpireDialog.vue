@@ -8,6 +8,7 @@
     :submit-label="removal.count ? `Remove ${countText(removal.count, 'lead', 'leads')}` : 'Remove leads'"
     submit-icon="mdi-delete-outline"
     :max-width="560"
+    :loading="saving"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
   >
@@ -43,11 +44,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { attempt, saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { countText, LEAVING, lotTitle, minutesText, removalOf, type AgeSegment, type LotStats } from './stockView'
 
 const props = defineProps<{
@@ -62,7 +64,7 @@ const emit = defineEmits<{
   done: [removed: number]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const leavingFrom = computed(() => props.segments.find((segment) => segment.id === LEAVING)?.fromMinutes ?? props.horizonMinutes - 360)
 const hours = ref(String(Math.round(leavingFrom.value / 60)))
 const error = ref('')
@@ -98,7 +100,7 @@ const removal = computed(() => perLot.value.reduce((sum, line) => ({ count: sum.
 const hint = computed(() => {
   if (props.lots.length === 1) {
     const item = props.lots[0]
-    return `${lotTitle(item.lot)} from ${demo.account(item.lot.buyerId)?.name ?? 'the supplier'} · ${countText(item.count, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
+    return `${lotTitle(item.lot)} from ${desk.account(item.lot.buyerId)?.name ?? 'the supplier'} · ${countText(item.count, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
   }
   return `${countText(props.lots.length, 'lot', 'lots')} · ${countText(total.value, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
 })
@@ -114,7 +116,7 @@ watch(hours, () => {
   error.value = ''
 })
 
-function submit(): void {
+async function submit(): Promise<void> {
   const value = Number(hours.value)
   if (!Number.isInteger(value) || value < 1 || value > maxHours.value) {
     error.value = `Enter whole hours from 1 to ${maxHours.value}.`
@@ -125,7 +127,10 @@ function submit(): void {
     return
   }
   let removed = 0
-  for (const item of props.lots) removed += demo.expireLot(item.lot.id, value)
+  const done = await attempt(async () => {
+    removed = await desk.expireLots(props.lots.map((item) => item.lot.id), value)
+  }, 'Nothing was removed')
+  if (!done) return
   emit('done', removed)
 }
 </script>

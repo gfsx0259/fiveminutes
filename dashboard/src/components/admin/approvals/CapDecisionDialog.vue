@@ -6,6 +6,7 @@
     :icon="reject ? 'mdi-close-circle-outline' : 'mdi-check-circle-outline'"
     :submit-label="reject ? 'Reject cap' : smaller ? 'Approve smaller cap' : 'Approve cap'"
     :submit-icon="reject ? 'mdi-close' : 'mdi-check'"
+    :loading="saving"
     :max-width="520"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
@@ -42,6 +43,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
 import { riskLabel, type CapRequest } from '@/components/admin/approvals/approvalsModel'

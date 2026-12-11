@@ -17,7 +17,7 @@
             <strong><CountryPick :code="cap.country" label="name" :size="15" /><span>· {{ cap.vertical }} · {{ cap.model }}</span></strong>
             <small>{{ cap.capPerDay }} leads a day at {{ dollars(cap.priceCents / 100) }} · asked {{ stamp(cap.requestedAt) }} · declared CR {{ percent(cap.declaredCr) }}</small>
           </span>
-          <RiskPill :risk="riskOf(demo.world, account, cap)" />
+          <RiskPill :risk="riskOf(desk.world, account, cap)" />
         </li>
       </ul>
     </div>
@@ -45,7 +45,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { capFulfilment, riskOf, type DemoAccount, type DemoCap } from '@/adminDemo'
+import { capFulfilment, riskOf, type DeskAccount, type DeskCap } from '@/desk'
 import { dayDate } from '@/components/admin/accounts/accountFacts'
 import RiskPill from '@/components/admin/accounts/RiskPill.vue'
 import CountryPick from '@/components/CountryPick.vue'
@@ -53,13 +53,13 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const fulfilment = computed(() => capFulfilment(props.account))
 const pending = computed(() => props.account.caps.filter((cap) => cap.status === 'pending'))
@@ -68,7 +68,7 @@ const done = computed(() => props.account.caps
   .sort((left, right) => (right.day ?? 0) - (left.day ?? 0))
   .slice(0, 8))
 
-function fillOf(cap: DemoCap): number {
+function fillOf(cap: DeskCap): number {
   return cap.capPerDay > 0 ? (cap.delivered ?? 0) / cap.capPerDay : 0
 }
 

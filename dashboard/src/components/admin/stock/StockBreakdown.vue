@@ -50,7 +50,7 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { countryName } from '@/countries'
 import { verticalColor, verticalIcon } from '@/marketOptions'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import ZoneBar from './ZoneBar.vue'
 import { ageRows, countText, type AgeSegment, type GroupBy, type GroupRow, type LotStats } from './stockView'
 
@@ -79,7 +79,7 @@ const byModel = computed({
   },
 })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const expanded = ref(false)
 
 function keyOf(item: LotStats): string {
@@ -90,7 +90,7 @@ function keyOf(item: LotStats): string {
 
 function titleOf(key: string): string {
   if (by.value === 'country') return countryName(key)
-  if (by.value === 'supplier') return demo.account(key)?.name ?? 'Unknown supplier'
+  if (by.value === 'supplier') return desk.account(key)?.name ?? 'Unknown supplier'
   return key
 }
 

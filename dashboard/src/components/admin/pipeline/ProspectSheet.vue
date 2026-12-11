@@ -67,7 +67,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { overlapsOf, ROLE_TITLE, type DemoProspect, type DemoWorld } from '@/adminDemo'
+import { overlapsOf, ROLE_TITLE, type DeskProspect, type DeskWorld } from '@/desk'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import { daysIn, indexOf, prospectAsAccount } from '@/components/admin/pipeline/pipelineModel'
@@ -82,21 +82,21 @@ import { useViewport } from '@/viewport'
 const KIND_TITLE = { wallet: 'wallet', telegram: 'Telegram', ip: 'IP', domain: 'email domain' }
 
 const props = defineProps<{
-  prospect: DemoProspect | null
-  world: DemoWorld
+  prospect: DeskProspect | null
+  world: DeskWorld
   now: number
 }>()
 
 const emit = defineEmits<{
   close: []
-  create: [prospect: DemoProspect]
-  move: [prospect: DemoProspect, stageId: string]
-  manager: [prospect: DemoProspect, email: string]
-  note: [prospect: DemoProspect, text: string]
+  create: [prospect: DeskProspect]
+  move: [prospect: DeskProspect, stageId: string]
+  manager: [prospect: DeskProspect, email: string]
+  note: [prospect: DeskProspect, text: string]
 }>()
 
 const { mobile } = useViewport()
-const shown = ref<DemoProspect | null>(null)
+const shown = ref<DeskProspect | null>(null)
 const note = ref('')
 
 watch(() => props.prospect, (value) => {

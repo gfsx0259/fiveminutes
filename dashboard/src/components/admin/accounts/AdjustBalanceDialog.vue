@@ -7,6 +7,7 @@
     :submit-label="submitLabel"
     :submit-icon="direction === 'add' ? 'mdi-plus' : 'mdi-minus'"
     :max-width="520"
+    :loading="saving"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
   >
@@ -38,7 +39,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DemoAccount } from '@/adminDemo'
+import type { DeskAccount } from '@/desk'
+import { attempt, saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -46,17 +48,17 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { showToast } from '@/composables/useToast'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount | null
+  account: DeskAccount | null
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const direction = ref('add')
 const amount = ref('')
 const reason = ref('')
@@ -116,13 +118,14 @@ watch(() => props.account?.id, (id) => {
   tried.value = false
 })
 
-function submit(): void {
+async function submit(): Promise<void> {
   tried.value = true
   const account = props.account
   if (!account || amountError.value || reasonError.value) return
   const before = account.balanceCents
-  demo.adjustBalance(account.id, signed.value, reason.value.trim(), reference.value.trim())
-  showToast({ title: `Balance of ${account.name} adjusted`, lines: [`${dollars(before / 100)} → ${dollars(account.balanceCents / 100)}`] })
+  if (!await attempt(() => desk.adjustBalance(account.id, signed.value, reason.value.trim(), reference.value.trim()), 'The balance is not changed')) return
+  const after = desk.account(account.id)?.balanceCents ?? before
+  showToast({ title: `Balance of ${account.name} adjusted`, lines: [`${dollars(before / 100)} → ${dollars(after / 100)}`] })
   emit('close')
 }
 </script>

@@ -1,20 +1,14 @@
 import { ref } from 'vue'
+import { attempt } from '@/components/admin/attempt'
+import { shortAddress, type WalletRow } from '@/components/admin/wallets/walletModel'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
-import { useAdminDemoStore } from '@/stores/adminDemo'
-import { useSessionStore } from '@/stores/session'
-import { journal, journalKey } from '@/components/admin/approvals/decisionLog'
-import { accountTarget, flaggedWallets, shortAddress, type WalletRow } from '@/components/admin/wallets/walletModel'
+import { useDeskStore } from '@/stores/desk'
 
 const rejecting = ref<WalletRow | null>(null)
 
 export function useWalletActions() {
-  const demo = useAdminDemoStore()
-  const session = useSessionStore()
-
-  function record(row: WalletRow, note: string): void {
-    journal.set(journalKey('wallet', row.id), { kind: 'wallet', id: row.id, at: Date.now(), by: session.payload?.user?.email ?? 'admin', prevStage: null, prevCapPerDay: null, note })
-  }
+  const desk = useDeskStore()
 
   async function approve(row: WalletRow): Promise<void> {
     const shared = row.sharedWith.map((item) => item.name).join(', ')
@@ -25,10 +19,7 @@ export function useWalletActions() {
         : `${row.account.name} will be able to withdraw to ${shortAddress(row.address)} without further approval.`,
       confirmLabel: 'Approve wallet',
     })
-    if (!ok) return
-    demo.decideWallet(row.account.id, row.id, 'verified')
-    if (row.wallet.state !== 'verified') return
-    record(row, '')
+    if (!ok || !await attempt(() => desk.decideWallet(row.id, 'verified'), 'The wallet is not approved')) return
     showToast({ title: `Wallet of ${row.account.name} approved`, lines: ['You can undo it in Decided.'] })
   }
 
@@ -36,18 +27,15 @@ export function useWalletActions() {
     rejecting.value = row
   }
 
-  function reject(reason: string): void {
+  async function reject(reason: string): Promise<void> {
     const row = rejecting.value
+    if (!row || !await attempt(() => desk.decideWallet(row.id, 'rejected', reason), 'The wallet is not rejected')) return
     rejecting.value = null
-    if (!row) return
-    demo.decideWallet(row.account.id, row.id, 'rejected', reason)
-    if (row.wallet.state !== 'rejected') return
-    record(row, reason)
     showToast({ title: `Wallet of ${row.account.name} rejected`, lines: ['You can undo it in Decided.'] })
   }
 
   async function toggleSuspicious(row: WalletRow): Promise<void> {
-    const marked = flaggedWallets.has(row.id)
+    const marked = row.flagged
     const ok = await confirmAction({
       title: marked ? 'Remove the suspicious mark?' : 'Mark this wallet as suspicious?',
       text: marked
@@ -56,10 +44,7 @@ export function useWalletActions() {
       confirmLabel: marked ? 'Remove mark' : 'Mark as suspicious',
       danger: !marked,
     })
-    if (!ok) return
-    if (marked) flaggedWallets.delete(row.id)
-    else flaggedWallets.add(row.id)
-    demo.log('security', `${marked ? 'Removed the suspicious mark from' : 'Marked as suspicious'} wallet ${shortAddress(row.address)} of ${row.account.name}`, accountTarget(row.account))
+    if (!ok || !await attempt(() => desk.setSuspicious(row.id, !marked))) return
     showToast(marked ? 'Mark removed' : 'Wallet marked as suspicious')
   }
 

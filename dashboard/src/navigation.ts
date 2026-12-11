@@ -111,7 +111,7 @@ const admin: NavSection[] = [
     ],
   },
   {
-    title: 'Money',
+    title: 'Finance',
     pages: [
       { title: 'Balances', to: BALANCES_PATH, icon: 'mdi-scale-balance', note: '' },
       { title: 'Transactions', to: '/ledger', icon: 'mdi-swap-vertical', note: '' },

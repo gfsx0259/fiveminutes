@@ -7,7 +7,6 @@
       </div>
       <UiButton variant="outline" icon="mdi-tag-multiple-outline" to="/offers">All offers</UiButton>
     </div>
-    <AdminPreviewBanner />
 
     <UiSegmented v-model="tab" :items="tabItems" variant="tabs" class="approvals__tabs" />
 
@@ -111,8 +110,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DAY, pendingApprovals } from '@/adminDemo'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import { DAY, pendingApprovals } from '@/desk'
+import { attempt } from '@/components/admin/attempt'
 import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
 import CapDecisionDialog from '@/components/admin/approvals/CapDecisionDialog.vue'
 import CapRequestCard from '@/components/admin/approvals/CapRequestCard.vue'
@@ -145,12 +144,12 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { showToast } from '@/composables/useToast'
 import { replacePageQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 const capActions = useCapActions()
 const walletActions = useWalletActions()
@@ -170,19 +169,19 @@ const sortItems = [
   { title: 'Waiting longest', value: 'waiting' },
 ]
 
-const waiting = computed(() => pendingApprovals(demo.world))
-const caps = computed(() => capRequests(demo.world, now.value))
+const waiting = computed(() => pendingApprovals(desk.world))
+const caps = computed(() => capRequests(desk.world, now.value))
 const sortedCaps = computed(() => sortCaps(caps.value, sort.value))
 const wallets = computed(() => {
   const ids = new Set(waiting.value.wallets.map((item) => item.wallet.id))
-  return walletRows(demo.world).filter((row) => ids.has(row.id)).sort((left, right) => left.addedAt - right.addedAt || left.id.localeCompare(right.id))
+  return walletRows(desk.world).filter((row) => ids.has(row.id)).sort((left, right) => left.addedAt - right.addedAt || left.id.localeCompare(right.id))
 })
-const pairs = computed(() => checkPairs(demo.world, now.value))
+const pairs = computed(() => checkPairs(desk.world, now.value))
 const openChecks = computed(() => pairs.value.filter((item) => item.check === null))
-const decided = computed(() => decidedItems(demo.world))
-const week = computed(() => weekStats(demo.world, now.value))
+const decided = computed(() => decidedItems(desk.world))
+const week = computed(() => weekStats(desk.world, now.value))
 const walletWeek = computed(() => ({
-  verified: walletRows(demo.world).filter((row) => row.state === 'verified' && row.direction === 'out' && row.addedAt > now.value - 7 * DAY).length,
+  verified: walletRows(desk.world).filter((row) => row.state === 'verified' && row.direction === 'out' && row.addedAt > now.value - 7 * DAY).length,
 }))
 const sharedCount = computed(() => wallets.value.filter((row) => row.sharedWith.length > 0).length)
 const highRisk = computed(() => caps.value.filter((item) => item.risk.level === 'high').length)
@@ -207,17 +206,15 @@ function openWallet(row: { id: string }): void {
   void router.push(`/wallets?wallet=${row.id}`)
 }
 
-function saveCheck(text: string): void {
+async function saveCheck(text: string): Promise<void> {
   const pair = checking.value
-  checking.value = null
-  if (pair) decisions.markChecked(pair, text)
+  if (pair && await decisions.markChecked(pair, text)) checking.value = null
 }
 
-function saveNote(text: string): void {
+async function saveNote(text: string): Promise<void> {
   const pair = noteFor.value
+  if (!pair || !await attempt(() => desk.addAgreement(pair.left.id, `${pair.right.name}: ${text}`), 'The note is not saved')) return
   noteFor.value = null
-  if (!pair) return
-  demo.addAgreement(pair.left.id, `${pair.right.name}: ${text}`)
   showToast('Note saved on the company card')
 }
 

@@ -51,14 +51,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { DemoStage } from '@/adminDemo'
+import type { DeskStage } from '@/desk'
 import PipelineCardView from '@/components/admin/pipeline/PipelineCard.vue'
 import { STOPPED_STAGE, type ColumnView, type PipelineCard } from '@/components/admin/pipeline/pipelineModel'
 import UiHint from '@/components/ui/UiHint.vue'
 
 const props = defineProps<{
   column: ColumnView
-  stages: DemoStage[]
+  stages: DeskStage[]
   now: number
   draggingKey: string | null
   filtered: boolean

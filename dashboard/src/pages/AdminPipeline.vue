@@ -11,7 +11,6 @@
       </div>
     </div>
 
-    <AdminPreviewBanner />
 
     <PipelineFigures
       :role="role"
@@ -77,7 +76,7 @@
 
     <ProspectSheet
       :prospect="prospect"
-      :world="demo.world"
+      :world="desk.world"
       :now="now"
       @close="prospectId = null"
       @create="ownerFor = $event"
@@ -86,7 +85,7 @@
       @note="setProspectNote"
     />
 
-    <CreateOwnerDialog :prospect="ownerFor" :world="demo.world" @close="ownerFor = null" @confirm="createOwner" />
+    <CreateOwnerDialog :prospect="ownerFor" :world="desk.world" @close="ownerFor = null" @confirm="createOwner" />
 
     <StopReasonDialog :subject="stageMove.stopping.value" :stage-title="stageMove.stopTitle.value" @close="stageMove.stopping.value = null" @submit="stageMove.confirmStop" />
 
@@ -99,7 +98,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ROLE_PLURAL, ROLE_TITLE, type AccountRole, type DemoProspect, type DemoStage } from '@/adminDemo'
+import { ROLE_PLURAL, ROLE_TITLE, type AccountRole, type DeskProspect, type DeskStage } from '@/desk'
+import { attempt } from '@/components/admin/attempt'
 import AddCompanyDialog, { type AddedCompany } from '@/components/admin/accounts/AddCompanyDialog.vue'
 import CreateOwnerDialog from '@/components/admin/pipeline/CreateOwnerDialog.vue'
 import StopReasonDialog from '@/components/admin/pipeline/StopReasonDialog.vue'
@@ -112,28 +112,24 @@ import WinBackDialog from '@/components/admin/pipeline/WinBackDialog.vue'
 import {
   cardsOf,
   columnsOf,
-  createOwnerAccount,
   FIRST_STAGE,
   indexOf,
   managerInitials,
   managerName,
   matches,
-  resetStages,
   STOPPED_STAGE,
   stageIsStuck,
   statsOf,
-  winBack,
   type PipelineCard,
 } from '@/components/admin/pipeline/pipelineModel'
 import { useNow } from '@/components/admin/accounts/useNow'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSearch from '@/components/ui/UiSearch.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 import { useViewport } from '@/viewport'
 
@@ -142,7 +138,7 @@ const TYPE_ITEMS = [
   { title: ROLE_PLURAL.buyer, value: 'affiliate' },
 ]
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
@@ -153,17 +149,17 @@ const search = ref('')
 const draggingKey = ref<string | null>(null)
 const winning = ref<PipelineCard | null>(null)
 const prospectId = ref<string | null>(null)
-const ownerFor = ref<DemoProspect | null>(null)
+const ownerFor = ref<DeskProspect | null>(null)
 const editing = ref(false)
 const openStage = ref(FIRST_STAGE)
 const boardEl = ref<HTMLElement | null>(null)
 
 const role = computed<AccountRole>(() => (route.query.type === 'affiliate' ? 'buyer' : 'partner'))
 const type = computed(() => (role.value === 'buyer' ? 'affiliate' : 'partner'))
-const stages = computed(() => demo.world.pipelines[role.value])
+const stages = computed(() => desk.world.pipelines[role.value])
 const me = computed(() => {
   const email = session.payload?.user?.email ?? ''
-  return demo.world.managers.some((item) => item.email === email) ? email : demo.world.managers[0]?.email ?? ''
+  return desk.world.managers.some((item) => item.email === email) ? email : desk.world.managers[0]?.email ?? ''
 })
 
 const manager = computed({
@@ -185,20 +181,20 @@ const stageMove = useStageMove()
 
 const managerItems = computed(() => [
   { title: 'Only mine', value: me.value },
-  ...demo.world.managers.filter((item) => item.email !== me.value).map((item) => ({ title: item.name, value: item.email })),
+  ...desk.world.managers.filter((item) => item.email !== me.value).map((item) => ({ title: item.name, value: item.email })),
 ])
 
-const cards = computed(() => cardsOf(demo.world, role.value))
+const cards = computed(() => cardsOf(desk.world, role.value))
 const filters = computed(() => ({ role: role.value, manager: manager.value, search: search.value }))
 const visible = computed(() => cards.value.filter((card) => matches(card, filters.value)
   && (!stuckOnly.value || stageIsStuck(stages.value[indexOf(stages.value, card.stage)], card, now.value))))
-const columns = computed(() => columnsOf(demo.world, role.value, cards.value, visible.value))
+const columns = computed(() => columnsOf(desk.world, role.value, cards.value, visible.value))
 const shownColumns = computed(() => (mobile.value ? columns.value.filter((column) => column.stage.id === openStage.value) : columns.value))
-const stats = computed(() => statsOf(demo.world, role.value, cards.value))
+const stats = computed(() => statsOf(desk.world, role.value, cards.value))
 const shownCount = computed(() => visible.value.length)
 const filtersOn = computed(() => manager.value !== '' || search.value.trim() !== '' || stuckOnly.value)
 const prospectCount = computed(() => cards.value.filter((card) => card.kind === 'prospect').length)
-const prospect = computed(() => demo.world.prospects.find((item) => item.id === prospectId.value) ?? null)
+const prospect = computed(() => desk.world.prospects.find((item) => item.id === prospectId.value) ?? null)
 const counts = computed(() => {
   const result: Record<string, number> = {}
   for (const card of cards.value) result[card.stage] = (result[card.stage] ?? 0) + 1
@@ -231,11 +227,11 @@ function resetFilters(): void {
 }
 
 function managerLabel(email: string): string {
-  return managerInitials(demo.world, email)
+  return managerInitials(desk.world, email)
 }
 
 function managerFull(email: string): string {
-  return managerName(demo.world, email) || 'No manager'
+  return managerName(desk.world, email) || 'No manager'
 }
 
 function showStopped(): void {
@@ -262,38 +258,39 @@ function drop(stageId: string): void {
   if (card) move(card, stageId)
 }
 
-function moveProspect(item: DemoProspect, stageId: string): void {
+function moveProspect(item: DeskProspect, stageId: string): void {
   const card = cards.value.find((entry) => entry.key === `p:${item.id}`)
   if (card) move(card, stageId)
 }
 
-function setProspectManager(item: DemoProspect, email: string): void {
-  const from = managerName(demo.world, item.manager) || 'nobody'
-  item.manager = email
-  demo.log('accounts', `Assigned ${item.name} to ${managerName(demo.world, email)}`, { kind: 'account', id: item.id, label: item.name, path: `/pipeline?type=${type.value}` }, [{ field: 'Manager', from, to: managerName(demo.world, email) }])
+async function setProspectManager(item: DeskProspect, email: string): Promise<void> {
+  if (!await attempt(() => desk.updateCompany(item.id, { manager: email }), 'The manager is not changed')) return
   showToast('Manager changed')
 }
 
-function setProspectNote(item: DemoProspect, text: string): void {
-  item.note = text
-  demo.log('accounts', `Updated the note for ${item.name}`, { kind: 'account', id: item.id, label: item.name, path: `/pipeline?type=${type.value}` })
+async function setProspectNote(item: DeskProspect, text: string): Promise<void> {
+  if (!await attempt(() => desk.updateCompany(item.id, { note: text }), 'The note is not saved')) return
   showToast('Note saved')
 }
 
-function saveWinBack(card: PipelineCard, text: string): void {
-  winBack(demo, card, text)
+async function saveWinBack(card: PipelineCard, text: string): Promise<void> {
+  if (!await attempt(() => desk.addAgreement(card.id, text), 'The note is not saved')) return
   winning.value = null
   showToast('Note saved to the company card')
 }
 
-function createOwner(item: DemoProspect): void {
+async function createOwner(item: DeskProspect): Promise<void> {
+  let id = ''
+  const done = await attempt(async () => {
+    id = await desk.inviteCompany(item.id)
+  }, 'The invitation is not sent')
+  if (!done) return
   ownerFor.value = null
   prospectId.value = null
-  const account = createOwnerAccount(demo, item, session.payload?.user?.email ?? 'admin')
   showToast({
-    title: `Owner account created for ${account.name}`,
-    lines: [`Invitation goes to ${account.email}`],
-    action: { label: 'Open company', run: () => { void router.push(`/companies?account=${account.id}&type=${type.value}`) } },
+    title: `Owner account created for ${item.name}`,
+    lines: [`The invitation is sent to ${item.contact}`],
+    action: { label: 'Open company', run: () => { void router.push(`/companies?account=${id}&type=${type.value}`) } },
   })
 }
 
@@ -315,9 +312,8 @@ function onAdded(result: AddedCompany): void {
   })
 }
 
-function saveStages(next: DemoStage[]): void {
-  demo.world.pipelines[role.value] = next
-  demo.log('settings', `Edited the ${ROLE_TITLE[role.value].toLowerCase()} pipeline stages`, null)
+async function saveStages(next: DeskStage[]): Promise<void> {
+  if (!await attempt(() => desk.savePipeline(role.value, next), 'The stages are not saved')) return
   editing.value = false
   showToast('Stages saved')
 }
@@ -329,9 +325,7 @@ async function resetToDefault(): Promise<void> {
     confirmLabel: 'Reset stages',
     danger: true,
   })
-  if (!ok) return
-  resetStages(demo.world, role.value)
-  demo.log('settings', `Reset the ${ROLE_TITLE[role.value].toLowerCase()} pipeline stages to default`, null)
+  if (!ok || !await attempt(() => desk.savePipeline(role.value, []), 'The stages are not reset')) return
   editing.value = false
   showToast('Stages are back to default')
 }

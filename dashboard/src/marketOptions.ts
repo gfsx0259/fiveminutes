@@ -77,6 +77,10 @@ export function verticalLabel(value: string): string {
   return verticals.find((item) => item.value === value)?.title ?? value
 }
 
+export function verticalValue(title: string): string {
+  return verticals.find((item) => item.title === title)?.value ?? title
+}
+
 export function verticalIcon(value: string): string {
   return verticalIconMap[value] ?? 'mdi-shape-outline'
 }

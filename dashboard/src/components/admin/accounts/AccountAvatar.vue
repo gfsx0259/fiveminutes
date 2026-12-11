@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-import type { AccountRole } from '@/adminDemo'
+import type { AccountRole } from '@/desk'
 import { initialsOf } from '@/components/admin/accounts/accountFacts'
 
 withDefaults(defineProps<{

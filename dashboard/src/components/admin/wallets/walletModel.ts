@@ -1,21 +1,19 @@
-import { reactive } from 'vue'
-import { journal, journalKey, activityAt } from '@/components/admin/approvals/decisionLog'
-import { accountPath, type DemoAccount, type DemoLedgerEntry, type DemoWallet, type DemoWorld } from '@/adminDemo'
+import type { DeskAccount, DeskLedgerEntry, DeskWallet, DeskWorld } from '@/desk'
 
-export type WalletState = DemoWallet['state']
-export type WalletDirection = DemoWallet['direction']
+export type WalletState = DeskWallet['state']
+export type WalletDirection = DeskWallet['direction']
 
 export interface WalletRow {
   id: string
-  wallet: DemoWallet
-  account: DemoAccount
+  wallet: DeskWallet
+  account: DeskAccount
   address: string
-  network: DemoWallet['network']
+  network: DeskWallet['network']
   direction: WalletDirection
   state: WalletState
   addedAt: number
   verifiedBy: string | null
-  sharedWith: DemoAccount[]
+  sharedWith: DeskAccount[]
   flagged: boolean
   usage: WalletUsage
 }
@@ -23,10 +21,8 @@ export interface WalletRow {
 export interface WalletUsage {
   count: number
   totalCents: number
-  last: DemoLedgerEntry | null
+  last: DeskLedgerEntry | null
 }
-
-export const flaggedWallets = reactive(new Set<string>())
 
 export const STATE_TITLE: Record<WalletState, string> = {
   verified: 'Verified',
@@ -39,19 +35,19 @@ export const DIRECTION_TITLE: Record<WalletDirection, string> = {
   out: 'Payout',
 }
 
-export const NETWORKS: DemoWallet['network'][] = ['USDT TRC20', 'USDT ERC20', 'BTC']
+export const NETWORKS: DeskWallet['network'][] = ['USDT TRC20', 'USDT ERC20', 'Bank wire']
 
 export function shortAddress(address: string): string {
   return address.length > 16 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address
 }
 
-export function sharedAccounts(world: DemoWorld, account: DemoAccount, address: string): DemoAccount[] {
+export function sharedAccounts(world: DeskWorld, account: DeskAccount, address: string): DeskAccount[] {
   return world.accounts.filter((other) => other.id !== account.id && other.wallets.some((item) => item.address === address))
 }
 
 const NO_USAGE: WalletUsage = { count: 0, totalCents: 0, last: null }
 
-export function usageByWallet(world: DemoWorld): Map<string, WalletUsage> {
+export function usageByWallet(world: DeskWorld): Map<string, WalletUsage> {
   const map = new Map<string, WalletUsage>()
   for (const entry of world.ledger) {
     if (!entry.walletId) continue
@@ -64,7 +60,7 @@ export function usageByWallet(world: DemoWorld): Map<string, WalletUsage> {
   return map
 }
 
-export function walletRows(world: DemoWorld): WalletRow[] {
+export function walletRows(world: DeskWorld): WalletRow[] {
   const rows: WalletRow[] = []
   const usage = usageByWallet(world)
   for (const account of world.accounts) {
@@ -80,16 +76,12 @@ export function walletRows(world: DemoWorld): WalletRow[] {
         addedAt: wallet.addedAt,
         verifiedBy: wallet.verifiedBy,
         sharedWith: sharedAccounts(world, account, wallet.address),
-        flagged: flaggedWallets.has(wallet.id),
+        flagged: wallet.suspicious,
         usage: usage.get(wallet.id) ?? NO_USAGE,
       })
     }
   }
   return rows.sort((left, right) => right.addedAt - left.addedAt)
-}
-
-export function accountTarget(account: DemoAccount): { kind: 'account', id: string, label: string, path: string } {
-  return { kind: 'account', id: account.id, label: account.name, path: accountPath(account) }
 }
 
 export function waitText(ms: number): string {
@@ -117,19 +109,17 @@ export interface WalletEvent {
   tone: 'neutral' | 'good' | 'bad' | 'wait'
 }
 
-export function walletHistory(world: DemoWorld, row: WalletRow): WalletEvent[] {
+export function walletHistory(row: WalletRow): WalletEvent[] {
   const events: WalletEvent[] = [{ title: 'Added by the company', at: row.addedAt, by: null, tone: 'neutral' }]
   if (row.state === 'pending') {
     events.push({ title: 'Waiting for a manager', at: null, by: null, tone: 'wait' })
     return events
   }
   const verified = row.state === 'verified'
-  const entry = activityAt(world, row.account.id, verified ? 'Verified a payout wallet' : 'Rejected a payout wallet')
-  const mine = journal.get(journalKey('wallet', row.id))
   events.push({
     title: verified ? 'Verified' : 'Rejected',
-    at: mine?.at ?? (row.direction === 'out' ? entry?.at ?? null : null),
-    by: row.verifiedBy ?? mine?.by ?? entry?.actor ?? null,
+    at: row.wallet.decidedAt,
+    by: row.verifiedBy,
     tone: verified ? 'good' : 'bad',
   })
   return events

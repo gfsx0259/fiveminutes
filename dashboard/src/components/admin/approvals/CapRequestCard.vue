@@ -4,7 +4,7 @@
       <header class="cap-card__head">
         <div class="cap-card__who">
           <AccountLink :id="request.account.id" class="cap-card__name" />
-          <small>{{ ROLE_TITLE[request.account.role] }} · with us {{ waitText(now - request.account.createdAt) }}</small>
+          <small>{{ ROLE_TITLE[request.account.role] }} · with us {{ plural(Math.max(0, Math.floor((now - request.account.createdAt) / DAY)), 'day', 'days') }}</small>
         </div>
         <span class="cap-card__wait" :class="{ 'cap-card__wait--old': request.waitingMs > 4 * 3_600_000 }">
           <v-icon icon="mdi-clock-outline" size="14" />Waiting for {{ waitText(request.waitingMs) }}
@@ -69,7 +69,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ROLE_TITLE } from '@/adminDemo'
+import { DAY, ROLE_TITLE } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import ResponsibleLine from '@/components/admin/approvals/ResponsibleLine.vue'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
@@ -82,7 +82,7 @@ import {
   riskLines,
   type CapRequest,
 } from '@/components/admin/approvals/approvalsModel'
-import { waitText } from '@/components/admin/wallets/walletModel'
+import { plural, waitText } from '@/components/admin/wallets/walletModel'
 import UiButton from '@/components/ui/UiButton.vue'
 import { dollars } from '@/money'
 

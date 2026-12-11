@@ -6,7 +6,6 @@
         <p>Leads nobody bought yet. They stay on sale for {{ minutesText(policy.horizonMinutes) }} and get cheaper as they age.</p>
       </div>
     </div>
-    <AdminPreviewBanner />
 
     <div class="admin-stock__figures">
       <StatGrid :count="5">
@@ -161,9 +160,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { Model } from '@/adminDemo'
+import type { Model } from '@/desk'
 import { api } from '@/api'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import { attempt } from '@/components/admin/attempt'
 import LotExpireDialog from '@/components/admin/stock/LotExpireDialog.vue'
 import StockAgeCard from '@/components/admin/stock/StockAgeCard.vue'
 import StockBuyers from '@/components/admin/stock/StockBuyers.vue'
@@ -205,13 +204,13 @@ import { showToast } from '@/composables/useToast'
 import { countryName } from '@/countries'
 import { dollars } from '@/money'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import type { ShelfAgePolicy } from '@/stores/market'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 
 const policy = ref<StockPolicy>(DEFAULT_POLICY)
@@ -235,13 +234,13 @@ const liveText = computed(() => {
   return live?.toMinutes ? minutesText(live.toMinutes) : 'minutes'
 })
 
-const stats = computed(() => demo.world.stock.map((lot) => lotStats(lot, segments.value, now.value)))
+const stats = computed(() => desk.world.stock.map((lot) => lotStats(lot, segments.value, now.value)))
 const stocked = computed(() => stats.value.filter((item) => item.count > 0))
 const ageSlices = computed(() => ageRows(segments.value, stocked.value))
 
 const oldFrom = computed(() => oldFromMinutes(policy.value))
 const quality = computed(() => supplierQuality(stocked.value, oldFrom.value, now.value))
-const groups = computed(() => leavingGroups(filtered.value, demo.partners, demo.world))
+const groups = computed(() => leavingGroups(filtered.value, desk.partners, desk.world))
 
 const totals = computed(() => {
   const sum = { leads: 0, lots: 0, valueCents: 0, leaving: 0, leavingValueCents: 0, offLeads: 0, offLots: 0, sold: 0 }
@@ -277,7 +276,7 @@ const filtered = computed(() => {
     if (sale.value === 'off' && lot.onSale) return false
     if (age.value && sliceCount(item, age.value) === 0) return false
     if (needle) {
-      const haystack = [demo.account(lot.buyerId)?.name ?? '', lot.country, countryName(lot.country), lot.vertical, lot.model].join(' ').toLowerCase()
+      const haystack = [desk.account(lot.buyerId)?.name ?? '', lot.country, countryName(lot.country), lot.vertical, lot.model].join(' ').toLowerCase()
       if (!haystack.includes(needle)) return false
     }
     return true
@@ -296,7 +295,7 @@ const countryItems = computed(() => [...new Set(stocked.value.map((item) => item
   .map((code) => ({ title: countryName(code), value: code }))
   .sort((left, right) => left.title.localeCompare(right.title)))
 const supplierItems = computed(() => [...new Set(stocked.value.map((item) => item.lot.buyerId))]
-  .map((id) => ({ title: demo.account(id)?.name ?? 'Unknown supplier', value: id }))
+  .map((id) => ({ title: desk.account(id)?.name ?? 'Unknown supplier', value: id }))
   .sort((left, right) => left.title.localeCompare(right.title)))
 const verticalItems = computed(() => [...new Set(stocked.value.map((item) => item.lot.vertical))].sort().map((name) => ({ title: name, value: name })))
 const modelItems = [{ title: 'CPL', value: 'CPL' }, { title: 'CPA', value: 'CPA' }]
@@ -309,7 +308,7 @@ const chips = computed(() => [
   ...(age.value ? [{ key: 'age', label: ageItems.value.find((item) => item.value === age.value)?.title ?? 'Age' }] : []),
   ...(sale.value ? [{ key: 'sale', label: sale.value === 'on' ? 'On sale' : 'Off sale' }] : []),
   ...countries.value.map((code) => ({ key: `country:${code}`, label: countryName(code) })),
-  ...(supplier.value ? [{ key: 'supplier', label: demo.account(supplier.value)?.name ?? 'Supplier' }] : []),
+  ...(supplier.value ? [{ key: 'supplier', label: desk.account(supplier.value)?.name ?? 'Supplier' }] : []),
   ...(vertical.value ? [{ key: 'vertical', label: vertical.value }] : []),
   ...(model.value ? [{ key: 'model', label: model.value }] : []),
 ])
@@ -350,11 +349,11 @@ function resetFilters(): void {
 }
 
 function supplierName(item: LotStats): string {
-  return demo.account(item.lot.buyerId)?.name ?? 'the supplier'
+  return desk.account(item.lot.buyerId)?.name ?? 'the supplier'
 }
 
-function applySale(lots: LotStats[], onSale: boolean): void {
-  for (const item of lots) demo.setLotOnSale(item.lot.id, onSale)
+function applySale(lots: LotStats[], onSale: boolean): Promise<boolean> {
+  return attempt(() => desk.setLotsOnSale(lots.map((item) => item.lot.id), onSale), 'Not changed')
 }
 
 async function setSale(lots: LotStats[], onSale: boolean): Promise<void> {
@@ -371,11 +370,11 @@ async function setSale(lots: LotStats[], onSale: boolean): Promise<void> {
     })
     if (!ok) return
   }
-  applySale(targets, onSale)
+  if (!await applySale(targets, onSale)) return
   selected.value = []
   showToast({
     title: `${name} ${one ? 'is' : 'are'} ${onSale ? 'back on sale' : 'off sale'}`,
-    action: { label: 'Undo', run: () => applySale(targets, !onSale) },
+    action: { label: 'Undo', run: () => { void applySale(targets, !onSale) } },
   })
 }
 
@@ -401,7 +400,7 @@ function currentQuery(): Record<string, string> {
 function applyQuery(): void {
   age.value = queryAge(route.query.age)
   sale.value = route.query.sale === 'on' || route.query.sale === 'off' ? route.query.sale : null
-  supplier.value = typeof route.query.supplier === 'string' && demo.account(route.query.supplier)?.role === 'buyer' ? route.query.supplier : null
+  supplier.value = typeof route.query.supplier === 'string' && desk.account(route.query.supplier)?.role === 'buyer' ? route.query.supplier : null
 }
 
 watch(() => route.query, (query) => {

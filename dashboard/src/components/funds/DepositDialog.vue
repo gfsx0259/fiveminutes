@@ -44,6 +44,9 @@
       <UiField :label="referenceLabel(method)">
         <UiInput v-model="reference" :placeholder="referencePlaceholder(method)" />
       </UiField>
+      <UiField v-if="isCrypto(method)" label="Your wallet address (optional)">
+        <UiInput v-model="sender" placeholder="The address you sent from, it speeds up the next top-ups" />
+      </UiField>
       <UiField label="Comment (optional)">
         <UiInput v-model="comment" :placeholder="`e.g. Top-up, ${monthLabel()}`" />
       </UiField>
@@ -78,6 +81,7 @@ const funds = useFundsStore()
 const method = ref('')
 const amount = ref('')
 const reference = ref('')
+const sender = ref('')
 const comment = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -95,6 +99,7 @@ watch(() => props.modelValue, (open) => {
   method.value = props.methods.find((item) => item.id === props.preset?.method)?.id ?? props.methods[0]?.id ?? ''
   amount.value = props.preset ? String(props.preset.amountCents / 100) : ''
   reference.value = ''
+  sender.value = ''
   comment.value = ''
   error.value = ''
 }, { immediate: true })
@@ -116,7 +121,7 @@ async function submit(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
-    await funds.deposit({ amount_cents: cents, method: method.value, reference: reference.value.trim(), comment: comment.value.trim() })
+    await funds.deposit({ amount_cents: cents, method: method.value, reference: reference.value.trim(), sender: isCrypto(method.value) ? sender.value.trim() : '', comment: comment.value.trim() })
     showToast(`Top-up of ${money(cents)} sent for review`)
     emit('update:modelValue', false)
   } catch (failure) {

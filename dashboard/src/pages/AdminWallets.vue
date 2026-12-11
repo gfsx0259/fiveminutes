@@ -9,7 +9,6 @@
         <v-icon icon="mdi-shield-check-outline" size="18" />{{ pendingCount }} waiting for approval
       </RouterLink>
     </div>
-    <AdminPreviewBanner />
 
     <StatGrid :count="4" :min="mobile ? 150 : 0" class="wallets__figures">
       <StatCard icon="mdi-wallet-outline" label="Known wallets" :value="String(all.length)" :note="`${all.filter((row) => row.direction === 'out').length} payout · ${all.filter((row) => row.direction === 'in').length} top-up`" />
@@ -45,9 +44,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import { useWalletActions } from '@/components/admin/wallets/useWalletActions'
-import { pendingApprovals } from '@/adminDemo'
+import { pendingApprovals } from '@/desk'
 import { DIRECTION_TITLE, NETWORKS, STATE_TITLE, walletRows, type WalletRow } from '@/components/admin/wallets/walletModel'
 import WalletRejectDialog from '@/components/admin/wallets/WalletRejectDialog.vue'
 import WalletSheet from '@/components/admin/wallets/WalletSheet.vue'
@@ -61,7 +59,7 @@ import UiSearch from '@/components/ui/UiSearch.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import { replacePageQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 interface Filter {
@@ -75,7 +73,7 @@ interface Filter {
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const actions = useWalletActions()
 const { mobile, tablet } = useViewport()
 
@@ -104,12 +102,12 @@ const stateModel = modelOf('state')
 const directionModel = modelOf('direction')
 const networkModel = modelOf('network')
 
-const all = computed(() => walletRows(demo.world))
-const pendingCount = computed(() => pendingApprovals(demo.world).wallets.length)
+const all = computed(() => walletRows(desk.world))
+const pendingCount = computed(() => pendingApprovals(desk.world).wallets.length)
 const openId = ref(typeof route.query.wallet === 'string' ? route.query.wallet : '')
 const openRow = computed(() => all.value.find((row) => row.id === openId.value) ?? null)
 const sharedAddresses = computed(() => new Set(all.value.filter((row) => row.sharedWith.length).map((row) => row.address)).size)
-const accountName = computed(() => demo.account(filter.account)?.name ?? '')
+const accountName = computed(() => desk.account(filter.account)?.name ?? '')
 
 const shown = computed(() => {
   const text = filter.search.trim().toLowerCase()

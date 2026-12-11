@@ -11,7 +11,6 @@
       </div>
     </div>
 
-    <AdminPreviewBanner />
 
     <p v-if="mine" class="admin-dashboard__scope">
       <v-icon icon="mdi-account-filter-outline" size="16" />
@@ -28,7 +27,7 @@
       :position="position"
       :fee-today-cents="today.feeCents"
       :spend-today-cents="today.spendCents"
-      :requests="desk.pending"
+      :requests="funds.pending"
       :requests-loading="requestsLoading"
     />
 
@@ -183,8 +182,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
-import { DAY, accountPath, lastLeadAt, riskOf, runwayDays, type DemoAccount } from '@/adminDemo'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import { DAY, accountPath, lastLeadAt, riskOf, runwayDays, type DeskAccount } from '@/desk'
 import AttentionCenter from '@/components/admin/dashboard/AttentionCenter.vue'
 import LatestActivity from '@/components/admin/dashboard/LatestActivity.vue'
 import LeadFlow from '@/components/admin/dashboard/LeadFlow.vue'
@@ -214,7 +212,7 @@ import { usePeriodChoice } from '@/composables/usePeriod'
 import { compactDollars, wholeDollars } from '@/money'
 import { SUCCESS_STRONG } from '@/palette'
 import { bucketsOf, choicePeriodOf, percent, startOfDay } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
 import { useSessionStore } from '@/stores/session'
 
@@ -223,8 +221,8 @@ const LEADERS = 5
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
-const demo = useAdminDemoStore()
-const desk = useFundsDeskStore()
+const desk = useDeskStore()
+const funds = useFundsDeskStore()
 const choice = usePeriodChoice()
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
@@ -232,21 +230,21 @@ let clock: ReturnType<typeof setInterval> | undefined
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const buckets = computed(() => bucketsOf(period.value))
 const partialLast = computed(() => (buckets.value.at(-1)?.to ?? 0) > now.value)
-const roles = computed(() => rolesOf(demo.world))
-const rows = computed(() => rowsWithin(demo.world, Math.min(period.value.from, period.value.previousFrom), period.value.to))
-const marketSlices = computed(() => slicesOf(rows.value, period.value.from, period.value.to, demo.world.now))
+const roles = computed(() => rolesOf(desk.world))
+const rows = computed(() => rowsWithin(desk.world, Math.min(period.value.from, period.value.previousFrom), period.value.to))
+const marketSlices = computed(() => slicesOf(rows.value, period.value.from, period.value.to, desk.world.now))
 const current = computed(() => marketOf(marketSlices.value, roles.value))
-const previous = computed(() => marketOf(slicesOf(rows.value, period.value.previousFrom, period.value.previousTo, demo.world.now), roles.value))
-const trend = computed(() => buckets.value.map((bucket) => marketOf(slicesOf(rows.value, bucket.from, bucket.to, demo.world.now), roles.value)))
+const previous = computed(() => marketOf(slicesOf(rows.value, period.value.previousFrom, period.value.previousTo, desk.world.now), roles.value))
+const trend = computed(() => buckets.value.map((bucket) => marketOf(slicesOf(rows.value, bucket.from, bucket.to, desk.world.now), roles.value)))
 const soldRate = computed(() => (current.value.received >= 1 ? current.value.sold / current.value.received : 0))
 const approval = computed(() => decidedRate(current.value))
 
 const today = computed(() => {
   const from = startOfDay(now.value)
-  return marketOf(slicesOf(rowsWithin(demo.world, from, now.value + 1), from, now.value + 1, demo.world.now), roles.value)
+  return marketOf(slicesOf(rowsWithin(desk.world, from, now.value + 1), from, now.value + 1, desk.world.now), roles.value)
 })
 
-const position = computed(() => moneyPositionOf(demo.world))
+const position = computed(() => moneyPositionOf(desk.world))
 const scopeItems = [
   { title: 'Everything', value: 'all' },
   { title: 'Mine', value: 'mine' },
@@ -259,12 +257,12 @@ const scope = computed({
   },
 })
 const mine = computed(() => scope.value === 'mine')
-const mineIds = computed(() => new Set(demo.accounts.filter((account) => account.manager === me.value).map((account) => account.id)))
+const mineIds = computed(() => new Set(desk.accounts.filter((account) => account.manager === me.value).map((account) => account.id)))
 const slices = computed(() => {
   if (!mine.value) return marketSlices.value
   return new Map([...marketSlices.value].filter(([id]) => mineIds.value.has(id)))
 })
-const activity = computed(() => demo.world.activity
+const activity = computed(() => desk.world.activity
   .filter((entry) => !mine.value || (entry.target?.kind === 'account' && mineIds.value.has(entry.target.id)))
   .slice(0, 6))
 
@@ -272,12 +270,12 @@ function companiesTo(type: 'partner' | 'affiliate'): RouteLocationRaw {
   return { path: '/companies', query: mine.value ? { type, manager: me.value } : { type } }
 }
 
-function stageBadge(account: DemoAccount): LeaderRow['badge'] {
+function stageBadge(account: DeskAccount): LeaderRow['badge'] {
   if (account.status === 'blocked' || account.status === 'paused') {
     return { text: account.status === 'blocked' ? 'Blocked' : 'Paused', title: 'Open the company card', tone: 'warning', to: accountPath(account) }
   }
   if (account.stage === 'active') return null
-  const title = demo.world.pipelines[account.role].find((stage) => stage.id === account.stage)?.title ?? account.stage
+  const title = desk.world.pipelines[account.role].find((stage) => stage.id === account.stage)?.title ?? account.stage
   return {
     text: title,
     title: `In the pipeline: ${title}`,
@@ -286,17 +284,17 @@ function stageBadge(account: DemoAccount): LeaderRow['badge'] {
   }
 }
 
-function riskBadge(account: DemoAccount): LeaderRow['badge'] {
-  const risk = riskOf(demo.world, account)
+function riskBadge(account: DeskAccount): LeaderRow['badge'] {
+  const risk = riskOf(desk.world, account)
   if (risk.level !== 'high') return null
   return { text: `Risk ${risk.score}%`, title: 'High risk score. Open the company card', tone: 'danger', to: accountPath(account) }
 }
 
-const requestsLoading = computed(() => desk.loading && !desk.desk)
-const attention = computed(() => attentionOf(demo.world, desk.pending, now.value, mine.value ? me.value : null))
+const requestsLoading = computed(() => funds.loading && !funds.desk)
+const attention = computed(() => attentionOf(desk.world, funds.pending, now.value, mine.value ? me.value : null))
 
 const topPartners = computed((): LeaderRow[] => {
-  const ranked = demo.partners
+  const ranked = desk.partners
     .filter((account) => !mine.value || mineIds.value.has(account.id))
     .map((account) => ({ account, slice: slices.value.get(account.id) }))
     .filter((row) => (row.slice?.moneyCents ?? 0) >= 1)
@@ -304,7 +302,7 @@ const topPartners = computed((): LeaderRow[] => {
     .slice(0, LEADERS)
   const max = ranked[0]?.slice?.moneyCents || 1
   return ranked.map(({ account, slice }) => {
-    const days = account.status === 'active' ? runwayDays(demo.world, account) : null
+    const days = account.status === 'active' ? runwayDays(desk.world, account) : null
     return {
       key: account.id,
       accountId: account.id,
@@ -323,7 +321,7 @@ const topPartners = computed((): LeaderRow[] => {
 })
 
 const topBuyers = computed((): LeaderRow[] => {
-  const ranked = demo.buyers
+  const ranked = desk.buyers
     .filter((account) => !mine.value || mineIds.value.has(account.id))
     .map((account) => ({ account, slice: slices.value.get(account.id) }))
     .filter((row) => (row.slice?.moneyCents ?? 0) >= 1)
@@ -331,7 +329,7 @@ const topBuyers = computed((): LeaderRow[] => {
     .slice(0, LEADERS)
   const max = ranked[0]?.slice?.moneyCents || 1
   return ranked.map(({ account, slice }) => {
-    const last = account.status === 'active' ? lastLeadAt(demo.world, account) : null
+    const last = account.status === 'active' ? lastLeadAt(desk.world, account) : null
     const leads = slice?.leads ?? 0
     return {
       key: account.id,
@@ -350,7 +348,7 @@ const topBuyers = computed((): LeaderRow[] => {
 })
 
 const topCountries = computed((): LeaderRow[] => {
-  const ranked = countriesOf(demo.world, slices.value)
+  const ranked = countriesOf(desk.world, slices.value)
     .filter((row) => row.sold >= 0.5)
     .sort((left, right) => right.sold - left.sold)
     .slice(0, LEADERS)
@@ -368,7 +366,7 @@ const topCountries = computed((): LeaderRow[] => {
 })
 
 onMounted(() => {
-  if (!desk.desk && !desk.loading) void desk.load()
+  if (!funds.desk && !funds.loading) void funds.load()
   clock = setInterval(() => {
     now.value = Date.now()
   }, 60_000)

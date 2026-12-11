@@ -1,4 +1,4 @@
-import type { DemoAccount } from '@/adminDemo'
+import type { DeskAccount } from '@/desk'
 import type { AccountAction } from '@/components/admin/accounts/accountFacts'
 
 export interface AccountMenuItem {
@@ -7,19 +7,19 @@ export interface AccountMenuItem {
   icon: string
 }
 
-export function statusActionOf(account: DemoAccount): AccountMenuItem | null {
+export function statusActionOf(account: DeskAccount): AccountMenuItem | null {
   if (account.status === 'active') return { id: 'pause', title: account.role === 'partner' ? 'Pause buying' : 'Pause lead intake', icon: 'mdi-pause-circle-outline' }
   if (account.status === 'paused') return { id: 'resume', title: 'Resume', icon: 'mdi-play-circle-outline' }
   return null
 }
 
-export function blockActionOf(account: DemoAccount): AccountMenuItem {
+export function blockActionOf(account: DeskAccount): AccountMenuItem {
   return account.status === 'blocked'
     ? { id: 'unblock', title: 'Unblock', icon: 'mdi-lock-open-variant-outline' }
     : { id: 'block', title: 'Block…', icon: 'mdi-cancel' }
 }
 
-export function integrationActionOf(account: DemoAccount): AccountMenuItem | null {
+export function integrationActionOf(account: DeskAccount): AccountMenuItem | null {
   if (account.role === 'partner') {
     if (!account.crm || account.crm.state === 'none') return null
     return account.crm.state === 'paused'
@@ -30,7 +30,7 @@ export function integrationActionOf(account: DemoAccount): AccountMenuItem | nul
   return { id: 'rotate-key', title: 'Issue new API key…', icon: 'mdi-key-change' }
 }
 
-export function rowMenuOf(account: DemoAccount): AccountMenuItem[] {
+export function rowMenuOf(account: DeskAccount): AccountMenuItem[] {
   const items: AccountMenuItem[] = [{ id: 'open', title: 'Open', icon: 'mdi-dock-right' }]
   if (account.status === 'invited') {
     items.push({ id: 'resend-invite', title: 'Resend invitation', icon: 'mdi-email-fast-outline' })
@@ -48,7 +48,7 @@ export function rowMenuOf(account: DemoAccount): AccountMenuItem[] {
   return items
 }
 
-export function moreMenuOf(account: DemoAccount): AccountMenuItem[] {
+export function moreMenuOf(account: DeskAccount): AccountMenuItem[] {
   const items: AccountMenuItem[] = []
   if (account.status === 'blocked') items.push({ id: 'sign-in', title: 'Sign in as', icon: 'mdi-login-variant' })
   if (account.status !== 'blocked') items.push(blockActionOf(account))

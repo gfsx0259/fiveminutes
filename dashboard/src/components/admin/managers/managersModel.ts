@@ -1,4 +1,4 @@
-import { DAY, pendingApprovals, type DemoAccount, type DemoManager, type DemoWorld, type ManagerRole } from '@/adminDemo'
+import { DAY, pendingApprovals, type DeskAccount, type DeskManager, type DeskWorld, type ManagerRole } from '@/desk'
 import { capRequests } from '@/components/admin/approvals/approvalsModel'
 import { holdersOf, ROLES, type RoleInfo } from '@/components/admin/managers/roleModel'
 
@@ -14,18 +14,18 @@ export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
 }
 
-export function assignedTo(world: DemoWorld, manager: DemoManager): DemoAccount[] {
+export function assignedTo(world: DeskWorld, manager: DeskManager): DeskAccount[] {
   return world.accounts.filter((account) => account.manager === manager.email)
 }
 
-export function stuckOf(world: DemoWorld, manager: DemoManager, now: number): DemoAccount[] {
+export function stuckOf(world: DeskWorld, manager: DeskManager, now: number): DeskAccount[] {
   return assignedTo(world, manager).filter((account) => {
     const limit = world.pipelines[account.role].find((stage) => stage.id === account.stage)?.stallDays ?? 0
     return limit > 0 && account.status !== 'blocked' && now - account.stageSince > limit * DAY
   })
 }
 
-export function workOf(world: DemoWorld, manager: DemoManager, now: number): WorkItem[] {
+export function workOf(world: DeskWorld, manager: DeskManager, now: number): WorkItem[] {
   const items: WorkItem[] = []
   const email = encodeURIComponent(manager.email)
   const pending = pendingApprovals(world)
@@ -48,12 +48,12 @@ export function workOf(world: DemoWorld, manager: DemoManager, now: number): Wor
 
 export interface RoleCoverage {
   role: RoleInfo
-  holders: DemoManager[]
+  holders: DeskManager[]
   impact: string
   to: string
 }
 
-export function impactOf(world: DemoWorld, role: ManagerRole): { text: string, to: string } {
+export function impactOf(world: DeskWorld, role: ManagerRole): { text: string, to: string } {
   const pending = pendingApprovals(world)
   const count = (value: number, one: string, many: string): string => (value ? `${value} ${value === 1 ? one : many} will wait` : `new ${many} will wait`)
   if (role === 'fraud') return { text: count(pending.checks.length, 'check', 'checks'), to: '/approvals?tab=checks' }
@@ -62,14 +62,14 @@ export function impactOf(world: DemoWorld, role: ManagerRole): { text: string, t
   return { text: 'nobody owns presets, prices and declared CR', to: '/presets' }
 }
 
-export function coverageOf(world: DemoWorld): RoleCoverage[] {
+export function coverageOf(world: DeskWorld): RoleCoverage[] {
   return ROLES.map((role) => {
     const impact = impactOf(world, role.value)
     return { role, holders: holdersOf(world, [role.value]), impact: impact.text, to: impact.to }
   })
 }
 
-export function lastActionOf(world: DemoWorld, manager: DemoManager): { at: number, text: string } | null {
+export function lastActionOf(world: DeskWorld, manager: DeskManager): { at: number, text: string } | null {
   const entry = world.activity.find((item) => item.actor === manager.email)
   return entry ? { at: entry.at, text: entry.text } : null
 }

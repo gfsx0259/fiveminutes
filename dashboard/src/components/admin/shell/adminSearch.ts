@@ -3,9 +3,9 @@ import {
   ROLE_TITLE,
   pendingApprovals,
   riskOf,
-  type DemoAccount,
-  type DemoWorld,
-} from '@/adminDemo'
+  type DeskAccount,
+  type DeskWorld,
+} from '@/desk'
 import { RISK_VIEW, STATUS_VIEW } from '@/components/admin/accounts/accountFacts'
 import { stuckCompanies } from '@/components/admin/shell/adminBadges'
 import { shortAddress, sharedAccounts } from '@/components/admin/wallets/walletModel'
@@ -50,7 +50,7 @@ export function scoreOf(fields: string[], needle: string): number | null {
   return best
 }
 
-function companyHit(world: DemoWorld, account: DemoAccount, score: number): PaletteHit {
+function companyHit(world: DeskWorld, account: DeskAccount, score: number): PaletteHit {
   const stage = world.pipelines[account.role].find((item) => item.id === account.stage)
   const risk = riskOf(world, account)
   const status = STATUS_VIEW[account.status]
@@ -72,7 +72,7 @@ function companyHit(world: DemoWorld, account: DemoAccount, score: number): Pale
   }
 }
 
-function companies(world: DemoWorld, needle: string): PaletteHit[] {
+function companies(world: DeskWorld, needle: string): PaletteHit[] {
   const hits: PaletteHit[] = []
   for (const account of world.accounts) {
     const score = scoreOf([account.name, account.email, account.telegram, account.id], needle)
@@ -81,7 +81,7 @@ function companies(world: DemoWorld, needle: string): PaletteHit[] {
   return hits
 }
 
-function prospects(world: DemoWorld, needle: string): PaletteHit[] {
+function prospects(world: DeskWorld, needle: string): PaletteHit[] {
   const hits: PaletteHit[] = []
   for (const prospect of world.prospects) {
     const score = scoreOf([prospect.name, prospect.contact, prospect.telegram, prospect.id], needle)
@@ -106,7 +106,7 @@ function prospects(world: DemoWorld, needle: string): PaletteHit[] {
   return hits
 }
 
-function wallets(world: DemoWorld, needle: string): PaletteHit[] {
+function wallets(world: DeskWorld, needle: string): PaletteHit[] {
   const hits: PaletteHit[] = []
   const stateTone: Record<string, ChipTone> = { verified: 'success', pending: 'warning', rejected: 'danger' }
   for (const account of world.accounts) {
@@ -135,7 +135,7 @@ function wallets(world: DemoWorld, needle: string): PaletteHit[] {
   return hits
 }
 
-function leads(world: DemoWorld, needle: string): PaletteHit[] {
+function leads(world: DeskWorld, needle: string): PaletteHit[] {
   if (needle.length < 3) return []
   const seen = new Set<string>()
   const hits: PaletteHit[] = []
@@ -160,7 +160,7 @@ function leads(world: DemoWorld, needle: string): PaletteHit[] {
   return hits
 }
 
-function managers(world: DemoWorld, needle: string): PaletteHit[] {
+function managers(world: DeskWorld, needle: string): PaletteHit[] {
   const hits: PaletteHit[] = []
   for (const manager of world.managers) {
     const score = scoreOf([manager.name, manager.email], needle)
@@ -180,7 +180,7 @@ function managers(world: DemoWorld, needle: string): PaletteHit[] {
   return hits
 }
 
-export function adminActions(world: DemoWorld, now: number): PaletteHit[] {
+export function adminActions(world: DeskWorld, now: number): PaletteHit[] {
   const approvals = pendingApprovals(world).total
   const stuck = stuckCompanies(world, now)
   const action = (key: string, title: string, note: string, icon: string, to: RouteLocationRaw, words: string, chips: PaletteChip[] = []): PaletteHit => ({
@@ -208,7 +208,7 @@ export function adminPages(pages: NavPage[]): PaletteHit[] {
   }))
 }
 
-export function searchAdmin(world: DemoWorld, pages: NavPage[], query: string, now: number): PaletteHit[] {
+export function searchAdmin(world: DeskWorld, pages: NavPage[], query: string, now: number): PaletteHit[] {
   const needle = query.trim().toLowerCase()
   const fixed = [...adminActions(world, now), ...adminPages(pages)]
   if (needle === '') return fixed

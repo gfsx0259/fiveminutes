@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ManagerRole } from '@/adminDemo'
+import type { ManagerRole } from '@/desk'
 import { ROLES } from '@/components/admin/managers/roleModel'
 
 defineProps<{

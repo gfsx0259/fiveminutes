@@ -15,7 +15,7 @@
             <AccountLink :id="problem.partner.id" class="crm-problem__name" />
             <span class="crm-problem__chip" :data-kind="problem.kind">{{ KIND_LABEL[problem.kind] }}</span>
           </div>
-          <span class="crm-problem__where">{{ problem.partner.crm?.adapter }} · {{ hostOf(problem.partner.crm?.endpoint ?? '') }}</span>
+          <span class="crm-problem__where">{{ [problem.partner.crm?.adapter, hostOf(problem.partner.crm?.endpoint ?? '')].filter(Boolean).join(' · ') }}</span>
           <span class="crm-problem__manager">
             <v-icon icon="mdi-account-tie-outline" size="15" />
             <template v-if="problem.manager">Manager <RouterLink :to="{ path: '/companies', query: { manager: problem.manager.email } }">{{ problem.manager.name }}</RouterLink></template>
@@ -95,7 +95,7 @@
   <div v-else-if="connections > 0" class="crm-healthy" role="status">
     <span class="crm-healthy__icon"><v-icon icon="mdi-lan-check" size="18" /></span>
     <span>
-      <strong>All {{ countText(connections, 'partner CRM', 'partner CRMs') }} are taking leads.</strong>
+      <strong>{{ connections === 1 ? 'The partner CRM is taking leads.' : `All ${connections} partner CRMs are taking leads.` }}</strong>
       {{ healthyLine }}
     </span>
   </div>

@@ -26,13 +26,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { DemoActivity } from '@/adminDemo'
+import type { DeskActivity } from '@/desk'
 import ActivityEntry from '@/components/admin/activity/ActivityEntry.vue'
 import { actorIcon, categoryView } from '@/components/admin/activity/activityModel'
 import { timeOf } from '@/purchases'
 
 const props = defineProps<{
-  entries: DemoActivity[]
+  entries: DeskActivity[]
   freshAfter: number
 }>()
 

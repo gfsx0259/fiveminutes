@@ -1,4 +1,4 @@
-import type { AccountRole, DemoAccount, DemoLedgerEntry, DemoWallet, LedgerType } from '@/adminDemo'
+import type { AccountRole, DeskAccount, DeskLedgerEntry, DeskWallet, LedgerType } from '@/desk'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
 import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
@@ -61,7 +61,7 @@ export interface LedgerRow {
   balanceAfterCents: number
   fresh: boolean
   walletId: string | null
-  wallet: DemoWallet | null
+  wallet: DeskWallet | null
   group: LedgerGroup | null
 }
 
@@ -79,7 +79,7 @@ export interface LedgerFilter {
   window: LedgerWindow | null
 }
 
-export function ledgerRowsOf(entries: DemoLedgerEntry[], accounts: Map<string, DemoAccount>, freshAfter: number): LedgerRow[] {
+export function ledgerRowsOf(entries: DeskLedgerEntry[], accounts: Map<string, DeskAccount>, freshAfter: number): LedgerRow[] {
   return entries.map((entry) => {
     const account = accounts.get(entry.accountId)
     return {
@@ -105,13 +105,13 @@ export function ledgerRowsOf(entries: DemoLedgerEntry[], accounts: Map<string, D
   })
 }
 
-export function scopeRole(filter: Pick<LedgerFilter, 'side' | 'account'>, accounts: Map<string, DemoAccount>): AccountRole | '' {
+export function scopeRole(filter: Pick<LedgerFilter, 'side' | 'account'>, accounts: Map<string, DeskAccount>): AccountRole | '' {
   if (filter.account) return accounts.get(filter.account)?.role ?? ''
   return filter.side
 }
 
 export function feeSourceOf(scope: AccountRole | ''): LedgerType {
-  return scope === 'buyer' ? 'buyer_credit' : 'charge'
+  return scope === 'partner' ? 'charge' : 'buyer_credit'
 }
 
 export function inScope(row: LedgerRow, filter: LedgerFilter): boolean {
@@ -346,7 +346,7 @@ export const EXPORT_COLUMNS = [
   { title: 'Entry ID', key: 'id' },
 ]
 
-export function walletTitle(wallet: DemoWallet): string {
+export function walletTitle(wallet: DeskWallet): string {
   return `${shortAddress(wallet.address)} · ${wallet.network}`
 }
 

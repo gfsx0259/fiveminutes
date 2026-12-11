@@ -13,7 +13,7 @@
     @submit="submit"
   >
     <div v-if="request" class="funds-resolve__summary">
-      <div><small>Account</small><strong>{{ request.account?.email || '—' }}</strong></div>
+      <div><small>Account</small><strong>{{ company }}</strong></div>
       <div><small>{{ request.kind === 'deposit' ? 'Sent' : 'Asked' }}</small><strong>{{ money(request.amountCents) }}</strong></div>
       <div class="funds-resolve__wide"><FundsRequestDetails :request="request" /></div>
     </div>
@@ -37,6 +37,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { showToast } from '@/composables/useToast'
 import { centsOf, money, type FundsRequest } from '@/funds'
+import { useDeskStore } from '@/stores/desk'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
 
 export type FundsDecision = 'approve' | 'paid' | 'reject'
@@ -51,11 +52,14 @@ const emit = defineEmits<{
 }>()
 
 const desk = useFundsDeskStore()
+const companies = useDeskStore()
 const amount = ref('')
 const reference = ref('')
 const note = ref('')
 const busy = ref(false)
 const error = ref('')
+
+const company = computed(() => companies.account(props.request?.account?.id)?.name ?? props.request?.account?.email ?? '—')
 
 const title = computed(() => {
   if (props.action === 'approve') return 'Credit the top-up'

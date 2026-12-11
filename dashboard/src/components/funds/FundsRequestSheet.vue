@@ -32,6 +32,14 @@
           <dt>{{ destinationLabel(request.method) }}</dt>
           <dd><CopyableText :text="request.destination" truncate max-width="100%" toast-label="Payout details" /></dd>
         </div>
+        <div v-if="walletNote(request)">
+          <dt>Payout address</dt>
+          <dd>{{ walletNote(request) }}</dd>
+        </div>
+        <div v-if="request.sender">
+          <dt>Sent from</dt>
+          <dd><CopyableText :text="request.sender" truncate max-width="100%" toast-label="Wallet address" /></dd>
+        </div>
         <div v-if="request.payoutReference">
           <dt>Payout reference</dt>
           <dd><CopyableText :text="request.payoutReference" truncate max-width="100%" toast-label="Payout reference" /></dd>
@@ -76,6 +84,7 @@ import {
   amountNote,
   dateTime,
   destinationLabel,
+  walletNote,
   kindIcon,
   kindLabel,
   money,

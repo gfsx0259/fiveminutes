@@ -1,8 +1,8 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import type { DemoActivity } from '@/adminDemo'
+import type { DeskActivity } from '@/desk'
 import { attentionOf, type AttentionItem, type Severity } from '@/components/admin/dashboard/attention'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useFundsDeskStore } from '@/stores/fundsDesk'
 
 export interface BellItem {
@@ -25,16 +25,16 @@ function textOf(item: AttentionItem): string {
 
 export function useAdminBell(enabled: ComputedRef<boolean>): {
   items: ComputedRef<BellItem[]>
-  recent: ComputedRef<DemoActivity[]>
+  recent: ComputedRef<DeskActivity[]>
   unread: ComputedRef<number>
   read: Ref<Set<string>>
   markRead: () => void
 } {
   const items = computed((): BellItem[] => {
     if (!enabled.value) return []
-    const demo = useAdminDemoStore()
+    const desk = useDeskStore()
     const pending = useFundsDeskStore().pending
-    return attentionOf(demo.world, pending, Date.now()).map((item) => ({
+    return attentionOf(desk.world, pending, Date.now()).map((item) => ({
       id: `${item.key}:${item.title}`,
       severity: item.severity,
       icon: item.icon,
@@ -44,7 +44,7 @@ export function useAdminBell(enabled: ComputedRef<boolean>): {
       action: item.action.label,
     }))
   })
-  const recent = computed(() => (enabled.value ? useAdminDemoStore().world.activity.slice(0, RECENT_ACTIVITY) : []))
+  const recent = computed(() => (enabled.value ? useDeskStore().world.activity.slice(0, RECENT_ACTIVITY) : []))
   const unread = computed(() => items.value.filter((item) => item.severity !== 'info' && !readIds.value.has(item.id)).length)
 
   function markRead(): void {

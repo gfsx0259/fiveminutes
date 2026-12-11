@@ -13,7 +13,6 @@
       </div>
     </div>
 
-    <AdminPreviewBanner />
 
     <div class="accounts-page__types">
       <UiSegmented v-model="typeModel" :items="typeItems" />
@@ -102,7 +101,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ROLE_PLURAL, VERTICALS } from '@/adminDemo'
+import { ROLE_PLURAL, VERTICALS } from '@/desk'
 import AccountSheet from '@/components/admin/accounts/AccountSheet.vue'
 import AccountsFigures from '@/components/admin/accounts/AccountsFigures.vue'
 import AccountsTable from '@/components/admin/accounts/AccountsTable.vue'
@@ -126,7 +125,6 @@ import {
 } from '@/components/admin/accounts/accountFacts'
 import { useAccountActions } from '@/components/admin/accounts/useAccountActions'
 import { useNow } from '@/components/admin/accounts/useNow'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import CountryFlag from '@/components/CountryFlag.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -144,12 +142,12 @@ import { countryName } from '@/countries'
 import { downloadCsv } from '@/csv'
 import { dollars } from '@/money'
 import { choicePeriodOf } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 const choice = usePeriodChoice()
 const { mobile } = useViewport()
@@ -173,13 +171,13 @@ const managerModel = computed({
   get: () => managerFilter.value || null,
   set: (value: string | null) => setQuery({ manager: value || null }),
 })
-const managerOptions = computed(() => demo.world.managers.map((item) => ({ title: item.name, value: item.email })))
-const sheetAccount = computed(() => demo.account(accountId.value))
+const managerOptions = computed(() => desk.world.managers.map((item) => ({ title: item.name, value: item.email })))
+const sheetAccount = computed(() => desk.account(accountId.value))
 
 const typeItems = computed(() => [
-  { title: `All · ${demo.accounts.length}`, value: 'all' },
-  { title: `${ROLE_PLURAL.partner} · ${demo.partners.length}`, value: 'partner' },
-  { title: `${ROLE_PLURAL.buyer} · ${demo.buyers.length}`, value: 'affiliate' },
+  { title: `All · ${desk.accounts.length}`, value: 'all' },
+  { title: `${ROLE_PLURAL.partner} · ${desk.partners.length}`, value: 'partner' },
+  { title: `${ROLE_PLURAL.buyer} · ${desk.buyers.length}`, value: 'affiliate' },
 ])
 
 const typeModel = computed({
@@ -188,8 +186,8 @@ const typeModel = computed({
 })
 
 const all = computed(() => {
-  const context = { world: demo.world, from: period.value.from, to: period.value.to, now: now.value }
-  const list = role.value === 'all' ? demo.accounts : role.value === 'partner' ? demo.partners : demo.buyers
+  const context = { world: desk.world, from: period.value.from, to: period.value.to, now: now.value }
+  const list = role.value === 'all' ? desk.accounts : role.value === 'partner' ? desk.partners : desk.buyers
   return list.map((account) => rowOf(context, account)).sort(byAttention)
 })
 
@@ -323,8 +321,8 @@ watch([accountId, () => route.query.tab], ([id, tab]) => {
   if (found) sheetTab.value = found
 }, { immediate: true })
 
-watch([accountId, () => demo.ready], ([id, ready]) => {
-  if (!id || !ready || demo.account(id)) return
+watch([accountId, () => desk.ready], ([id, ready]) => {
+  if (!id || !ready || desk.account(id)) return
   showToast('This company does not exist any more')
   close()
 }, { immediate: true })

@@ -17,21 +17,21 @@
 </template>
 
 <script setup lang="ts">
-import type { DemoOverlap } from '@/adminDemo'
+import type { DeskOverlap } from '@/desk'
 import { overlapSentence } from '@/components/admin/accounts/accountFacts'
 import AccountLink from '@/components/admin/AccountLink.vue'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 withDefaults(defineProps<{
-  items: DemoOverlap[]
+  items: DeskOverlap[]
   linked?: boolean
 }>(), {
   linked: true,
 })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
-const KIND_ICON: Record<DemoOverlap['kind'], string> = {
+const KIND_ICON: Record<DeskOverlap['kind'], string> = {
   wallet: 'mdi-wallet-outline',
   telegram: 'mdi-send-outline',
   ip: 'mdi-ip-network-outline',
@@ -39,14 +39,14 @@ const KIND_ICON: Record<DemoOverlap['kind'], string> = {
 }
 
 function nameOf(id: string): string {
-  return demo.account(id)?.name ?? 'another company'
+  return desk.account(id)?.name ?? 'another company'
 }
 
 function statusOf(id: string): string {
-  return demo.account(id)?.status ?? 'active'
+  return desk.account(id)?.status ?? 'active'
 }
 
-function isBlocked(item: DemoOverlap): boolean {
+function isBlocked(item: DeskOverlap): boolean {
   return statusOf(item.otherId) === 'blocked'
 }
 </script>

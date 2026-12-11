@@ -1,24 +1,25 @@
 import {
   DAY,
+  capFinished,
   capFulfilment,
   overlapPairs,
   riskOf,
-  type DemoAccount,
-  type DemoCap,
-  type DemoCheck,
-  type DemoOverlap,
-  type DemoRisk,
-  type DemoWorld,
-} from '@/adminDemo'
-import { activityAt, journal, journalKey, type DecisionKind } from '@/components/admin/approvals/decisionLog'
+  type DeskAccount,
+  type DeskCap,
+  type DeskCheck,
+  type DeskOverlap,
+  type DeskRisk,
+  type DeskWorld,
+} from '@/desk'
 
+export type DecisionKind = 'cap' | 'wallet' | 'check'
 export type ApprovalTab = 'caps' | 'wallets' | 'checks' | 'decided'
 export type CapSort = 'risk' | 'waiting'
 
 export interface CapRequest {
-  cap: DemoCap
-  account: DemoAccount
-  risk: DemoRisk
+  cap: DeskCap
+  account: DeskAccount
+  risk: DeskRisk
   waitingMs: number
 }
 
@@ -29,23 +30,23 @@ export interface RiskLine {
 
 export interface CheckPair {
   key: string
-  left: DemoAccount
-  right: DemoAccount
-  kinds: DemoOverlap['kind'][]
+  left: DeskAccount
+  right: DeskAccount
+  kinds: DeskOverlap['kind'][]
   blocked: boolean
   fresh: boolean
   newest: number
-  check: DemoCheck | null
+  check: DeskCheck | null
 }
 
-export const KIND_TITLE: Record<DemoOverlap['kind'], string> = {
+export const KIND_TITLE: Record<DeskOverlap['kind'], string> = {
   wallet: 'same wallet',
   telegram: 'same Telegram',
   ip: 'same IP',
   domain: 'same email domain',
 }
 
-export const KIND_ICON: Record<DemoOverlap['kind'], string> = {
+export const KIND_ICON: Record<DeskOverlap['kind'], string> = {
   wallet: 'mdi-wallet-outline',
   telegram: 'mdi-send-outline',
   ip: 'mdi-lan',
@@ -56,7 +57,7 @@ export function isApprovalTab(value: unknown): value is ApprovalTab {
   return value === 'caps' || value === 'wallets' || value === 'checks' || value === 'decided'
 }
 
-export function capRequests(world: DemoWorld, now: number): CapRequest[] {
+export function capRequests(world: DeskWorld, now: number): CapRequest[] {
   const found: CapRequest[] = []
   for (const account of world.accounts) {
     for (const cap of account.caps) {
@@ -70,16 +71,18 @@ export function sortCaps(items: CapRequest[], by: CapSort): CapRequest[] {
   return [...items].sort((left, right) => (by === 'risk' ? right.risk.score - left.risk.score || right.waitingMs - left.waitingMs : right.waitingMs - left.waitingMs))
 }
 
-export function riskLabel(level: DemoRisk['level']): string {
+export function riskLabel(level: DeskRisk['level']): string {
   return level === 'high' ? 'High risk' : level === 'medium' ? 'Medium risk' : 'Low risk'
 }
 
+const SHARED_NAME: Record<string, string> = { wallet: 'a wallet', telegram: 'a Telegram', ip: 'an IP', domain: 'an email domain' }
+
 function joinKinds(text: string): string {
-  const parts = text.split(', ')
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : text
+  const parts = text.split(', ').map((kind) => SHARED_NAME[kind] ?? kind)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
 }
 
-export function riskLines(risk: DemoRisk): RiskLine[] {
+export function riskLines(risk: DeskRisk): RiskLine[] {
   return risk.factors.map((factor) => {
     const good = factor.points < 0 || factor.label === 'Delivers caps'
     let text = factor.detail
@@ -102,9 +105,9 @@ export function riskLines(risk: DemoRisk): RiskLine[] {
   })
 }
 
-export function historyOf(account: DemoAccount): { key: string, fill: number, state: 'full' | 'part' | 'low', title: string }[] {
+export function historyOf(account: DeskAccount): { key: string, fill: number, state: 'full' | 'part' | 'low', title: string }[] {
   return account.caps
-    .filter((cap) => cap.status === 'approved' && cap.delivered !== null && cap.day !== null)
+    .filter(capFinished)
     .sort((left, right) => (left.day ?? 0) - (right.day ?? 0))
     .slice(-10)
     .map((cap) => {
@@ -119,7 +122,7 @@ export function historyOf(account: DemoAccount): { key: string, fill: number, st
     })
 }
 
-export function realCrOf(account: DemoAccount): number | null {
+export function realCrOf(account: DeskAccount): number | null {
   const real = account.caps.filter((cap) => cap.status === 'approved' && cap.realCr !== null)
   if (real.length === 0) return null
   return real.reduce((sum, cap) => sum + (cap.realCr ?? 0), 0) / real.length
@@ -129,12 +132,12 @@ export function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`
 }
 
-export function fulfilmentText(account: DemoAccount): string {
+export function fulfilmentText(account: DeskAccount): string {
   const { done, total } = capFulfilment(account)
   return total === 0 ? 'No finished caps yet' : `${done} of ${total} caps filled`
 }
 
-export function weekStats(world: DemoWorld, now: number): { approved: number, rejected: number } {
+export function weekStats(world: DeskWorld, now: number): { approved: number, rejected: number } {
   let approved = 0
   let rejected = 0
   for (const item of decidedItems(world)) {
@@ -145,7 +148,7 @@ export function weekStats(world: DemoWorld, now: number): { approved: number, re
   return { approved, rejected }
 }
 
-export function checkPairs(world: DemoWorld, now: number): CheckPair[] {
+export function checkPairs(world: DeskWorld, now: number): CheckPair[] {
   const found: CheckPair[] = []
   for (const pair of overlapPairs(world)) {
     const left = world.accounts.find((item) => item.id === pair.accountId)
@@ -181,15 +184,13 @@ export interface DecidedItem {
 
 const DECIDED_LIMIT = 20
 
-export function decidedItems(world: DemoWorld): DecidedItem[] {
+export function decidedItems(world: DeskWorld): DecidedItem[] {
   const items: DecidedItem[] = []
   for (const account of world.accounts) {
     for (const cap of account.caps) {
       if (cap.status === 'pending' || !cap.decidedBy) continue
-      const key = journalKey('cap', cap.id)
-      const verb = cap.status === 'approved' ? 'Approved a cap request' : 'Rejected a cap request'
       items.push({
-        key,
+        key: `cap:${cap.id}`,
         kind: 'cap',
         id: cap.id,
         title: `${cap.country} ${cap.vertical} ${cap.model}, ${cap.capPerDay} a day`,
@@ -197,35 +198,32 @@ export function decidedItems(world: DemoWorld): DecidedItem[] {
         otherId: null,
         approved: cap.status === 'approved',
         by: cap.decidedBy,
-        at: journal.get(key)?.at ?? activityAt(world, account.id, verb)?.at ?? cap.requestedAt,
+        at: cap.decidedAt ?? cap.requestedAt,
         note: cap.decisionNote,
-        undoable: journal.has(key),
+        undoable: cap.undoable,
       })
     }
     for (const wallet of account.wallets) {
       if (wallet.direction !== 'out' || wallet.state === 'pending') continue
-      const key = journalKey('wallet', wallet.id)
-      const entry = activityAt(world, account.id, wallet.state === 'verified' ? 'Verified a payout wallet' : 'Rejected a payout wallet')
       items.push({
-        key,
+        key: `wallet:${wallet.id}`,
         kind: 'wallet',
         id: wallet.id,
         title: `${wallet.network} payout wallet ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`,
         accountId: account.id,
         otherId: null,
         approved: wallet.state === 'verified',
-        by: wallet.verifiedBy ?? journal.get(key)?.by ?? entry?.actor ?? '',
-        at: journal.get(key)?.at ?? entry?.at ?? wallet.addedAt,
-        note: journal.get(key)?.note ?? '',
-        undoable: journal.has(key),
+        by: wallet.verifiedBy ?? '',
+        at: wallet.decidedAt ?? wallet.addedAt,
+        note: wallet.note,
+        undoable: wallet.decidedAt !== null,
       })
     }
   }
   for (const check of world.checks) {
     const [first, second] = check.key.split(':')
-    const key = journalKey('check', check.key)
     items.push({
-      key,
+      key: `check:${check.key}`,
       kind: 'check',
       id: check.key,
       title: 'Overlap between two companies',
@@ -235,7 +233,7 @@ export function decidedItems(world: DemoWorld): DecidedItem[] {
       by: check.by,
       at: check.at,
       note: check.note,
-      undoable: journal.has(key),
+      undoable: true,
     })
   }
   return items.sort((left, right) => right.at - left.at || left.key.localeCompare(right.key)).slice(0, DECIDED_LIMIT)
@@ -265,7 +263,7 @@ const FACTOR_TIPS: Record<string, string> = {
   'Large cap for a young account': 'A smaller cap removes it. Counted for caps of 150 or more on accounts under 30 days.',
 }
 
-export function riskRows(risk: DemoRisk): RiskRow[] {
+export function riskRows(risk: DeskRisk): RiskRow[] {
   const lines = riskLines(risk)
   return risk.factors.map((factor, index) => ({
     label: factor.label,

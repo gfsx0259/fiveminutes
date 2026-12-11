@@ -1,7 +1,7 @@
 <template>
   <div class="decided">
     <div class="decided__bar">
-      <p>The last decisions of all kinds. Ones made in this session can be undone.</p>
+      <p>The last decisions of all kinds. A cap can be undone until the first lead comes.</p>
       <UiSegmented v-model="kind" :items="kinds" />
     </div>
     <ul v-if="shown.length" class="decided__list">
@@ -31,13 +31,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import AccountLink from '@/components/admin/AccountLink.vue'
-import type { DecidedItem } from '@/components/admin/approvals/approvalsModel'
-import type { DecisionKind } from '@/components/admin/approvals/decisionLog'
+import type { DecidedItem, DecisionKind } from '@/components/admin/approvals/approvalsModel'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
   items: DecidedItem[]
@@ -47,7 +46,7 @@ const emit = defineEmits<{
   undo: [item: DecidedItem]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const kind = ref<DecisionKind | 'all'>('all')
 
 const ICONS: Record<DecisionKind, string> = {
@@ -71,7 +70,7 @@ function chipText(item: DecidedItem): string {
 }
 
 function nameOf(email: string): string {
-  return demo.world.managers.find((manager) => manager.email === email)?.name ?? email
+  return desk.world.managers.find((manager) => manager.email === email)?.name ?? email
 }
 </script>
 

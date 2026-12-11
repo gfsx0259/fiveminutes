@@ -1,4 +1,4 @@
-import type { ActivityCategory, DemoAccount, DemoActivity, DemoManager, DemoTarget } from '@/adminDemo'
+import type { ActivityCategory, DeskAccount, DeskActivity, DeskManager, DeskTarget } from '@/desk'
 import { stamp } from '@/dates'
 
 export type QuickView = 'impersonation' | 'changes' | 'system'
@@ -26,7 +26,7 @@ export interface WhoItem {
 export const WHO_ACCOUNTS = 'accounts'
 export const WHO_SYSTEM = 'system'
 
-export function whoItems(managers: DemoManager[]): WhoItem[] {
+export function whoItems(managers: DeskManager[]): WhoItem[] {
   return [
     ...managers.map((manager) => ({ value: `manager:${manager.email}`, title: manager.name })),
     { value: WHO_ACCOUNTS, title: 'Partner and affiliate accounts' },
@@ -34,21 +34,21 @@ export function whoItems(managers: DemoManager[]): WhoItem[] {
   ]
 }
 
-export function whoTitle(value: string, managers: DemoManager[]): string {
+export function whoTitle(value: string, managers: DeskManager[]): string {
   return whoItems(managers).find((item) => item.value === value)?.title ?? value
 }
 
-export function isWho(value: unknown, managers: DemoManager[]): value is string {
+export function isWho(value: unknown, managers: DeskManager[]): value is string {
   return typeof value === 'string' && whoItems(managers).some((item) => item.value === value)
 }
 
-function byManager(entry: DemoActivity, manager: DemoManager | undefined): boolean {
+function byManager(entry: DeskActivity, manager: DeskManager | undefined): boolean {
   if (!manager || entry.actorKind !== 'admin') return false
   const actor = entry.actor.toLowerCase()
   return actor === manager.email.toLowerCase() || actor === manager.name.toLowerCase()
 }
 
-export function matchesWho(entry: DemoActivity, who: string, managers: DemoManager[]): boolean {
+export function matchesWho(entry: DeskActivity, who: string, managers: DeskManager[]): boolean {
   if (!who) return true
   if (who === WHO_SYSTEM) return entry.actorKind === 'system'
   if (who === WHO_ACCOUNTS) return entry.actorKind === 'partner' || entry.actorKind === 'buyer'
@@ -68,7 +68,7 @@ export const QUICK_VIEWS: QuickViewItem[] = [
   { value: 'system', label: 'System alerts', icon: 'mdi-robot-outline', hint: 'Events the platform raised by itself' },
 ]
 
-const TARGET_ICONS: Record<DemoTarget['kind'], string> = {
+const TARGET_ICONS: Record<DeskTarget['kind'], string> = {
   account: 'mdi-account-outline',
   order: 'mdi-clipboard-text-outline',
   lead: 'mdi-account-details-outline',
@@ -83,7 +83,7 @@ export function categoryView(value: ActivityCategory): CategoryView {
   return CATEGORIES.find((item) => item.value === value) ?? CATEGORIES[0]!
 }
 
-export function targetIcon(target: DemoTarget): string {
+export function targetIcon(target: DeskTarget): string {
   return TARGET_ICONS[target.kind]
 }
 
@@ -103,18 +103,18 @@ export interface ActivityFilter {
   quick: QuickView | ''
 }
 
-export function emailsOf(account: DemoAccount): Set<string> {
+export function emailsOf(account: DeskAccount): Set<string> {
   return new Set([account.email, ...account.members.map((member) => member.email)].map((email) => email.toLowerCase()))
 }
 
-export function matchesQuick(entry: DemoActivity, quick: QuickView | ''): boolean {
+export function matchesQuick(entry: DeskActivity, quick: QuickView | ''): boolean {
   if (quick === 'impersonation') return entry.asAccount !== null
   if (quick === 'changes') return entry.actorKind === 'admin' && entry.changes.length > 0
   if (quick === 'system') return entry.actorKind === 'system'
   return true
 }
 
-export function matchesActivity(entry: DemoActivity, filter: ActivityFilter, accountEmails: Set<string> | null, managers: DemoManager[], skip: 'category' | 'quick' | '' = ''): boolean {
+export function matchesActivity(entry: DeskActivity, filter: ActivityFilter, accountEmails: Set<string> | null, managers: DeskManager[], skip: 'category' | 'quick' | '' = ''): boolean {
   if (skip !== 'category' && filter.category && entry.category !== filter.category) return false
   if (skip !== 'quick' && !matchesQuick(entry, filter.quick)) return false
   if (!matchesWho(entry, filter.actor, managers)) return false
@@ -139,7 +139,7 @@ export function matchesActivity(entry: DemoActivity, filter: ActivityFilter, acc
   return true
 }
 
-export function changesText(entry: DemoActivity): string {
+export function changesText(entry: DeskActivity): string {
   return entry.changes.map((change) => `${change.field}: ${change.from} → ${change.to}`).join('; ')
 }
 
@@ -155,7 +155,7 @@ export const EXPORT_COLUMNS = [
   { title: 'IP', key: 'ip' },
 ]
 
-export function exportCellOf(key: string, entry: DemoActivity): string {
+export function exportCellOf(key: string, entry: DeskActivity): string {
   switch (key) {
     case 'at': return stamp(entry.at)
     case 'category': return categoryView(entry.category).label
@@ -172,7 +172,7 @@ export function exportCellOf(key: string, entry: DemoActivity): string {
 
 export type ActivityKind = 'stage' | 'manager' | 'cap' | 'wallet' | 'check' | 'stock' | 'other'
 
-export function activityKind(entry: DemoActivity): ActivityKind {
+export function activityKind(entry: DeskActivity): ActivityKind {
   const fields = entry.changes.map((change) => change.field)
   if (fields.includes('Stage')) return 'stage'
   if (fields.includes('Manager')) return 'manager'
@@ -189,7 +189,7 @@ export interface ActivityLink {
   to: { path: string, query?: Record<string, string> }
 }
 
-export function extraLinkOf(entry: DemoActivity): ActivityLink | null {
+export function extraLinkOf(entry: DeskActivity): ActivityLink | null {
   const kind = activityKind(entry)
   const target = entry.target
   if (kind === 'cap') return { label: 'Decided requests', icon: 'mdi-check-decagram-outline', to: { path: '/approvals', query: { tab: 'decided' } } }
@@ -201,10 +201,10 @@ export function extraLinkOf(entry: DemoActivity): ActivityLink | null {
 const CLUSTER_GAP = 10 * 60_000
 
 export type ActivityBlock =
-  | { kind: 'single', entry: DemoActivity }
-  | { kind: 'cluster', id: string, entries: DemoActivity[] }
+  | { kind: 'single', entry: DeskActivity }
+  | { kind: 'cluster', id: string, entries: DeskActivity[] }
 
-function sameKind(first: DemoActivity, second: DemoActivity): boolean {
+function sameKind(first: DeskActivity, second: DeskActivity): boolean {
   return first.actor === second.actor
     && first.actorKind === second.actorKind
     && first.category === second.category
@@ -213,9 +213,9 @@ function sameKind(first: DemoActivity, second: DemoActivity): boolean {
     && first.changes.length > 0 === second.changes.length > 0
 }
 
-export function blocksOf(entries: DemoActivity[]): ActivityBlock[] {
+export function blocksOf(entries: DeskActivity[]): ActivityBlock[] {
   const blocks: ActivityBlock[] = []
-  let run: DemoActivity[] = []
+  let run: DeskActivity[] = []
   const flush = (): void => {
     if (run.length > 1) blocks.push({ kind: 'cluster', id: `cluster-${run[0]!.id}`, entries: run })
     else if (run.length === 1) blocks.push({ kind: 'single', entry: run[0]! })
@@ -230,14 +230,14 @@ export function blocksOf(entries: DemoActivity[]): ActivityBlock[] {
   return blocks
 }
 
-export function actorIcon(kind: DemoActivity['actorKind']): string {
+export function actorIcon(kind: DeskActivity['actorKind']): string {
   if (kind === 'system') return 'mdi-robot-outline'
   if (kind === 'partner') return 'mdi-handshake-outline'
   if (kind === 'buyer') return 'mdi-account-tie-outline'
   return 'mdi-shield-account-outline'
 }
 
-export function actorTitle(kind: DemoActivity['actorKind']): string {
+export function actorTitle(kind: DeskActivity['actorKind']): string {
   if (kind === 'system') return 'System'
   if (kind === 'admin') return 'Manager'
   return kind === 'partner' ? 'Partner account' : 'Affiliate account'

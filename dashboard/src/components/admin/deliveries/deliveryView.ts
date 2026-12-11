@@ -1,4 +1,4 @@
-import type { DeliveryStatus, DemoAccount, DemoActivity, DemoAttempt, DemoDelivery, DemoHttp, DemoManager, DemoWorld } from '@/adminDemo'
+import type { DeliveryStatus, DeskAccount, DeskActivity, DeskAttempt, DeskDelivery, DeskHttp, DeskManager, DeskWorld } from '@/desk'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
 import { startOfDay } from '@/purchases'
@@ -33,16 +33,16 @@ export interface DeliveryTotals {
 }
 
 export interface CrmProblem {
-  partner: DemoAccount
+  partner: DeskAccount
   kind: ProblemKind
   pushes: number
   bad: number
-  resendable: DemoDelivery[]
-  lastFailure: DemoAttempt | null
+  resendable: DeskDelivery[]
+  lastFailure: DeskAttempt | null
   since: number | null
   sinceBy: string | null
   lastDeliveredAt: number | null
-  manager: DemoManager | null
+  manager: DeskManager | null
   stakeLeads: number
   stakeCents: number
   priceCents: number
@@ -92,11 +92,11 @@ export function isDeliveryStatus(value: unknown): value is DeliveryStatus {
   return typeof value === 'string' && (DELIVERY_STATUSES as string[]).includes(value)
 }
 
-export function isResendable(delivery: DemoDelivery): boolean {
+export function isResendable(delivery: DeskDelivery): boolean {
   return delivery.status === 'failed' || delivery.status === 'retrying'
 }
 
-export function lastAttempt(delivery: DemoDelivery): DemoAttempt | null {
+export function lastAttempt(delivery: DeskDelivery): DeskAttempt | null {
   return delivery.attempts.at(-1) ?? null
 }
 
@@ -149,7 +149,7 @@ function percentile(sorted: number[], share: number): number | null {
   return sorted[index]
 }
 
-export function deliveryTotals(list: DemoDelivery[]): DeliveryTotals {
+export function deliveryTotals(list: DeskDelivery[]): DeliveryTotals {
   const totals: DeliveryTotals = { pushes: list.length, delivered: 0, failed: 0, retrying: 0, duplicate: 0, median: null, p95: null, failingPartners: 0 }
   const failing = new Set<string>()
   for (const delivery of list) {
@@ -163,7 +163,7 @@ export function deliveryTotals(list: DemoDelivery[]): DeliveryTotals {
   return totals
 }
 
-export function trendOf(list: DemoDelivery[], from: number, to: number, keep: (delivery: DemoDelivery) => boolean, buckets = 12): number[] {
+export function trendOf(list: DeskDelivery[], from: number, to: number, keep: (delivery: DeskDelivery) => boolean, buckets = 12): number[] {
   const size = (to - from) / buckets
   const values = Array.from({ length: buckets }, () => 0)
   for (const delivery of list) {
@@ -174,8 +174,8 @@ export function trendOf(list: DemoDelivery[], from: number, to: number, keep: (d
   return values
 }
 
-function lastFailureOf(list: DemoDelivery[]): DemoAttempt | null {
-  let found: DemoAttempt | null = null
+function lastFailureOf(list: DeskDelivery[]): DeskAttempt | null {
+  let found: DeskAttempt | null = null
   for (const delivery of list) {
     for (const attempt of delivery.attempts) {
       if (attempt.status >= 300 && attempt.status !== 409 && (!found || attempt.at > found.at)) found = attempt
@@ -184,7 +184,7 @@ function lastFailureOf(list: DemoDelivery[]): DemoAttempt | null {
   return found
 }
 
-function lastDeliveredOf(list: DemoDelivery[]): number | null {
+function lastDeliveredOf(list: DeskDelivery[]): number | null {
   let latest = 0
   for (const delivery of list) {
     if (delivery.status !== 'delivered') continue
@@ -193,8 +193,8 @@ function lastDeliveredOf(list: DemoDelivery[]): number | null {
   return latest || null
 }
 
-function latestEntry(activity: DemoActivity[], partnerId: string, match: (entry: DemoActivity) => boolean): DemoActivity | null {
-  let found: DemoActivity | null = null
+function latestEntry(activity: DeskActivity[], partnerId: string, match: (entry: DeskActivity) => boolean): DeskActivity | null {
+  let found: DeskActivity | null = null
   for (const entry of activity) {
     if (entry.category !== 'integrations' || entry.target?.id !== partnerId || !match(entry)) continue
     if (!found || entry.at > found.at) found = entry
@@ -202,7 +202,7 @@ function latestEntry(activity: DemoActivity[], partnerId: string, match: (entry:
   return found
 }
 
-export function leadPriceCents(world: DemoWorld, partnerId: string): number {
+export function leadPriceCents(world: DeskWorld, partnerId: string): number {
   let money = 0
   let sold = 0
   for (const day of world.days) {
@@ -213,7 +213,7 @@ export function leadPriceCents(world: DemoWorld, partnerId: string): number {
   return sold > 0 ? Math.round(money / sold) : 0
 }
 
-export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWindow: DemoDelivery[], activity: DemoActivity[], world: DemoWorld, now: number): CrmProblem[] {
+export function crmProblems(partners: DeskAccount[], all: DeskDelivery[], inWindow: DeskDelivery[], activity: DeskActivity[], world: DeskWorld, now: number): CrmProblem[] {
   const problems: CrmProblem[] = []
   for (const partner of partners) {
     const crm = partner.crm
@@ -261,7 +261,7 @@ export function crmProblems(partners: DemoAccount[], all: DemoDelivery[], inWind
   return problems.sort((left, right) => order[left.kind] - order[right.kind] || right.bad - left.bad)
 }
 
-export function errorHint(delivery: DemoDelivery): string {
+export function errorHint(delivery: DeskDelivery): string {
   const code = delivery.response.status
   if (delivery.status === 'delivered') return ''
   if (delivery.status === 'duplicate') return 'The partner CRM already has a lead with these contacts. Rider does not resend duplicates.'
@@ -282,19 +282,19 @@ function maskSecret(value: string): string {
   return '••••••••'
 }
 
-export function requestText(request: DemoHttp): string {
+export function requestText(request: DeskHttp): string {
   const headers = Object.entries(maskedHeaders(request.headers)).map(([name, value]) => `${name}: ${value}`)
   return [`${request.method} ${request.url}`, ...headers, '', request.body].join('\n')
 }
 
-export function matchesDeliverySearch(delivery: DemoDelivery, query: string): boolean {
+export function matchesDeliverySearch(delivery: DeskDelivery, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (needle === '') return true
   if (delivery.crmLeadId && delivery.crmLeadId.toLowerCase().includes(needle)) return true
   return matchesLeadDisplayId(delivery.leadId, needle)
 }
 
-export function findDeliveryByLead(list: DemoDelivery[], lead: string): DemoDelivery | null {
+export function findDeliveryByLead(list: DeskDelivery[], lead: string): DeskDelivery | null {
   const needle = lead.trim().toLowerCase()
   if (needle === '') return null
   return list.find((delivery) => delivery.leadId.toLowerCase() === needle)

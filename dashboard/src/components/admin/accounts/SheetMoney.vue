@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { DAY, type DemoAccount, type DemoLedgerEntry } from '@/adminDemo'
+import { DAY, type DeskAccount, type DeskLedgerEntry } from '@/desk'
 import { LEDGER_VIEW, runwayText, runwayTone, type AccountAction, type AccountRow } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
 import StatCard from '@/components/ui/StatCard.vue'
@@ -59,10 +59,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
   row: AccountRow
 }>()
 
@@ -70,12 +70,12 @@ const emit = defineEmits<{
   action: [action: AccountAction]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 
 const partner = computed(() => props.account.role === 'partner')
 
-const own = computed(() => demo.world.ledger.filter((entry) => entry.accountId === props.account.id))
+const own = computed(() => desk.world.ledger.filter((entry) => entry.accountId === props.account.id))
 const entries = computed(() => [...own.value].sort((left, right) => right.at - left.at).slice(0, 10))
 
 const withdrawals = computed(() => own.value.filter((entry) => entry.type === 'withdrawal' && entry.at > now.value - 30 * DAY))
@@ -97,7 +97,7 @@ function signed(cents: number): string {
   return `${cents > 0 ? '+' : '−'}${dollars(Math.abs(cents) / 100)}`
 }
 
-function detailOf(entry: DemoLedgerEntry): string {
+function detailOf(entry: DeskLedgerEntry): string {
   if (entry.type === 'adjustment') {
     return [entry.note, entry.reference === entry.note ? '' : entry.reference, entry.by].filter(Boolean).join(' · ')
   }
