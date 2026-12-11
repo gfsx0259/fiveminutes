@@ -10,6 +10,7 @@ use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
 use App\Context\Identity\SecondFactorPendingException;
 use App\Context\Identity\SessionView;
+use App\Context\User\AccountBlockedException;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
 use Yiisoft\RequestProvider\RequestProviderInterface;
@@ -32,6 +33,8 @@ final readonly class SessionController
             $seat = $this->currentUser->seatOf($session, $cookie);
         } catch (SecondFactorPendingException) {
             return $this->responses->createResponse(['error' => 'No session', 'secondFactorPending' => true], 401);
+        } catch (AccountBlockedException $exception) {
+            return $this->responses->createResponse(['error' => $exception->getMessage(), 'blocked' => true], 403);
         } catch (NoSessionException|NoAccountException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
         }

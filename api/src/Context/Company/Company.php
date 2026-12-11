@@ -35,8 +35,8 @@ class Company
     #[Column(type: 'string', name: 'invited_by')]
     private string $invitedBy = '';
 
-    #[Column(type: 'decimal(5,2)', name: 'markup_percent', nullable: true)]
-    private ?string $markupPercent = null;
+    #[Column(type: 'decimal(5,2)', name: 'markup_percent', nullable: true, typecast: 'float')]
+    private ?float $markupPercent = null;
 
     /** @var list<string> */
     #[Column(type: 'jsonb', typecast: 'json')]
@@ -140,7 +140,7 @@ class Company
 
     public function getMarkupPercent(): ?float
     {
-        return $this->markupPercent === null ? null : (float) $this->markupPercent;
+        return $this->markupPercent;
     }
 
     /**
@@ -212,7 +212,7 @@ class Company
         if ($markupPercent !== null && ($markupPercent < 0 || $markupPercent > 100)) {
             throw new InvalidArgumentException('The fee must be between 0 and 100 percent');
         }
-        $this->markupPercent = $markupPercent === null ? null : number_format($markupPercent, 2, '.', '');
+        $this->markupPercent = $markupPercent === null ? null : round($markupPercent, 2);
         $this->updatedAt = $clock->now();
     }
 

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Api;
 
 use App\Api\Form\ImpersonateForm;
+use App\Context\Identity\ClientAddress;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\ImpersonationCookie;
 use App\Context\Identity\ImpersonationNotAllowedException;
 use App\Context\Identity\ImpersonationService;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Context\User\AccountBlockedException;
 use App\Context\User\User;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
@@ -23,6 +25,7 @@ final readonly class ImpersonationController
         private CurrentUser $currentUser,
         private ImpersonationService $impersonation,
         private ImpersonationCookie $impersonationCookie,
+        private ClientAddress $addresses,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
     ) {}
@@ -32,7 +35,7 @@ final readonly class ImpersonationController
         try {
             $cookie = $this->requests->get()->getHeaderLine('Cookie');
             $actor = $this->currentUser->requireActor($cookie);
-            $target = $this->impersonation->start($actor, strtolower($form->userId));
+            $target = $this->impersonation->start($actor, strtolower($form->userId), $this->addresses->of($this->requests->get()));
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
@@ -53,7 +56,8 @@ final readonly class ImpersonationController
         try {
             $cookie = $this->requests->get()->getHeaderLine('Cookie');
             $actor = $this->currentUser->requireActor($cookie);
-            $this->impersonation->stop($actor);
+            $effective = $this->currentUser->effective($actor, $cookie);
+            $this->impersonation->stop($actor, $effective->getId() === $actor->getId() ? null : $effective, $this->addresses->of($this->requests->get()));
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
@@ -94,6 +98,9 @@ final readonly class ImpersonationController
     {
         if ($exception instanceof NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
+        }
+        if ($exception instanceof AccountBlockedException) {
+            return $this->responses->createResponse(['error' => $exception->getMessage(), 'blocked' => true], 403);
         }
         if ($exception instanceof NoAccountException) {
             return $this->responses->createResponse(['error' => 'Account not found'], 404);
