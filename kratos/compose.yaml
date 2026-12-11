@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: rider
       POSTGRES_DB: rider
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - rider-kratos:/var/lib/postgresql
     healthcheck:
@@ -47,7 +47,7 @@ services:
     environment:
       - DSN=postgres://rider:rider@rider-pg:5432/rider?sslmode=disable&max_conns=20&max_idle_conns=4
       - LOG_LEVEL=info
-    command: serve -c /etc/config/kratos/kratos.yaml --dev
+    command: serve -c /etc/config/kratos/kratos.yaml --dev --watch-courier
     hostname: rider-kratos
     volumes:
       - ./kratos:/etc/config/kratos
@@ -130,6 +130,34 @@ services:
       - traefik.http.routers.rider-id.entrypoints=https
       - traefik.http.routers.rider-id.tls=true
       - traefik.http.services.rider-id.loadbalancer.server.port=3000
+      - traefik.http.routers.rider-id.priority=10
+      - traefik.http.routers.rider-id.middlewares=rider-id-general
+      - traefik.http.middlewares.rider-id-general.ratelimit.average=100
+      - traefik.http.middlewares.rider-id-general.ratelimit.period=1s
+      - traefik.http.middlewares.rider-id-general.ratelimit.burst=300
+      - traefik.http.middlewares.rider-id-submit.ratelimit.average=30
+      - traefik.http.middlewares.rider-id-submit.ratelimit.period=1m
+      - traefik.http.middlewares.rider-id-submit.ratelimit.burst=30
+      - traefik.http.middlewares.rider-id-flow.ratelimit.average=120
+      - traefik.http.middlewares.rider-id-flow.ratelimit.period=1m
+      - traefik.http.middlewares.rider-id-flow.ratelimit.burst=60
+      - traefik.http.routers.rider-id-submit.rule=(Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`) || Host(`id.e2e.io`)) && Method(`POST`) && (PathPrefix(`/self-service/login`) || PathPrefix(`/self-service/registration`) || PathPrefix(`/self-service/recovery`) || PathPrefix(`/self-service/verification`))
+      - traefik.http.routers.rider-id-submit.priority=200
+      - traefik.http.routers.rider-id-submit.entrypoints=https
+      - traefik.http.routers.rider-id-submit.tls=true
+      - traefik.http.routers.rider-id-submit.service=rider-id
+      - traefik.http.routers.rider-id-submit.middlewares=rider-id-submit
+      - traefik.http.routers.rider-id-flow.rule=(Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`) || Host(`id.e2e.io`)) && Method(`GET`) && (PathPrefix(`/self-service/login`) || PathPrefix(`/self-service/registration`) || PathPrefix(`/self-service/recovery`) || PathPrefix(`/self-service/verification`))
+      - traefik.http.routers.rider-id-flow.priority=190
+      - traefik.http.routers.rider-id-flow.entrypoints=https
+      - traefik.http.routers.rider-id-flow.tls=true
+      - traefik.http.routers.rider-id-flow.service=rider-id
+      - traefik.http.routers.rider-id-flow.middlewares=rider-id-flow
+      - traefik.http.routers.rider-id-trusted.rule=(Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`) || Host(`id.e2e.io`)) && (ClientIP(`127.0.0.1/32`) || ClientIP(`::1/128`) || ClientIP(`172.16.0.0/12`))
+      - traefik.http.routers.rider-id-trusted.priority=1000
+      - traefik.http.routers.rider-id-trusted.entrypoints=https
+      - traefik.http.routers.rider-id-trusted.tls=true
+      - traefik.http.routers.rider-id-trusted.service=rider-id
     networks:
       - dev-leadmarket-network
 

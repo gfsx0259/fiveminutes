@@ -40,10 +40,22 @@ final readonly class KratosSessions
             throw new SecondFactorPendingException('No session');
         }
 
-        if (!$answer instanceof Session || $answer->getActive() !== true) {
+        if (!$answer instanceof Session || $answer->getActive() !== true || $this->isUnproven($answer)) {
             throw new NoSessionException('No session');
         }
 
         return $answer;
+    }
+
+    private function isUnproven(Session $session): bool
+    {
+        $addresses = $session->getIdentity()?->getVerifiableAddresses() ?? [];
+        foreach ($addresses as $address) {
+            if ($address->getVerified() === true) {
+                return false;
+            }
+        }
+
+        return $addresses !== [];
     }
 }
