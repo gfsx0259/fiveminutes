@@ -20,7 +20,7 @@
     </div>
     <div>
       <dt>Invited by</dt>
-      <dd class="sheet-facts__stack" :title="account.invitedBy">{{ personName(demo.world, account.invitedBy) }}<small>{{ dayDate(account.createdAt) }}</small></dd>
+      <dd class="sheet-facts__stack" :title="account.invitedBy">{{ personName(desk.world, account.invitedBy) }}<small>{{ dayDate(account.createdAt) }}</small></dd>
     </div>
     <div>
       <dt>Telegram</dt>
@@ -35,34 +35,38 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ROLE_TITLE, type DemoAccount } from '@/adminDemo'
+import { ROLE_TITLE, type DeskAccount } from '@/desk'
 import { accountManagers, dayDate, personName, queryOfType } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
+import { attempt } from '@/components/admin/attempt'
 import CopyableText from '@/components/CopyableText.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { showToast } from '@/composables/useToast'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
   card?: boolean
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 
-const stage = computed(() => demo.world.pipelines[props.account.role].find((item) => item.id === props.account.stage))
+const stage = computed(() => desk.world.pipelines[props.account.role].find((item) => item.id === props.account.stage))
 const days = computed(() => (props.account.stageSince > 0 ? Math.max(0, Math.floor((now.value - props.account.stageSince) / 86_400_000)) : 0))
-const options = computed(() => accountManagers(demo.world, props.account.manager))
+const options = computed(() => accountManagers(desk.world, props.account.manager))
+
+async function assign(email: string): Promise<void> {
+  if (!await attempt(() => desk.updateCompany(props.account.id, { manager: email }), 'The manager is not changed')) return
+  const to = personName(desk.world, email)
+  showToast(email ? `${to} manages ${props.account.name} now` : `${props.account.name} has no manager now`)
+}
 
 const manager = computed({
   get: () => props.account.manager || null,
   set: (value: string | null) => {
     const next = value ?? ''
-    if (next === props.account.manager) return
-    demo.assignManager(props.account.id, next)
-    const to = personName(demo.world, next)
-    showToast(next ? `${to} manages ${props.account.name} now` : `${props.account.name} has no manager now`)
+    if (next !== props.account.manager) void assign(next)
   },
 })
 </script>

@@ -93,9 +93,9 @@
       v-if="role !== 'buyer'"
       icon="mdi-cash-minus"
       label="Partner spend"
-      :hint="`What partners paid for leads, ${period.title.toLowerCase()}. The platform fee is the organization’s revenue.`"
+      :hint="`What partners paid for leads, ${period.title.toLowerCase()}. CPA leads are charged when sold, before the decision.`"
       :value="wholeDollars(partner.moneyCents / 100)"
-      :note="`Fee ${wholeDollars(partner.feeCents / 100)}`"
+      :note="role === 'partner' ? `Fee ${wholeDollars(partner.feeCents / 100)}` : `${count(partner.leads)} leads bought`"
       tone="info"
     >
       <template #delta><DeltaChip :current="partner.moneyCents" :previous="partnerPrevious.moneyCents" good="up" :format="(value) => wholeDollars(value / 100)" /></template>
@@ -106,7 +106,7 @@
       label="Paid to affiliates"
       :hint="`What affiliates earned for their leads, ${period.title.toLowerCase()}. The platform fee is already taken out.`"
       :value="wholeDollars(affiliate.moneyCents / 100)"
-      :note="`${count(affiliate.leads)} leads · fee kept ${wholeDollars(partner.feeCents / 100 + affiliate.feeCents / 100)}`"
+      :note="`${count(affiliate.leads)} leads · fee kept ${wholeDollars(affiliate.feeCents / 100)}`"
       tone="success"
     >
       <template #delta><DeltaChip :current="affiliate.moneyCents" :previous="affiliatePrevious.moneyCents" good="none" :format="(value) => wholeDollars(value / 100)" /></template>
@@ -116,14 +116,14 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { roleDays, totalsOf, type DemoTotals } from '@/adminDemo'
+import { roleDays, totalsOf, type DeskTotals } from '@/desk'
 import DeltaChip from '@/components/DeltaChip.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import { count, rateText, ROLE_COPY, type AccountRow, type ListType, type QuickFilter } from '@/components/admin/accounts/accountFacts'
 import { wholeDollars } from '@/money'
 import type { Period } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const props = defineProps<{
@@ -137,7 +137,7 @@ const emit = defineEmits<{
   pick: [quick: QuickFilter]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 
 const active = computed(() => props.rows.filter((row) => row.status === 'active').length)
@@ -164,10 +164,10 @@ const failingNote = computed(() => {
   return `${count(missed)} ${missed === 1 ? 'lead' : 'leads'} not delivered in 24\u00a0h`
 })
 
-const partner = computed((): DemoTotals => totalsOf(roleDays(demo.world, 'partner', props.period.from, props.period.to)))
-const partnerPrevious = computed((): DemoTotals => totalsOf(roleDays(demo.world, 'partner', props.period.previousFrom, props.period.previousTo)))
-const affiliate = computed((): DemoTotals => totalsOf(roleDays(demo.world, 'buyer', props.period.from, props.period.to)))
-const affiliatePrevious = computed((): DemoTotals => totalsOf(roleDays(demo.world, 'buyer', props.period.previousFrom, props.period.previousTo)))
+const partner = computed((): DeskTotals => totalsOf(roleDays(desk.world, 'partner', props.period.from, props.period.to)))
+const partnerPrevious = computed((): DeskTotals => totalsOf(roleDays(desk.world, 'partner', props.period.previousFrom, props.period.previousTo)))
+const affiliate = computed((): DeskTotals => totalsOf(roleDays(desk.world, 'buyer', props.period.from, props.period.to)))
+const affiliatePrevious = computed((): DeskTotals => totalsOf(roleDays(desk.world, 'buyer', props.period.previousFrom, props.period.previousTo)))
 
 function namesOf(rows: AccountRow[]): string {
   const names = rows.slice(0, 2).map((row) => row.name)

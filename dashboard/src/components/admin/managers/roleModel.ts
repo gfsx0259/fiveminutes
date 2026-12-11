@@ -1,4 +1,4 @@
-import type { DemoManager, DemoWorld, ManagerRole } from '@/adminDemo'
+import type { DeskManager, DeskWorld, ManagerRole } from '@/desk'
 
 export interface RoleInfo {
   value: ManagerRole
@@ -31,15 +31,15 @@ export function rolesText(roles: ManagerRole[]): string {
   return titles.length > 1 ? `${titles.slice(0, -1).join(', ')} or ${titles[titles.length - 1]}` : titles[0] ?? ''
 }
 
-export function holdersOf(world: DemoWorld, roles: ManagerRole[]): DemoManager[] {
+export function holdersOf(world: DeskWorld, roles: ManagerRole[]): DeskManager[] {
   return world.managers.filter((manager) => manager.roles.some((role) => roles.includes(role)))
 }
 
-export function responsibles(world: DemoWorld, kind: ApprovalKind, ownerEmail = ''): DemoManager[] {
+export function responsibles(world: DeskWorld, kind: ApprovalKind, ownerEmail = ''): DeskManager[] {
   const holders = holdersOf(world, DECIDERS[kind])
   return [...holders].sort((left, right) => Number(right.email === ownerEmail) - Number(left.email === ownerEmail))
 }
 
-export function lastHolder(world: DemoWorld, manager: DemoManager, role: ManagerRole): boolean {
+export function lastHolder(world: DeskWorld, manager: DeskManager, role: ManagerRole): boolean {
   return manager.roles.includes(role) && world.managers.filter((item) => item.roles.includes(role)).length === 1
 }

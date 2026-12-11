@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue'
-import { pendingApprovals, type DemoWorld } from '@/adminDemo'
+import { pendingApprovals, type DeskWorld } from '@/desk'
 import { daysIn } from '@/components/admin/pipeline/pipelineModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 export type BadgeTone = 'warning' | 'danger'
 
@@ -11,7 +11,7 @@ export interface NavBadge {
   label: string
 }
 
-export function stuckCompanies(world: DemoWorld, now: number): number {
+export function stuckCompanies(world: DeskWorld, now: number): number {
   const over = (role: 'partner' | 'buyer', stage: string, since: number): boolean => {
     const found = world.pipelines[role].find((item) => item.id === stage)
     return Boolean(found && found.stallDays > 0 && daysIn(since, now) > found.stallDays)
@@ -21,7 +21,7 @@ export function stuckCompanies(world: DemoWorld, now: number): number {
   return accounts.length + prospects.length
 }
 
-export function failingCrmCount(world: DemoWorld): number {
+export function failingCrmCount(world: DeskWorld): number {
   return world.accounts.filter((account) => account.role === 'partner' && account.crm?.state === 'failing').length
 }
 
@@ -32,7 +32,7 @@ function plural(count: number, one: string, many: string): string {
 export function useAdminBadges(enabled: ComputedRef<boolean>): ComputedRef<Record<string, NavBadge>> {
   return computed(() => {
     if (!enabled.value) return {}
-    const world = useAdminDemoStore().world
+    const world = useDeskStore().world
     const badges: Record<string, NavBadge> = {}
     const approvals = pendingApprovals(world).total
     if (approvals > 0) badges['/approvals'] = { count: approvals, tone: 'warning', label: `${plural(approvals, 'item', 'items')} waiting for a decision` }

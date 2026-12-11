@@ -65,7 +65,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoStage } from '@/adminDemo'
+import type { DeskStage } from '@/desk'
 import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
 import { ago, daysIn, ROLE_TERMS, STOPPED_STAGE, type PipelineCard } from '@/components/admin/pipeline/pipelineModel'
 
@@ -73,8 +73,8 @@ const RISK_TITLE = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' }
 
 const props = defineProps<{
   card: PipelineCard
-  stage: DemoStage
-  stages: DemoStage[]
+  stage: DeskStage
+  stages: DeskStage[]
   now: number
   managerLabel: string
   managerFull: string

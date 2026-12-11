@@ -30,6 +30,7 @@ export interface FundsRequest {
   settledCents: number | null
   reference: string | null
   destination: string | null
+  sender: string | null
   comment: string | null
   payoutReference: string | null
   note: string | null
@@ -37,6 +38,9 @@ export interface FundsRequest {
   resolvedBy: string | null
   createdAt: string
   resolvedAt: string | null
+  walletId: string | null
+  walletState: 'pending' | 'verified' | 'rejected' | null
+  walletSuspicious: boolean
   account?: FundsAccountRef
 }
 
@@ -47,6 +51,7 @@ export interface FundsTotals {
 
 export interface FundsOverview extends FundsTotals {
   balanceCents: number
+  reservedCents: number
   takesDeposits: boolean
   canManage: boolean
   methods: FundsMethod[]
@@ -115,6 +120,13 @@ export function dateTime(iso: string | null): string {
 
 export function destinationLabel(method: string): string {
   return method === 'wire' ? 'Bank details' : 'Wallet address'
+}
+
+export function walletNote(request: FundsRequest): string {
+  if (request.kind !== 'withdrawal' || request.status !== 'pending') return ''
+  if (request.walletState === 'pending') return 'New payout address: a manager checks it first'
+  if (request.walletState === 'rejected') return 'This payout address was rejected'
+  return ''
 }
 
 export function isCrypto(method: string): boolean {

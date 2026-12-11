@@ -3,14 +3,14 @@ import {
   HOUR,
   overlapPairs,
   runwayDays,
-  type DemoAccount,
-  type DemoActivity,
-  type DemoCap,
-  type DemoCheck,
-  type DemoStage,
-  type DemoWallet,
-  type DemoWorld,
-} from '@/adminDemo'
+  type DeskAccount,
+  type DeskActivity,
+  type DeskCap,
+  type DeskCheck,
+  type DeskStage,
+  type DeskWallet,
+  type DeskWorld,
+} from '@/desk'
 import { lastLeadOf, since, statusNote, type AccountAction, type ProblemKey } from '@/components/admin/accounts/accountFacts'
 
 export type NextAction = AccountAction | 'ask-topup'
@@ -36,14 +36,14 @@ function step(tone: NextStep['tone'], icon: string, text: string, label: string,
   return { tone, icon, text, label, action, to, covers }
 }
 
-function checkStep(world: DemoWorld, account: DemoAccount, blockedOnly: boolean): NextStep | null {
+function checkStep(world: DeskWorld, account: DeskAccount, blockedOnly: boolean): NextStep | null {
   const pair = overlapPairs(world).find((item) => item.check === null && (item.accountId === account.id || item.otherId === account.id) && (!blockedOnly || item.blocked))
   if (!pair) return null
   const other = world.accounts.find((item) => item.id === (pair.accountId === account.id ? pair.otherId : pair.accountId))
   return step(other?.status === 'blocked' ? 'danger' : 'warning', 'mdi-vector-intersection', `Matches ${other?.status === 'blocked' ? 'blocked ' : ''}${other?.name ?? 'another company'}, not checked`, 'Check', null, '/approvals?tab=checks')
 }
 
-export function nextStepOf(world: DemoWorld, account: DemoAccount, now: number): NextStep {
+export function nextStepOf(world: DeskWorld, account: DeskAccount, now: number): NextStep {
   const partner = account.role === 'partner'
   const verb = partner ? 'buying' : 'sending'
   if (account.status === 'blocked') return step('danger', 'mdi-cancel', `Blocked: nobody on the team can sign in.${statusNote(world, account, now)}`, 'Unblock', 'unblock', null, 'blocked')
@@ -91,7 +91,7 @@ export interface StoryStep {
   current: boolean
 }
 
-export function storyOf(account: DemoAccount, stages: DemoStage[], now: number): StoryStep[] {
+export function storyOf(account: DeskAccount, stages: DeskStage[], now: number): StoryStep[] {
   const moves = [...account.stageHistory].sort((left, right) => left.at - right.at)
   const list = moves.length ? moves : [{ stage: account.stage, at: account.stageSince || account.createdAt, by: '', note: '' }]
   const title = (id: string): string => stages.find((stage) => stage.id === id)?.title ?? id
@@ -109,16 +109,19 @@ export function storyOf(account: DemoAccount, stages: DemoStage[], now: number):
   })
 }
 
+const DECISIONS_SHOWN = 10
+
 export interface DecidedCap {
-  cap: DemoCap
+  cap: DeskCap
   asked: number | null
 }
 
-export function decidedCaps(world: DemoWorld, account: DemoAccount): DecidedCap[] {
-  const decisions = world.activity.filter((entry: DemoActivity) => entry.target?.id === account.id && entry.changes.some((change) => change.field === 'Cap per day'))
+export function decidedCaps(world: DeskWorld, account: DeskAccount): DecidedCap[] {
+  const decisions = world.activity.filter((entry: DeskActivity) => entry.target?.id === account.id && entry.changes.some((change) => change.field === 'Cap per day'))
   return account.caps
-    .filter((cap) => cap.status !== 'pending' && cap.decidedBy !== null && cap.day === null)
-    .sort((left, right) => right.requestedAt - left.requestedAt)
+    .filter((cap) => cap.status !== 'pending' && cap.decidedBy !== null)
+    .sort((left, right) => (right.decidedAt ?? right.requestedAt) - (left.decidedAt ?? left.requestedAt))
+    .slice(0, DECISIONS_SHOWN)
     .map((cap) => {
       const entry = decisions.find((item) => item.text.includes(`${cap.country} ${cap.vertical} ${cap.model}`))
       const change = entry?.changes.find((item) => item.field === 'Cap per day')
@@ -126,11 +129,11 @@ export function decidedCaps(world: DemoWorld, account: DemoAccount): DecidedCap[
     })
 }
 
-export function decidedWallets(account: DemoAccount): DemoWallet[] {
+export function decidedWallets(account: DeskAccount): DeskWallet[] {
   return account.wallets.filter((wallet) => wallet.direction === 'out' && wallet.state !== 'pending')
 }
 
-export function checksOf(world: DemoWorld, account: DemoAccount): { check: DemoCheck, otherId: string }[] {
+export function checksOf(world: DeskWorld, account: DeskAccount): { check: DeskCheck, otherId: string }[] {
   return world.checks
     .filter((check) => check.key.split(':').includes(account.id))
     .map((check) => ({ check, otherId: check.key.split(':').find((id) => id !== account.id) ?? account.id }))

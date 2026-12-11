@@ -6,6 +6,7 @@
     icon="mdi-view-column-outline"
     submit-label="Save stages"
     :error="tried ? problem : ''"
+    :loading="saving"
     :max-width="640"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
@@ -44,7 +45,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ROLE_PLURAL, type AccountRole, type DemoStage } from '@/adminDemo'
+import { ROLE_PLURAL, type AccountRole, type DeskStage } from '@/desk'
+import { saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import { STOPPED_STAGE } from '@/components/admin/pipeline/pipelineModel'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -54,17 +56,17 @@ import UiInput from '@/components/ui/UiInput.vue'
 const props = defineProps<{
   open: boolean
   role: AccountRole
-  stages: DemoStage[]
+  stages: DeskStage[]
   counts: Record<string, number>
 }>()
 
 const emit = defineEmits<{
   close: []
-  save: [stages: DemoStage[]]
+  save: [stages: DeskStage[]]
   reset: []
 }>()
 
-const draft = ref<DemoStage[]>([])
+const draft = ref<DeskStage[]>([])
 const tried = ref(false)
 
 watch(() => props.open, (value) => {
@@ -75,21 +77,21 @@ watch(() => props.open, (value) => {
 
 const problem = computed(() => (draft.value.some((stage) => stage.title.trim() === '') ? 'Every stage needs a name' : ''))
 
-function locked(stage: DemoStage | undefined): boolean {
+function locked(stage: DeskStage | undefined): boolean {
   return stage?.id === STOPPED_STAGE
 }
 
-function removable(stage: DemoStage): boolean {
+function removable(stage: DeskStage): boolean {
   return stage.id !== STOPPED_STAGE && stage.id !== 'active' && (props.counts[stage.id] ?? 0) === 0
 }
 
-function removeLabel(stage: DemoStage): string {
+function removeLabel(stage: DeskStage): string {
   if (stage.id === STOPPED_STAGE || stage.id === 'active') return 'This stage is needed for the figures'
   const count = props.counts[stage.id] ?? 0
   return count ? `Move its ${count} ${count === 1 ? 'company' : 'companies'} first` : 'Remove stage'
 }
 
-function note(stage: DemoStage): string {
+function note(stage: DeskStage): string {
   if (stage.id === STOPPED_STAGE) return 'Always last: where Win back works'
   if (stage.id === 'active') return 'Needed for the conversion figure'
   const count = props.counts[stage.id] ?? 0
@@ -112,7 +114,7 @@ function shift(index: number, step: number): void {
 
 function add(): void {
   const at = draft.value.findIndex((stage) => stage.id === STOPPED_STAGE)
-  const stage: DemoStage = { id: `custom_${crypto.randomUUID().slice(0, 8)}`, title: '', hint: 'Added by the team', stallDays: 7 }
+  const stage: DeskStage = { id: `custom_${crypto.randomUUID().slice(0, 8)}`, title: '', hint: 'Added by the team', stallDays: 7 }
   draft.value.splice(at === -1 ? draft.value.length : at, 0, stage)
 }
 

@@ -18,7 +18,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoAccount } from '@/adminDemo'
+import type { DeskAccount } from '@/desk'
 import { stamp } from '@/dates'
 
 interface Step {
@@ -28,7 +28,7 @@ interface Step {
 }
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
 const steps = computed((): Step[] => {

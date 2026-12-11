@@ -63,7 +63,7 @@ import { useCommandPalette } from '@/composables/useCommandPalette'
 import { fundsRoute } from '@/funds'
 import { navSections, pageAllowed, type NavPage } from '@/navigation'
 import { leadDisplayId, matchesLeadDisplayId, matchesOrderDisplayId, orderDisplayId } from '@/orderDisplay'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useLeadStore } from '@/stores/leads'
 import { useMarketStore } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
@@ -156,7 +156,7 @@ const records = computed((): PaletteItem[] => {
 })
 
 const results = computed((): PaletteItem[] => {
-  if (isAdmin.value) return searchAdmin(useAdminDemoStore().world, navPages.value, query.value, Date.now())
+  if (isAdmin.value) return searchAdmin(useDeskStore().world, navPages.value, query.value, Date.now())
   const needle = query.value.trim().toLowerCase()
   const fixed = [...actions.value, ...pages.value].filter((item) => needle === '' || item.words.includes(needle) || item.title.toLowerCase().includes(needle))
   return [...fixed, ...records.value]

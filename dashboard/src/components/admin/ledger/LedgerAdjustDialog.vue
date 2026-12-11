@@ -7,6 +7,7 @@
     :submit-label="submitLabel"
     :submit-icon="direction === 'add' ? 'mdi-plus' : 'mdi-minus'"
     :max-width="560"
+    :loading="saving"
     @update:model-value="emit('update:modelValue', $event)"
     @submit="submit"
   >
@@ -53,7 +54,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DemoLedgerEntry } from '@/adminDemo'
+import type { DeskLedgerEntry } from '@/desk'
+import { attempt, saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -61,7 +63,7 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import AccountPicker from '@/components/admin/ledger/AccountPicker.vue'
 import { centsText, signedDollars } from '@/components/admin/ledger/ledgerModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const MAX_CENTS = 100_000_000
 
@@ -74,10 +76,10 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  done: [entry: DemoLedgerEntry]
+  done: [entry: DeskLedgerEntry]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const directions = [
   { title: 'Add', value: 'add' },
@@ -91,7 +93,7 @@ const reason = ref('')
 const reference = ref('')
 const tried = ref(false)
 
-const target = computed(() => demo.account(account.value))
+const target = computed(() => desk.account(account.value))
 
 const cents = computed(() => {
   const value = Number(amount.value.replace(/[\s,$]/g, ''))
@@ -136,12 +138,16 @@ watch(() => props.modelValue, (open) => {
   tried.value = false
 }, { immediate: true })
 
-function submit(): void {
+async function submit(): Promise<void> {
   tried.value = true
   if (!target.value || cents.value === null || belowZero.value || !reasonOk.value) return
-  const entry = demo.adjustBalance(target.value.id, signedCents.value, reason.value.trim(), reference.value.trim())
-  if (!entry) return
-  emit('done', entry)
+  const id = target.value.id
+  let entry: DeskLedgerEntry | null = null
+  const done = await attempt(async () => {
+    entry = await desk.adjustBalance(id, signedCents.value, reason.value.trim(), reference.value.trim())
+  }, 'The balance is not changed')
+  if (!done) return
+  if (entry) emit('done', entry)
   emit('update:modelValue', false)
 }
 </script>

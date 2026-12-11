@@ -16,15 +16,15 @@ import {
   type AccountStatus,
   type ActivityCategory,
   type CrmState,
-  type DemoAccount,
-  type DemoMember,
-  type DemoOverlap,
-  type DemoRisk,
-  type DemoTarget,
-  type DemoTotals,
-  type DemoWorld,
+  type DeskAccount,
+  type DeskMember,
+  type DeskOverlap,
+  type DeskRisk,
+  type DeskTarget,
+  type DeskTotals,
+  type DeskWorld,
   type LedgerType,
-} from '@/adminDemo'
+} from '@/desk'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
 import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
@@ -74,9 +74,9 @@ export interface AccountProblem {
 
 export interface AccountRow {
   id: string
-  account: DemoAccount
+  account: DeskAccount
   role: AccountRole
-  risk: DemoRisk
+  risk: DeskRisk
   stageTitle: string
   stageDays: number
   managerName: string
@@ -87,7 +87,7 @@ export interface AccountRow {
   heldCents: number
   runway: number | null
   dailyCents: number
-  totals: DemoTotals
+  totals: DeskTotals
   moneyCents: number
   feeCents: number
   leads: number
@@ -103,7 +103,7 @@ export interface AccountRow {
 }
 
 export interface FactsContext {
-  world: DemoWorld
+  world: DeskWorld
   from: number
   to: number
   now: number
@@ -232,11 +232,11 @@ export function matchesQuick(row: AccountRow, quick: QuickFilter): boolean {
   return row.status === quick
 }
 
-export function accountTarget(account: DemoAccount): DemoTarget {
+export function accountTarget(account: DeskAccount): DeskTarget {
   return { kind: 'account', id: account.id, label: account.name, path: accountPath(account) }
 }
 
-export function ownerOf(account: DemoAccount): DemoMember | null {
+export function ownerOf(account: DeskAccount): DeskMember | null {
   return account.members.find((member) => member.role === 'Owner') ?? null
 }
 
@@ -302,24 +302,24 @@ export function feeText(markup: number | null): string {
   return markup === null ? 'Default' : `${markup}%`
 }
 
-export function lastLeadOf(world: DemoWorld, account: DemoAccount): number | null {
+export function lastLeadOf(world: DeskWorld, account: DeskAccount): number | null {
   const fromDeliveries = lastLeadAt(world, account)
   if (fromDeliveries !== null) return fromDeliveries
   const lastDay = world.days.filter((day) => day.accountId === account.id && day.leads > 0).at(-1)
   return lastDay ? Math.min(world.now, lastDay.day + DAY - HOUR) : null
 }
 
-export function notDeliveredIds(world: DemoWorld, accountId: string, now: number): string[] {
+export function notDeliveredIds(world: DeskWorld, accountId: string, now: number): string[] {
   return world.deliveries
     .filter((delivery) => delivery.partnerId === accountId && delivery.at > now - DAY && (delivery.status === 'failed' || delivery.status === 'retrying'))
     .map((delivery) => delivery.id)
 }
 
-function mailto(account: DemoAccount): string {
+function mailto(account: DeskAccount): string {
   return `mailto:${account.email}`
 }
 
-export function statusNote(world: DemoWorld, account: DemoAccount, now: number): string {
+export function statusNote(world: DeskWorld, account: DeskAccount, now: number): string {
   const label = account.status === 'blocked' ? 'Blocked' : 'Paused'
   const entry = world.activity
     .filter((item) => item.target?.id === account.id && item.changes.some((change) => change.field === 'Status' && change.to === label))
@@ -329,7 +329,7 @@ export function statusNote(world: DemoWorld, account: DemoAccount, now: number):
   return ` ${label} ${since(entry.at, now)} by ${entry.actor}${reason ? `: “${reason}”` : ''}.`
 }
 
-function stateProblem(world: DemoWorld, account: DemoAccount, now: number): AccountProblem | null {
+function stateProblem(world: DeskWorld, account: DeskAccount, now: number): AccountProblem | null {
   const partner = account.role === 'partner'
   if (account.status === 'blocked') {
     return {
@@ -361,7 +361,7 @@ function stateProblem(world: DemoWorld, account: DemoAccount, now: number): Acco
   return null
 }
 
-export function problemsOf(ctx: FactsContext, account: DemoAccount): AccountProblem[] {
+export function problemsOf(ctx: FactsContext, account: DeskAccount): AccountProblem[] {
   const list: AccountProblem[] = []
   const state = stateProblem(ctx.world, account, ctx.now)
   if (state) list.push(state)
@@ -461,7 +461,7 @@ export function problemsOf(ctx: FactsContext, account: DemoAccount): AccountProb
   return list
 }
 
-export function rowOf(ctx: FactsContext, account: DemoAccount): AccountRow {
+export function rowOf(ctx: FactsContext, account: DeskAccount): AccountRow {
   const totals = totalsOf(daysOf(ctx.world, ctx.from, ctx.to, account.id))
   const partner = account.role === 'partner'
   const last = lastLeadOf(ctx.world, account)
@@ -579,7 +579,7 @@ export function csvOf(role: ListType, rows: AccountRow[], periodTitle: string): 
   ]
 }
 
-export const RISK_VIEW: Record<DemoRisk['level'], { label: string, color: string, soft: string }> = {
+export const RISK_VIEW: Record<DeskRisk['level'], { label: string, color: string, soft: string }> = {
   low: { label: 'Low risk', color: 'var(--success-strong)', soft: 'var(--success-soft)' },
   medium: { label: 'Medium risk', color: 'var(--yellow-strong)', soft: 'var(--yellow-soft)' },
   high: { label: 'High risk', color: '#c42f50', soft: '#fde8ed' },
@@ -594,11 +594,11 @@ export function overlapSentence(kind: 'wallet' | 'telegram' | 'ip' | 'domain'): 
 
 const FREE_MAIL = ['gmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'proton.me', 'hotmail.com', 'mail.com']
 
-export function sharedOverlaps(world: DemoWorld, account: DemoAccount): DemoOverlap[] {
+export function sharedOverlaps(world: DeskWorld, account: DeskAccount): DeskOverlap[] {
   return overlapsOf(world, account).filter((item) => item.kind !== 'domain' || !FREE_MAIL.includes(item.value))
 }
 
-export function uniqueOverlaps(world: DemoWorld, account: DemoAccount): DemoOverlap[] {
+export function uniqueOverlaps(world: DeskWorld, account: DeskAccount): DeskOverlap[] {
   const seen = new Set<string>()
   return sharedOverlaps(world, account).filter((item) => {
     const key = `${item.kind}:${item.value}:${item.otherId}`
@@ -608,12 +608,12 @@ export function uniqueOverlaps(world: DemoWorld, account: DemoAccount): DemoOver
   })
 }
 
-export function personName(world: DemoWorld, email: string): string {
+export function personName(world: DeskWorld, email: string): string {
   if (!email) return 'Nobody'
   return world.managers.find((item) => item.email === email)?.name ?? email
 }
 
-export function accountManagers(world: DemoWorld, current: string): { title: string, value: string }[] {
+export function accountManagers(world: DeskWorld, current: string): { title: string, value: string }[] {
   const list = world.managers.filter((item) => item.roles.includes('accounts') || item.email === current)
   return list.map((item) => ({ title: item.name, value: item.email }))
 }

@@ -1,9 +1,12 @@
-import type { DemoDelivery } from '@/adminDemo'
+import type { DeskDelivery } from '@/desk'
+import { attempt } from '@/components/admin/attempt'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { leadDisplayId } from '@/orderDisplay'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { countText, hostOf, httpText, isResendable, type CrmProblem } from './deliveryView'
+
+const BATCH = 50
 
 export interface DeliveryActionHooks {
   resent: (ids: string[]) => void
@@ -11,47 +14,51 @@ export interface DeliveryActionHooks {
 }
 
 export function useDeliveryActions(hooks: DeliveryActionHooks) {
-  const demo = useAdminDemoStore()
+  const desk = useDeskStore()
 
   function partnerName(id: string): string {
-    return demo.account(id)?.name ?? 'the partner'
+    return desk.account(id)?.name ?? 'the partner'
   }
 
-  function crmPaused(delivery: DemoDelivery): boolean {
-    return demo.account(delivery.partnerId)?.crm?.state === 'paused'
+  function crmPaused(delivery: DeskDelivery): boolean {
+    return desk.account(delivery.partnerId)?.crm?.state === 'paused'
   }
 
-  function resendOne(delivery: DemoDelivery): void {
+  async function resendOne(delivery: DeskDelivery): Promise<void> {
     if (crmPaused(delivery)) {
       showToast({ title: `Deliveries to ${partnerName(delivery.partnerId)} are paused`, lines: ['Resume them first, then resend.'], tone: 'error' })
       return
     }
-    demo.resendDeliveries([delivery.id])
+    let tried: DeskDelivery | undefined
+    const done = await attempt(async () => {
+      [tried] = await desk.resendDeliveries([delivery.id])
+    }, 'Not resent')
+    if (!done) return
     hooks.resent([delivery.id])
     const label = leadDisplayId(delivery.leadId)
-    const attempt = delivery.attempts.at(-1)
-    if (delivery.status === 'delivered') {
+    const last = tried?.attempts.at(-1)
+    if (tried && (tried.status === 'delivered' || tried.status === 'duplicate')) {
       showToast(`${label} delivered to ${partnerName(delivery.partnerId)}`)
     } else {
-      showToast({ title: `${label} failed again`, lines: [attempt ? `${httpText(attempt.status)}${attempt.error ? ` · ${attempt.error}` : ''}` : ''], tone: 'error' })
+      showToast({ title: `${label} failed again`, lines: [last ? `${httpText(last.status)}${last.error ? ` · ${last.error}` : ''}` : 'The CRM did not answer'], tone: 'error' })
     }
   }
 
-  function groupsText(list: DemoDelivery[]): string {
+  function groupsText(list: DeskDelivery[]): string {
     const counts = new Map<string, number>()
     for (const delivery of list) counts.set(delivery.partnerId, (counts.get(delivery.partnerId) ?? 0) + 1)
     const parts = [...counts.entries()].sort((left, right) => right[1] - left[1]).map(([id, count]) => `${partnerName(id)} (${count})`)
     return parts.length > 4 ? `${parts.slice(0, 4).join(', ')} and ${parts.length - 4} more` : parts.join(', ')
   }
 
-  async function resendMany(list: DemoDelivery[]): Promise<void> {
+  async function resendMany(list: DeskDelivery[]): Promise<void> {
     const ready = list.filter((delivery) => isResendable(delivery) && !crmPaused(delivery))
     const skipped = list.length - ready.length
     if (ready.length === 0) {
       showToast({ title: 'Nothing to resend', lines: ['Deliveries to these partners are paused. Resume them first.'], tone: 'error' })
       return
     }
-    const failing = [...new Set(ready.filter((delivery) => demo.account(delivery.partnerId)?.crm?.state === 'failing').map((delivery) => partnerName(delivery.partnerId)))]
+    const failing = [...new Set(ready.filter((delivery) => desk.account(delivery.partnerId)?.crm?.state === 'failing').map((delivery) => partnerName(delivery.partnerId)))]
     const notes = [
       `Rider pushes ${countText(ready.length, 'lead', 'leads')} to the partner CRMs again: ${groupsText(ready)}.`,
       failing.length ? `${failing.join(', ')} ${failing.length === 1 ? 'is' : 'are'} still failing, so those leads will likely fail again.` : '',
@@ -64,12 +71,18 @@ export function useDeliveryActions(hooks: DeliveryActionHooks) {
       confirmLabel: `Resend ${ready.length}`,
     })
     if (!ok) return
-    demo.resendDeliveries(ready.map((delivery) => delivery.id))
-    const delivered = ready.filter((delivery) => delivery.status === 'delivered').length
-    const failedAgain = ready.length - delivered
+    let tried: DeskDelivery[] = []
+    const done = await attempt(async () => {
+      for (let start = 0; start < ready.length; start += BATCH) {
+        tried = [...tried, ...await desk.resendDeliveries(ready.slice(start, start + BATCH).map((delivery) => delivery.id))]
+      }
+    }, 'Not everything was resent')
+    if (!done && tried.length === 0) return
+    const delivered = tried.filter((delivery) => delivery.status === 'delivered' || delivery.status === 'duplicate').length
+    const failedAgain = tried.length - delivered
     hooks.resent(ready.map((delivery) => delivery.id))
     showToast({
-      title: `Resent ${countText(ready.length, 'lead', 'leads')}`,
+      title: `Resent ${countText(tried.length, 'lead', 'leads')}`,
       lines: [`${delivered.toLocaleString('en-US')} delivered`, ...(failedAgain ? [`${failedAgain.toLocaleString('en-US')} failed again`] : [])],
       tone: failedAgain && !delivered ? 'error' : 'default',
       ...(failedAgain ? { action: { label: 'Show failed', run: hooks.showFailed } } : {}),
@@ -89,8 +102,8 @@ export function useDeliveryActions(hooks: DeliveryActionHooks) {
       danger: true,
     })
     if (!ok) return
-    demo.setCrmPaused(problem.partner.id, true)
-    showToast({ title: `Deliveries to ${name} are paused`, action: { label: 'Undo', run: () => demo.setCrmPaused(problem.partner.id, false) } })
+    if (!await attempt(() => desk.setCrmPaused(problem.partner.id, true))) return
+    showToast({ title: `Deliveries to ${name} are paused`, action: { label: 'Undo', run: () => { void attempt(() => desk.setCrmPaused(problem.partner.id, false)) } } })
   }
 
   async function resumeProblem(problem: CrmProblem): Promise<void> {
@@ -102,7 +115,7 @@ export function useDeliveryActions(hooks: DeliveryActionHooks) {
       confirmLabel: 'Resume deliveries',
     })
     if (!ok) return
-    demo.setCrmPaused(problem.partner.id, false)
+    if (!await attempt(() => desk.setCrmPaused(problem.partner.id, false))) return
     showToast(waiting
       ? { title: `Deliveries to ${name} resumed`, action: { label: `Resend ${waiting}`, run: () => { void resendMany(problem.resendable) } } }
       : `Deliveries to ${name} resumed`)

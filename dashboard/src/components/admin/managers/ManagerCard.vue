@@ -6,6 +6,8 @@
         <strong>{{ manager.name }}</strong>
         <small>{{ manager.email }}</small>
       </div>
+      <span v-if="manager.status === 'invited'" class="manager-card__state">Invited</span>
+      <UiIconButton v-if="manager.email !== me" icon="mdi-account-remove-outline" :label="manager.status === 'invited' ? 'Cancel invitation' : 'Remove manager'" @click="emit('remove', manager)" />
     </header>
 
     <RoleChips :model-value="manager.roles" @toggle="emit('toggle', manager, $event)" />
@@ -44,25 +46,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { DemoManager, ManagerRole } from '@/adminDemo'
+import type { DeskManager, ManagerRole } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import RoleChips from '@/components/admin/managers/RoleChips.vue'
 import { agoText, assignedTo, initials, lastActionOf, workOf } from '@/components/admin/managers/managersModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import UiIconButton from '@/components/ui/UiIconButton.vue'
+import { useDeskStore } from '@/stores/desk'
+import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{
-  manager: DemoManager
+  manager: DeskManager
   now: number
 }>()
 
 const emit = defineEmits<{
-  toggle: [manager: DemoManager, role: ManagerRole]
+  toggle: [manager: DeskManager, role: ManagerRole]
+  remove: [manager: DeskManager]
 }>()
 
-const demo = useAdminDemoStore()
-const mine = computed(() => assignedTo(demo.world, props.manager))
-const work = computed(() => workOf(demo.world, props.manager, props.now))
-const last = computed(() => lastActionOf(demo.world, props.manager))
+const desk = useDeskStore()
+const session = useSessionStore()
+const me = computed(() => session.payload?.user?.email ?? '')
+const mine = computed(() => assignedTo(desk.world, props.manager))
+const work = computed(() => workOf(desk.world, props.manager, props.now))
+const last = computed(() => lastActionOf(desk.world, props.manager))
 </script>
 
 <style scoped>
@@ -96,6 +103,16 @@ const last = computed(() => lastActionOf(demo.world, props.manager))
   height: 42px;
   justify-content: center;
   width: 42px;
+}
+
+.manager-card__state {
+  background: var(--yellow-soft);
+  border-radius: 999px;
+  color: var(--yellow-strong);
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: auto;
+  padding: 3px 10px;
 }
 
 .manager-card__who {

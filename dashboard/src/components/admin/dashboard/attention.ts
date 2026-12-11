@@ -4,7 +4,6 @@ import {
   HOUR,
   ROLE_PLURAL,
   ROLE_TITLE,
-  SHELF_HORIZON_MINUTES,
   daysOf,
   lastLeadAt,
   pendingApprovals,
@@ -13,10 +12,10 @@ import {
   stageHint,
   totalsOf,
   type AccountRole,
-  type DemoAccount,
-  type DemoWorld,
+  type DeskAccount,
+  type DeskWorld,
   type StageHint,
-} from '@/adminDemo'
+} from '@/desk'
 import type { FundsRequest } from '@/funds'
 import { dollars, wholeDollars } from '@/money'
 import { count, plural, spanOf } from '@/components/admin/dashboard/marketMetrics'
@@ -45,10 +44,10 @@ export interface AttentionItem {
 }
 
 interface Scope {
-  world: DemoWorld
+  world: DeskWorld
   now: number
   manager: string | null
-  accounts: DemoAccount[]
+  accounts: DeskAccount[]
   claimed: Set<string>
 }
 
@@ -58,7 +57,7 @@ const INVITE_AGE = 2 * DAY
 const LEAVING_WITHIN = 6 * HOUR
 const BROUGHT_WINDOW = 30 * DAY
 
-function entryOf(account: DemoAccount, detail: string): AttentionEntry {
+function entryOf(account: DeskAccount, detail: string): AttentionEntry {
   return { key: account.id, accountId: account.id, role: account.role, country: null, label: account.name, detail }
 }
 
@@ -79,11 +78,11 @@ function pipelineTo(scope: Scope, role: AccountRole, stuck = false): RouteLocati
   return { path: '/pipeline', query }
 }
 
-function stageTitle(world: DemoWorld, role: AccountRole, id: string): string {
+function stageTitle(world: DeskWorld, role: AccountRole, id: string): string {
   return world.pipelines[role].find((stage) => stage.id === id)?.title ?? id
 }
 
-function sinceOf(account: DemoAccount): number {
+function sinceOf(account: DeskAccount): number {
   return account.stageSince || account.createdAt
 }
 
@@ -96,23 +95,23 @@ function readyHints(scope: Scope): Map<string, StageHint> {
   return hints
 }
 
-function failingOf(scope: Scope): DemoAccount[] {
+function failingOf(scope: Scope): DeskAccount[] {
   return scope.accounts.filter((account) => account.role === 'partner' && account.crm?.state === 'failing')
 }
 
-function lowOf(scope: Scope): { account: DemoAccount, days: number }[] {
+function lowOf(scope: Scope): { account: DeskAccount, days: number }[] {
   return scope.accounts
     .filter((account) => account.role === 'partner' && account.status === 'active')
     .map((account) => ({ account, days: runwayDays(scope.world, account) }))
-    .filter((row): row is { account: DemoAccount, days: number } => row.days !== null && row.days < 1)
+    .filter((row): row is { account: DeskAccount, days: number } => row.days !== null && row.days < 1)
     .sort((left, right) => left.days - right.days)
 }
 
-function balanceText(account: DemoAccount, days: number): string {
+function balanceText(account: DeskAccount, days: number): string {
   return days <= 0 ? 'balance is empty' : `${wholeDollars(account.balanceCents / 100)} left · ≈ ${spanOf(days * DAY)}`
 }
 
-function crmText(scope: Scope, account: DemoAccount): { text: string, failed: number } {
+function crmText(scope: Scope, account: DeskAccount): { text: string, failed: number } {
   const recent = scope.world.deliveries.filter((delivery) => delivery.partnerId === account.id && delivery.at > scope.now - DAY)
   const failed = recent.filter((delivery) => delivery.status === 'failed').length
   const text = recent.length ? `${Math.round((failed / recent.length) * 100)}% of ${plural(recent.length, 'push', 'pushes')} failed` : 'no pushes in 24 h'
@@ -187,7 +186,21 @@ function lowBalances(scope: Scope): AttentionItem | null {
   }
 }
 
-function moneyRequests(world: DemoWorld, requests: FundsRequest[], now: number): AttentionItem | null {
+function failedMessages(world: DeskWorld): AttentionItem | null {
+  if (world.failed.length === 0) return null
+  return {
+    key: 'failed',
+    severity: 'danger',
+    icon: 'mdi-alert-decagram-outline',
+    title: `${plural(world.failed.length, 'message', 'messages')} set aside by the system`,
+    entries: world.failed.slice(0, SHOWN).map((message) => ({ key: message.id, accountId: null, role: null, country: null, label: message.title, detail: message.error, to: { path: '/balances', query: { view: 'failed' } } })),
+    more: world.failed.length - SHOWN,
+    note: 'A charge, a payout or a delivery failed three times. Find the reason and send them again.',
+    action: { label: 'Open the list', to: { path: '/balances', query: { view: 'failed' } } },
+  }
+}
+
+function moneyRequests(world: DeskWorld, requests: FundsRequest[], now: number): AttentionItem | null {
   if (requests.length === 0) return null
   const sorted = [...requests].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
   const oldest = Math.max(0, now - Date.parse(sorted[0].createdAt))
@@ -249,7 +262,7 @@ function capRequests(scope: Scope): AttentionItem | null {
   }
 }
 
-function withdrawalOn(requests: FundsRequest[], account: DemoAccount, address: string): FundsRequest | null {
+function withdrawalOn(requests: FundsRequest[], account: DeskAccount, address: string): FundsRequest | null {
   const emails = [account.email, ...account.members.map((member) => member.email)]
   return requests.find((request) => request.kind === 'withdrawal'
     && ((request.destination ?? '').includes(address) || (request.account ? emails.includes(request.account.email) : false))) ?? null
@@ -402,10 +415,10 @@ function silentBuyers(scope: Scope): AttentionItem | null {
   const silent = scope.accounts
     .filter((account) => account.role === 'buyer' && account.status === 'active' && !scope.claimed.has(account.id))
     .map((account) => ({ account, last: lastLeadAt(world, account) }))
-    .filter((row): row is { account: DemoAccount, last: number } => row.last !== null && now - row.last > DAY)
+    .filter((row): row is { account: DeskAccount, last: number } => row.last !== null && now - row.last > DAY)
     .sort((left, right) => left.last - right.last)
   if (silent.length === 0) return null
-  const usual = (account: DemoAccount): number => {
+  const usual = (account: DeskAccount): number => {
     const rows = world.days.filter((row) => row.accountId === account.id && row.leads > 0 && row.day > now - 14 * DAY)
     return rows.length ? rows.reduce((sum, row) => sum + row.leads, 0) / rows.length : 0
   }
@@ -424,15 +437,15 @@ function silentBuyers(scope: Scope): AttentionItem | null {
   }
 }
 
-function expiringStock(world: DemoWorld, now: number): AttentionItem | null {
-  const edge = now - (SHELF_HORIZON_MINUTES * 60_000 - LEAVING_WITHIN)
+function expiringStock(world: DeskWorld, now: number): AttentionItem | null {
+  const edge = now - (world.horizonMinutes * 60_000 - LEAVING_WITHIN)
   const lots = world.stock
     .map((lot) => ({ lot, old: lot.addedAt.filter((at) => at < edge).length }))
     .filter((row) => row.old > 0)
     .sort((left, right) => right.old - left.old)
   if (lots.length === 0) return null
   const total = lots.reduce((sum, row) => sum + row.old, 0)
-  const horizon = Math.round(SHELF_HORIZON_MINUTES / 60)
+  const horizon = Math.round(world.horizonMinutes / 60)
   return {
     key: 'stock',
     severity: 'info',
@@ -469,7 +482,7 @@ function staleInvitations(scope: Scope, role: AccountRole): AttentionItem | null
   }
 }
 
-export function attentionOf(world: DemoWorld, requests: FundsRequest[], now: number, manager: string | null = null): AttentionItem[] {
+export function attentionOf(world: DeskWorld, requests: FundsRequest[], now: number, manager: string | null = null): AttentionItem[] {
   const scope: Scope = {
     world,
     now,
@@ -479,6 +492,7 @@ export function attentionOf(world: DemoWorld, requests: FundsRequest[], now: num
   }
   const hints = readyHints(scope)
   return [
+    manager ? null : failedMessages(world),
     failingAndEmpty(scope),
     failingCrms(scope),
     lowBalances(scope),

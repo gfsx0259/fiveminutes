@@ -6,6 +6,7 @@
     icon="mdi-account-key-outline"
     submit-label="Create account"
     submit-icon="mdi-check"
+    :loading="saving"
     :max-width="520"
     @update:model-value="!$event && emit('close')"
     @submit="prospect && emit('confirm', prospect)"
@@ -19,23 +20,24 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DemoProspect, DemoWorld } from '@/adminDemo'
+import type { DeskProspect, DeskWorld } from '@/desk'
 import { uniqueOverlaps } from '@/components/admin/accounts/accountFacts'
 import OverlapReview from '@/components/admin/accounts/OverlapReview.vue'
 import { prospectAsAccount } from '@/components/admin/pipeline/pipelineModel'
+import { saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 
 const props = defineProps<{
-  prospect: DemoProspect | null
-  world: DemoWorld
+  prospect: DeskProspect | null
+  world: DeskWorld
 }>()
 
 const emit = defineEmits<{
   close: []
-  confirm: [prospect: DemoProspect]
+  confirm: [prospect: DeskProspect]
 }>()
 
-const shown = ref<DemoProspect | null>(props.prospect)
+const shown = ref<DeskProspect | null>(props.prospect)
 
 watch(() => props.prospect, (value) => {
   if (value) shown.value = value

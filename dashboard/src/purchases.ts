@@ -111,7 +111,7 @@ export function purchasesOf(
       at: Date.parse(lead.soldAt ?? lead.createdAt),
       model: lead.orderId ? models.get(lead.orderId) ?? '' : '',
       cost: (lead.partnerPriceCents ?? lead.priceCents) / 100,
-      outcome: outcomeOf(lead.status),
+      outcome: outcomeOf(lead.status ?? ''),
       teamId: orderById.get(lead.orderId ?? '')?.teamId ?? null,
       team: '',
       openedBy: orderById.get(lead.orderId ?? '')?.openedBy ?? '',

@@ -7,6 +7,7 @@
     :submit-label="step === 'form' ? 'Check and continue' : confirmLabel"
     :submit-icon="step === 'form' ? 'mdi-arrow-right' : 'mdi-check'"
     :max-width="540"
+    :loading="saving"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
   >
@@ -65,25 +66,26 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ROLE_TITLE, type AccountRole, type DemoAccount, type DemoProspect } from '@/adminDemo'
+import { ROLE_TITLE, type AccountRole, type DeskAccount, type DeskProspect } from '@/desk'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
 import { accountManagers, uniqueOverlaps } from '@/components/admin/accounts/accountFacts'
 import OverlapReview from '@/components/admin/accounts/OverlapReview.vue'
-import { addProspect, createOwnerAccount, draftOf, prospectAsAccount, type NewCompany } from '@/components/admin/pipeline/pipelineModel'
+import { draftOf, prospectAsAccount, type NewCompany } from '@/components/admin/pipeline/pipelineModel'
+import { attempt, saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
 type Start = 'kyc' | 'account'
 
 export type AddedCompany =
-  | { kind: 'prospect', prospect: DemoProspect }
-  | { kind: 'account', account: DemoAccount }
+  | { kind: 'prospect', prospect: DeskProspect }
+  | { kind: 'account', account: DeskAccount }
 
 const STARTS: { value: Start, title: string, text: string, icon: string }[] = [
   { value: 'kyc', title: 'Start with KYC', text: 'A prospect without an account. Talk first, create the account later.', icon: 'mdi-account-search-outline' },
@@ -100,7 +102,7 @@ const emit = defineEmits<{
   added: [result: AddedCompany]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const session = useSessionStore()
 const step = ref<'form' | 'review'>('form')
 const kind = ref<AccountRole>('partner')
@@ -117,7 +119,7 @@ const kindItems = [
   { title: ROLE_TITLE.buyer, value: 'buyer' },
 ]
 
-const managerItems = computed(() => accountManagers(demo.world, ''))
+const managerItems = computed(() => accountManagers(desk.world, ''))
 const me = computed(() => session.payload?.user?.email ?? 'admin')
 const confirmLabel = computed(() => (start.value === 'kyc' ? 'Add to KYC' : 'Create account'))
 
@@ -129,16 +131,16 @@ const normalizedTelegram = computed(() => {
 const nameError = computed(() => {
   const value = name.value.trim().toLowerCase()
   if (value.length < 2) return 'Enter the company name'
-  const taken = demo.accounts.some((account) => account.name.toLowerCase() === value) || demo.world.prospects.some((item) => item.name.toLowerCase() === value)
+  const taken = desk.accounts.some((account) => account.name.toLowerCase() === value) || desk.world.prospects.some((item) => item.name.toLowerCase() === value)
   return taken ? 'A company with this name already exists' : ''
 })
 
 const emailError = computed(() => {
   const value = email.value.trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Enter a valid email'
-  const taken = demo.accounts.find((account) => account.members.some((member) => member.email.toLowerCase() === value))
+  const taken = desk.accounts.find((account) => account.members.some((member) => member.email.toLowerCase() === value))
   if (taken) return `This email already belongs to ${taken.name}`
-  const prospect = demo.world.prospects.find((item) => item.contact.toLowerCase() === value)
+  const prospect = desk.world.prospects.find((item) => item.contact.toLowerCase() === value)
   return prospect ? `This email is already in KYC as ${prospect.name}` : ''
 })
 
@@ -148,7 +150,7 @@ function input(): NewCompany {
 
 const found = computed(() => {
   if (step.value !== 'review') return []
-  return uniqueOverlaps(demo.world, prospectAsAccount(draftOf(input(), Date.now()), Date.now()))
+  return uniqueOverlaps(desk.world, prospectAsAccount(draftOf(input(), Date.now()), Date.now()))
 })
 
 watch(() => props.open, (value) => {
@@ -158,24 +160,30 @@ watch(() => props.open, (value) => {
   name.value = ''
   email.value = ''
   telegram.value = ''
-  manager.value = demo.world.managers.some((item) => item.email === me.value) ? me.value : demo.world.managers[0]?.email ?? null
+  manager.value = desk.world.managers.some((item) => item.email === me.value) ? me.value : desk.world.managers[0]?.email ?? null
   note.value = ''
   start.value = 'kyc'
   tried.value = false
 })
 
-function submit(): void {
+async function submit(): Promise<void> {
   if (step.value === 'form') {
     tried.value = true
     if (nameError.value || emailError.value) return
     step.value = 'review'
     return
   }
-  if (start.value === 'kyc') {
-    emit('added', { kind: 'prospect', prospect: addProspect(demo, input(), found.value.length) })
-    return
-  }
-  emit('added', { kind: 'account', account: createOwnerAccount(demo, draftOf(input(), Date.now()), me.value, found.value.length) })
+  const { role, name: company, contact, telegram: contactTelegram, manager: owner, note: text } = input()
+  let id = ''
+  const done = await attempt(async () => {
+    id = await desk.addCompany({ role, name: company, email: contact, telegram: contactTelegram, manager: owner, note: text, start: start.value })
+  }, 'The company is not added')
+  if (!done) return
+  const account = desk.account(id)
+  const prospect = desk.prospect(id)
+  if (account) emit('added', { kind: 'account', account })
+  else if (prospect) emit('added', { kind: 'prospect', prospect })
+  else emit('close')
 }
 </script>
 

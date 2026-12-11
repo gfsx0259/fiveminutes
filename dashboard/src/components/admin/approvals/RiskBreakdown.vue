@@ -4,7 +4,7 @@
       <header class="risk-sheet__head">
         <RiskGauge :score="request.risk.score" :level="request.risk.level" />
         <div class="risk-sheet__title">
-          <span>{{ request.buyer.email || 'Affiliate' }} · {{ request.geo }} {{ verticalLabel(request.vertical) }} {{ modelLabel(request.paymentModel) }}, {{ request.volume }} a day</span>
+          <span>{{ request.account.name }} · {{ request.cap.country }} {{ request.cap.vertical }} {{ request.cap.model }}, {{ request.cap.capPerDay }} a day</span>
           <strong>{{ riskLabel(request.risk.level) }}</strong>
           <small>A hint, not a verdict: you can approve at any score.</small>
         </div>
@@ -52,9 +52,14 @@
           <span data-level="medium">Medium · 35 to 59</span>
           <span data-level="high">High · 60 and more</span>
         </div>
+        <p class="risk-sheet__same">
+          The same factors are on the company card.
+          <template v-if="companyScore !== request.risk.score">The company on its own scores {{ companyScore }}%: this request adds {{ request.risk.score - companyScore > 0 ? '+' : '−' }}{{ Math.abs(request.risk.score - companyScore) }} for its size and conversion.</template>
+        </p>
       </div>
 
       <footer class="risk-sheet__foot">
+        <UiButton variant="outline" icon="mdi-open-in-new" :to="`/companies?account=${request.account.id}`" @click="emit('close')">Open company card</UiButton>
         <UiButton @click="emit('close')">Close</UiButton>
       </footer>
     </v-card>
@@ -63,22 +68,26 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { riskOf } from '@/desk'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
-import { RISK_START, riskLabel, riskRows, type CapApprovalItem } from '@/components/admin/approvals/approvalsModel'
+import { RISK_START, riskLabel, riskRows, type CapRequest } from '@/components/admin/approvals/approvalsModel'
 import UiButton from '@/components/ui/UiButton.vue'
-import { modelLabel, verticalLabel } from '@/marketOptions'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  request: CapApprovalItem | null
+  request: CapRequest | null
 }>()
 
 const emit = defineEmits<{
   close: []
 }>()
 
+const desk = useDeskStore()
+
 const rows = computed(() => (props.request ? riskRows(props.request.risk) : []))
 const raising = computed(() => rows.value.filter((row) => row.points > 0))
 const lowering = computed(() => rows.value.filter((row) => row.points <= 0))
+const companyScore = computed(() => (props.request ? riskOf(desk.world, props.request.account).score : 0))
 const sumText = computed(() => {
   const total = rows.value.reduce((sum, row) => sum + row.points, RISK_START)
   const parts = [String(RISK_START), ...rows.value.map((row) => `${row.points < 0 ? '−' : '+'} ${Math.abs(row.points)}`)]
@@ -89,109 +98,16 @@ const sumText = computed(() => {
 
 <style scoped>
 .risk-sheet {
-  overflow: hidden;
+  padding: 22px 22px 18px !important;
 }
 
 .risk-sheet__head {
-  align-items: flex-start;
-  background: #fafaff;
-  border-bottom: 1px solid var(--lm-lavender);
+  align-items: center;
   display: flex;
-  gap: 14px;
-  padding: 20px 20px 16px;
+  gap: 16px;
 }
 
 .risk-sheet__title {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.risk-sheet__title span {
-  color: var(--lm-muted);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.risk-sheet__title strong {
-  font-size: 18px;
-}
-
-.risk-sheet__title small {
-  color: var(--lm-muted);
-  font-size: 12.5px;
-}
-
-.risk-sheet__close {
-  background: none;
-  border: 0;
-  border-radius: 10px;
-  color: var(--lm-muted);
-  cursor: pointer;
-  flex: none;
-  height: 36px;
-  margin: -6px -6px 0 0;
-  width: 36px;
-}
-
-.risk-sheet__close:hover {
-  background: var(--lm-lavender);
-  color: var(--lm-foreground);
-}
-
-.risk-sheet__body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 18px 20px 8px;
-}
-
-.risk-sheet__start {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  margin: 0;
-}
-
-.risk-sheet__start span {
-  color: var(--lm-muted);
-  font-size: 13px;
-}
-
-.risk-sheet__start b {
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.risk-sheet__group h3 {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 6px;
-  margin: 0 0 10px;
-}
-
-.risk-sheet__group ul {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.risk-sheet__group li {
-  align-items: flex-start;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.risk-sheet__group li div {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -199,29 +115,123 @@ const sumText = computed(() => {
   min-width: 0;
 }
 
+.risk-sheet__title span,
+.risk-sheet__title small {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+}
+
+.risk-sheet__title strong {
+  font-size: 20px;
+}
+
+.risk-sheet__close {
+  align-items: center;
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--lm-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.risk-sheet__close:hover {
+  background: var(--lm-lavender);
+}
+
+.risk-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+  overflow-y: auto;
+}
+
+.risk-sheet__start,
+.risk-sheet__sum {
+  align-items: baseline;
+  color: var(--lm-muted);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.risk-sheet__start b,
+.risk-sheet__sum b {
+  color: var(--lm-foreground);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-sheet__sum {
+  border-top: 1px solid var(--lm-lavender);
+  padding-top: 12px;
+}
+
+.risk-sheet__group h3 {
+  align-items: center;
+  color: var(--lm-muted);
+  display: flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+  letter-spacing: 0.02em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+}
+
+.risk-sheet__group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.risk-sheet__group li {
+  align-items: flex-start;
+  background: #fafaff;
+  border: 1px solid var(--lm-lavender);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.risk-sheet__group li div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .risk-sheet__group strong {
   font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
 }
 
 .risk-sheet__group small {
   color: var(--lm-muted);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
-.risk-sheet__up,
-.risk-sheet__down,
-.risk-sheet__flat {
+.risk-sheet__group li b {
   flex: none;
-  font-size: 14px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
 }
 
 .risk-sheet__up {
-  color: #d6324f;
+  color: #b3263f;
 }
 
 .risk-sheet__down {
@@ -232,63 +242,46 @@ const sumText = computed(() => {
   color: var(--lm-muted);
 }
 
-.risk-sheet__sum {
-  align-items: center;
-  background: #fafaff;
-  border: 1px solid var(--lm-lavender);
-  border-radius: 12px;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin: 0;
-  padding: 12px 14px;
-}
-
-.risk-sheet__sum span {
-  color: var(--lm-muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-}
-
-.risk-sheet__sum b {
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-}
-
 .risk-sheet__bands {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .risk-sheet__bands span {
-  border-radius: 8px;
+  border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  padding: 8px 10px;
-  text-align: center;
+  padding: 3px 10px;
 }
 
-.risk-sheet__bands span[data-level='low'] {
-  background: color-mix(in srgb, var(--success-strong) 14%, white);
+.risk-sheet__bands [data-level='low'] {
+  background: var(--success-soft);
   color: var(--success-strong);
 }
 
-.risk-sheet__bands span[data-level='medium'] {
-  background: #fff4d6;
-  color: #9a6b00;
+.risk-sheet__bands [data-level='medium'] {
+  background: var(--yellow-soft);
+  color: var(--yellow-strong);
 }
 
-.risk-sheet__bands span[data-level='high'] {
-  background: #ffe4ea;
-  color: #d6324f;
+.risk-sheet__bands [data-level='high'] {
+  background: #fde8ed;
+  color: #b3263f;
+}
+
+.risk-sheet__same {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0;
 }
 
 .risk-sheet__foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
-  padding: 8px 20px 20px;
+  margin-top: 16px;
 }
 </style>

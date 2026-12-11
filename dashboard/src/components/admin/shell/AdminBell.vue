@@ -49,21 +49,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { CATEGORY_ICON } from '@/components/admin/accounts/accountFacts'
 import { useAdminBell } from '@/components/admin/shell/adminBell'
 import { agoOf } from '@/components/admin/dashboard/marketMetrics'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import { useDeskStore } from '@/stores/desk'
 
+const REFRESH_MS = 60_000
 const TONE = { danger: 'danger', warning: 'warning', info: 'info' } as const
 
 const router = useRouter()
+const desk = useDeskStore()
 const { items, recent, unread, read, markRead } = useAdminBell(computed(() => true))
 
 const open = ref(false)
 const button = ref<HTMLButtonElement | null>(null)
 const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
 
 watch(open, (value, before) => {
   if (value) now.value = Date.now()
@@ -78,6 +82,21 @@ function go(to: RouteLocationRaw): void {
 function restoreFocus(): void {
   void nextTick(() => button.value?.focus())
 }
+
+function refreshVisible(): void {
+  if (document.visibilityState === 'visible') desk.refresh()
+}
+
+onMounted(() => {
+  desk.refresh()
+  clock = setInterval(refreshVisible, REFRESH_MS)
+  document.addEventListener('visibilitychange', refreshVisible)
+})
+
+onUnmounted(() => {
+  if (clock !== undefined) clearInterval(clock)
+  document.removeEventListener('visibilitychange', refreshVisible)
+})
 </script>
 
 <style scoped>
