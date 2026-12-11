@@ -57,6 +57,23 @@
       </UiField>
     </FormDialog>
 
+    <FormDialog
+      v-model="editOpen"
+      title="Edit preset"
+      :hint="editHint"
+      submit-label="Save"
+      :error="editError"
+      :loading="busy"
+      @submit="saveEdit"
+    >
+      <UiField label="Declared CR, %">
+        <UiInput v-model="editCr" type="number" placeholder="20" />
+      </UiField>
+      <UiField label="Base price, USD">
+        <UiInput v-model="editPrice" type="number" placeholder="40" />
+      </UiField>
+    </FormDialog>
+
     <CollapsibleFilterPanel
       class="presets-filter-panel"
       aria-label="Preset filters"
@@ -126,6 +143,9 @@
             clearable
           />
         </UiLabeledField>
+        <UiLabeledField label="Status">
+          <UiSelect v-model="filterArchived" :items="archiveItems" placeholder="Active" />
+        </UiLabeledField>
         <div class="presets-filter-panel__reset">
           <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
         </div>
@@ -177,8 +197,14 @@
         <template #item.paymentModel="{ item }">
           <ModelTag :model="item.paymentModel" />
         </template>
+        <template #item.cr="{ item }">
+          {{ item.cr }}%
+        </template>
         <template #item.basePriceCents="{ item }">
-          {{ dollars(item.basePriceCents / 100) }}
+          <span class="presets-price">
+            {{ dollars(item.basePriceCents / 100) }}
+            <span v-if="item.archived" class="presets-archived">Archived</span>
+          </span>
         </template>
         <template v-if="isAdmin" #item.actions="{ item }">
           <div class="preset-row-actions">
@@ -199,6 +225,14 @@
                 </button>
               </template>
               <div class="preset-row-menu__list">
+                <button type="button" @click="showEdit(item)">
+                  <v-icon icon="mdi-pencil-outline" size="16" />
+                  Edit price and CR
+                </button>
+                <button type="button" @click="toggleArchive(item)">
+                  <v-icon :icon="item.archived ? 'mdi-archive-arrow-up-outline' : 'mdi-archive-outline'" size="16" />
+                  {{ item.archived ? 'Restore' : 'Archive' }}
+                </button>
                 <button type="button" class="preset-row-menu__danger" @click="confirmDelete(item)">
                   <v-icon icon="mdi-delete" size="16" />
                   Delete
@@ -228,7 +262,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { confirmAction } from '@/composables/useConfirm'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
+import { showToast } from '@/composables/useToast'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 import CountryFlag from '@/components/CountryFlag.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
@@ -292,6 +328,18 @@ const filterVerticals = ref<string[]>([])
 const filterCountries = ref<string[]>([])
 const filterTraffics = ref<string[]>([])
 const filterPaymentModel = ref<string | null>(null)
+const filterArchived = ref<string>('active')
+const archiveItems = [
+  { value: 'active', title: 'Active' },
+  { value: 'archived', title: 'Archived' },
+  { value: 'all', title: 'All' },
+]
+const editOpen = ref(false)
+const editError = ref('')
+const editId = ref('')
+const editPrice = ref('')
+const editCr = ref('')
+const editHint = ref('')
 const page = ref(1)
 const itemsPerPage = ref(100)
 
@@ -300,6 +348,7 @@ const activeFilterCount = computed(() => countFilledFilters({
   countries: filterCountries.value,
   traffics: filterTraffics.value,
   paymentModel: filterPaymentModel.value,
+  archived: filterArchived.value === 'active' ? '' : filterArchived.value,
 }))
 
 const filtered = computed(() => market.presets.filter((row) => {
@@ -315,6 +364,12 @@ const filtered = computed(() => market.presets.filter((row) => {
   if (filterPaymentModel.value && row.paymentModel !== filterPaymentModel.value) {
     return false
   }
+  if (filterArchived.value === 'active' && row.archived) {
+    return false
+  }
+  if (filterArchived.value === 'archived' && !row.archived) {
+    return false
+  }
   return true
 }))
 
@@ -327,7 +382,7 @@ watch(filtered, () => {
 })
 
 watch(
-  [filterVerticals, filterCountries, filterTraffics, filterPaymentModel],
+  [filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterArchived],
   () => {
     page.value = 1
   },
@@ -341,7 +396,7 @@ const headers = computed(() => {
     { title: 'Gender', key: 'gender' },
     { title: 'Vertical', key: 'vertical' },
     { title: 'Model', key: 'paymentModel' },
-    { title: 'CR', key: 'cr' },
+    { title: 'Declared CR', key: 'cr' },
     { title: 'Price', key: 'basePriceCents' },
   ]
   if (isAdmin.value) {
@@ -354,8 +409,8 @@ const headers = computed(() => {
     gender: 88,
     vertical: 108,
     paymentModel: 100,
-    cr: 72,
-    basePriceCents: 88,
+    cr: 112,
+    basePriceCents: 148,
     actions: 72,
   })
 })
@@ -365,6 +420,7 @@ function resetFilters(): void {
   filterCountries.value = []
   filterTraffics.value = []
   filterPaymentModel.value = null
+  filterArchived.value = 'active'
   page.value = 1
 }
 
@@ -391,7 +447,7 @@ function adminPresetExportCell(key: string, item: PresetRow): string {
     case 'basePriceCents':
       return dollars(item.basePriceCents / 100)
     default:
-      return cellToString((item as Record<string, unknown>)[key])
+      return cellToString((item as unknown as Record<string, unknown>)[key])
   }
 }
 
@@ -410,15 +466,84 @@ function show(): void {
   open.value = true
 }
 
+function presetLabel(item: PresetRow): string {
+  return [countryName(item.country), trafficLabel(item.trafficSource), item.age || 'any age', modelLabel(item.paymentModel)].join(' · ')
+}
+
+function showEdit(item: PresetRow): void {
+  editError.value = ''
+  editId.value = item.id
+  editPrice.value = String(item.basePriceCents / 100)
+  editCr.value = String(item.cr)
+  editHint.value = `${presetLabel(item)}. Orders and offers that already exist keep their prices.`
+  editOpen.value = true
+}
+
+async function saveEdit(): Promise<void> {
+  const price = Number(editPrice.value)
+  const share = Number(editCr.value)
+  if (!Number.isFinite(price) || price <= 0) {
+    editError.value = 'Price must be a positive amount'
+    return
+  }
+  if (!Number.isInteger(share) || share < 0 || share > 100) {
+    editError.value = 'CR must be a whole number from 0 to 100'
+    return
+  }
+  busy.value = true
+  editError.value = ''
+  try {
+    await market.updatePreset(editId.value, Math.round(price * 100), share)
+    editOpen.value = false
+    showToast('Preset saved')
+  } catch (error) {
+    editError.value = error instanceof Error ? error.message : 'The preset was not saved'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function toggleArchive(item: PresetRow): Promise<void> {
+  const archiving = !item.archived
+  const agreed = await confirmAction({
+    title: archiving ? 'Archive this preset?' : 'Restore this preset?',
+    text: archiving
+      ? `${presetLabel(item)} takes no new orders or offers and matches no new leads. Existing orders and offers keep working.`
+      : `${presetLabel(item)} comes back to the pickers and starts matching leads again.`,
+    confirmLabel: archiving ? 'Archive' : 'Restore',
+    danger: archiving,
+  })
+  if (!agreed) {
+    return
+  }
+  try {
+    await market.archivePreset(item.id, archiving)
+    showToast(archiving ? 'Preset archived' : 'Preset restored')
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : 'The preset was not changed')
+  }
+}
+
 async function confirmDelete(item: PresetRow): Promise<void> {
-  const label = [item.country, trafficLabel(item.trafficSource), item.age || 'any age'].join(' · ')
-  if (!confirm(`Delete preset ${label}?`)) {
+  const agreed = await confirmAction({
+    title: 'Delete this preset?',
+    text: `${presetLabel(item)} is removed for good. A preset that already has orders or offers can only be archived.`,
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (!agreed) {
     return
   }
   try {
     await market.deletePreset(item.id)
+    showToast('Preset deleted')
   } catch (error) {
-    market.error = error instanceof Error ? error.message : 'Preset was not deleted'
+    const message = error instanceof Error ? error.message : 'The preset was not deleted'
+    if (message.includes('archive it instead')) {
+      await toggleArchive(item)
+      return
+    }
+    showToast(message)
   }
 }
 
@@ -462,7 +587,7 @@ onMounted(() => {
   align-items: end;
   display: grid;
   gap: 14px 12px;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
 }
 
 .presets-filter-panel__reset {
@@ -477,6 +602,21 @@ onMounted(() => {
   height: auto !important;
   min-height: var(--lm-control-height) !important;
   padding: 0 12px !important;
+}
+
+.presets-price {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.presets-archived {
+  background: var(--lm-lavender);
+  border-radius: 999px;
+  color: var(--lm-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
 }
 
 .presets-entity {

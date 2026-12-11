@@ -49,6 +49,7 @@ const toneMap: Record<string, string> = {
   finished: 'success',
   done: 'success',
   cancelled: 'default',
+  expired: 'default',
   rejected: 'error',
   declined: 'error',
   delivered: 'success',

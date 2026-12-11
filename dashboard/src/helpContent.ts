@@ -52,7 +52,7 @@ const partnerPages: Record<string, HelpPage> = {
     title: 'Dashboard',
     icon: 'mdi-view-dashboard-outline',
     facts: [
-      'The upper block is counted by LeadMarket: leads delivered, spend and average cost.',
+      'The upper block is counted by Rider: leads delivered, spend and average cost.',
       'The lower block comes from the statuses you set, so CR changes every time you mark a lead.',
       'Click any card, country or status to open the leads or the report behind it.',
       'The period you pick here is kept on Reports, Transactions and Team.',
@@ -95,7 +95,7 @@ const partnerPages: Record<string, HelpPage> = {
     facts: [
       'Group leads by up to three levels, for example country, then traffic source, then day.',
       'Conditions keep only the leads you need. Save the setup as a preset to open it in one click.',
-      'LeadMarket numbers and your statuses are shown apart, the same way as on the Dashboard.',
+      'Rider numbers and your statuses are shown apart, the same way as on the Dashboard.',
     ],
     actions: [],
   },
@@ -301,7 +301,7 @@ export function topics(context: HelpContext): HelpTopic[] {
       answers: [
         { q: 'How do I set a status?', a: ['In My leads approve or reject a CPA lead. A rejection needs a reason, for example not interested or invalid data.', 'If your CRM is connected and reports deposits, those leads are approved on their own.'] },
         { q: 'How is CR counted?', a: ['Approved CPA leads divided by all CPA leads with a status or waiting for one. CPL leads are not counted.'] },
-        { q: 'Why are LeadMarket numbers and my statuses shown apart?', a: ['Leads, spend and cost come from LeadMarket and do not change.', 'Approved, rejected and CR come from your marks, so they change every time you update a status.'] },
+        { q: 'Why are Rider numbers and my statuses shown apart?', a: ['Leads, spend and cost come from Rider and do not change.', 'Approved, rejected and CR come from your marks, so they change every time you update a status.'] },
       ],
     },
     {

@@ -46,12 +46,23 @@
         <UiButton variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
       </template>
       <div class="orders-filters__toolbar">
-        <div class="orders-filters__main">
+        <div class="orders-filters__main" :class="{ 'orders-filters__main--wide': isAdmin }">
           <UiLabeledField label="Order ID">
             <UiInput v-model="filterOrderId" class="orders-filter-order-id" placeholder="OR-… or uuid" />
           </UiLabeledField>
           <UiLabeledField label="Scope">
             <UiSelect v-model="filterScope" :items="scopeItems" />
+          </UiLabeledField>
+          <UiLabeledField v-if="isAdmin" label="Partner">
+            <UiSelect
+              v-model="filterPartner"
+              :items="partnerItems"
+              placeholder="Any partner"
+              empty-label="Any partner"
+              searchable
+              search-placeholder="Search partner"
+              clearable
+            />
           </UiLabeledField>
           <UiLabeledField label="Country">
             <CountryMultiSelect v-model="filterCountries" />
@@ -241,7 +252,29 @@
           {{ dollars(item.partnerPriceCents / 100) }}
         </template>
         <template #item.status="{ item }">
-          <StatusChip :status="item.status" />
+          <div class="order-status">
+            <StatusChip :status="item.status" />
+            <div v-if="stoppedForBalance(item)" class="order-status__why">
+              <span>{{ isPartner ? 'Stopped: the balance is empty' : 'Stopped: the partner\'s balance is empty' }}</span>
+              <UiButton v-if="isPartner" size="sm" variant="outline" icon="mdi-wallet-plus-outline" @click="topUp">Top up</UiButton>
+            </div>
+          </div>
+        </template>
+        <template #item.partnerCompany="{ item }">
+          <RouterLink
+            v-if="item.partnerId"
+            class="order-partner"
+            :to="{ path: '/companies', query: { account: item.partnerId } }"
+            :title="partnerTitle(item)"
+            @click.stop
+          >
+            <v-icon icon="mdi-domain" size="16" />
+            <span class="order-partner__text">
+              <span>{{ partnerOf(item).name }}</span>
+              <small v-if="partnerOf(item).who">({{ partnerOf(item).who }})</small>
+            </span>
+          </RouterLink>
+          <span v-else>—</span>
         </template>
         <template #item.orderActions="{ item }">
           <div class="order-actions ui-table-cell-actions" @click.stop>
@@ -290,6 +323,15 @@
                 >
                   <v-icon icon="mdi-folder-move-outline" size="18" class="order-row-menu__icon" />
                   Move to team
+                </button>
+                <button
+                  v-if="canManageOrders && canEdit(item)"
+                  type="button"
+                  class="order-row-menu__item"
+                  @click="openEdit(item)"
+                >
+                  <v-icon icon="mdi-pencil-outline" size="18" class="order-row-menu__icon" />
+                  Edit quantity and hours
                 </button>
                 <button
                   v-if="canManageOrders && item.status === 'in_progress'"
@@ -341,6 +383,12 @@
         </template>
       </UiDataTable>
     </UiTableCard>
+    <OrderEditDialog
+      v-if="editing"
+      v-model="editOpen"
+      :order="editing"
+      @saved="refresh"
+    />
     <OrderTeamDialog
       v-if="team.roster && moving"
       v-model="moveOpen"
@@ -357,7 +405,10 @@
 import { stamp } from '@/dates'
 import { allowExport } from '@/exports'
 import { computed, onMounted, ref, watch } from 'vue'
+import OrderEditDialog from '@/components/OrderEditDialog.vue'
 import OrderTeamDialog from '@/components/OrderTeamDialog.vue'
+import { BALANCE_PATH } from '@/funds'
+import { rotationPartner } from '@/rotation'
 import { useTeamStore } from '@/stores/team'
 import { ACCOUNT_LEVEL, teamPath } from '@/team'
 import { useRoute, useRouter } from 'vue-router'
@@ -403,7 +454,7 @@ import { showErrorToast, showToast } from '@/composables/useToast'
 import { matchesOrderDisplayId, orderDisplayId, orderWhenDay } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
 import { type PeriodChoice } from '@/purchases'
-import { browserZone, zonedRange } from '@/zonedPeriod'
+import { browserZone, dayIn, zonedRange } from '@/zonedPeriod'
 import {
   applyOrdersTableShareFromQuery,
   assistQuery,
@@ -434,6 +485,34 @@ const team = useTeamStore()
 const canMoveOrders = computed(() => isPartner.value && Boolean(team.roster?.viewer.lead))
 const moveOpen = ref(false)
 const moving = ref<OrderRow | null>(null)
+const editOpen = ref(false)
+const editing = ref<OrderRow | null>(null)
+
+function canEdit(item: OrderRow): boolean {
+  return !item.stock && item.status !== 'finished'
+}
+
+function openEdit(item: OrderRow): void {
+  editing.value = item
+  editOpen.value = true
+}
+
+function stoppedForBalance(item: OrderRow): boolean {
+  return item.status === 'paused' && item.pauseReason === 'balance'
+}
+
+function topUp(): void {
+  void router.push({ path: BALANCE_PATH, query: { action: 'deposit' } })
+}
+
+function partnerOf(item: OrderRow): { name: string, who: string } {
+  return rotationPartner(asRotationOrder(item))
+}
+
+function partnerTitle(item: OrderRow): string {
+  const { name, who } = partnerOf(item)
+  return who ? `Open ${name}. The order was opened by ${who}` : `Open ${name}`
+}
 
 function teamLabel(item: OrderRow): string {
   return teamPath(team.roster?.teams ?? [], item.teamId) || ACCOUNT_LEVEL
@@ -490,6 +569,7 @@ const filterVerticals = ref<string[]>([])
 const filterCountries = ref<string[]>([])
 const filterTraffics = ref<string[]>([])
 const filterPaymentModel = ref<string | null>(null)
+const filterPartner = ref<string | null>(null)
 const filterOrderType = ref<'live' | 'stock' | null>(null)
 /** The day an order is for; the last week by default, null is "all time". */
 const period = ref<PeriodChoice | null>(defaultPeriod())
@@ -523,6 +603,7 @@ const activeFilterCount = computed(() => (
     countries: filterCountries.value,
     period: periodToToken(period.value) === periodToToken(defaultPeriod()) && zone.value === browserZone ? '' : 'on',
     paymentModel: filterPaymentModel.value,
+    partner: filterPartner.value,
     scope: filterScope.value === 'active' ? '' : filterScope.value,
   }) + advancedFiltersCount.value
 ))
@@ -535,13 +616,26 @@ watch(advancedFiltersCount, (count) => {
 
 const verticalItems = computed(() => verticals.map((v) => ({ title: v.title, value: v.value })))
 
-const ordersForTable = computed(() => {
+type OrderTableRow = OrderRow & { whenDay: string, vertical: string }
+
+const ordersForTable = computed((): OrderTableRow[] => {
   const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
   return market.orders.map((row) => ({
     ...row,
     vertical: row.vertical || presetVertical.get(row.presetId) || '',
+    partnerCompany: row.partnerCompany || row.partnerEmail,
     whenDay: orderWhenDay(row),
   }))
+})
+
+const partnerItems = computed(() => {
+  const names = new Map<string, string>()
+  for (const row of ordersForTable.value) {
+    if (row.partnerId && !names.has(row.partnerId)) {
+      names.set(row.partnerId, row.partnerCompany || row.partnerEmail)
+    }
+  }
+  return [...names].map(([value, title]) => ({ value, title })).sort((left, right) => left.title.localeCompare(right.title))
 })
 
 /** An order is for a day, so the range is compared by days, from the first to the last one. */
@@ -554,6 +648,15 @@ function inPeriod(day: string): boolean {
   }
   const range = zonedRange(period.value, Date.now(), zone.value)
   return day >= range.first && day <= range.last
+}
+
+function isUpcoming(row: OrderTableRow): boolean {
+  if (period.value === null || row.status === 'finished' || row.whenDay === '') {
+    return false
+  }
+  const now = Date.now()
+  const { last } = zonedRange(period.value, now, zone.value)
+  return row.whenDay > last && last >= dayIn(now, zone.value)
 }
 
 const filteredOrders = computed(() => {
@@ -582,10 +685,13 @@ const filteredOrders = computed(() => {
     if (filterOrderType.value === 'stock' && !row.stock) {
       return false
     }
-    if (!inPeriod(row.whenDay)) {
+    if (!inPeriod(row.whenDay) && !isUpcoming(row)) {
       return false
     }
     if (filterPaymentModel.value && row.paymentModel !== filterPaymentModel.value) {
+      return false
+    }
+    if (filterPartner.value && row.partnerId !== filterPartner.value) {
       return false
     }
     return true
@@ -644,6 +750,7 @@ function resetFilters(): void {
   filterCountries.value = []
   filterTraffics.value = []
   filterPaymentModel.value = null
+  filterPartner.value = null
   filterOrderType.value = null
   period.value = defaultPeriod()
   zone.value = browserZone
@@ -734,7 +841,7 @@ function asRotationOrder(item: OrderRow): RotationOrder {
     status: item.status,
     partnerId: item.partnerId,
     partnerEmail: item.partnerEmail || '',
-    partnerCompany: '',
+    partnerCompany: item.partnerCompany || '',
     openedBy: item.openedBy || '',
     timezone: item.timezone || 'UTC',
     opensAt: item.opensAt,
@@ -767,7 +874,7 @@ async function exportCsv(): Promise<void> {
   exportTableCsv('orders.csv', headers.value, filteredOrders.value, orderExportCell)
 }
 
-function orderExportCell(key: string, item: OrderRow): string {
+function orderExportCell(key: string, item: OrderTableRow): string {
   switch (key) {
     case 'id':
       return orderDisplayId(item.id)
@@ -801,12 +908,16 @@ function orderExportCell(key: string, item: OrderRow): string {
       return teamLabel(item)
     case 'openedBy':
       return item.openedBy || '—'
+    case 'partnerCompany': {
+      const { name, who } = partnerOf(item)
+      return who ? `${name} (${who})` : name
+    }
     default:
-      return cellToString((item as Record<string, unknown>)[key])
+      return cellToString((item as unknown as Record<string, unknown>)[key])
   }
 }
 
-const orderTableCellCopy = tableCellCopyFromExport<OrderRow>(orderExportCell)
+const orderTableCellCopy = tableCellCopyFromExport<OrderTableRow>(orderExportCell)
 
 const partnerLeadColumns = [
   { title: 'Order ID', key: 'id', sortable: false, align: 'start' as const },
@@ -838,6 +949,7 @@ const orderColumnMins: Record<string, number> = {
   orderActions: 88,
   teamId: 140,
   openedBy: 170,
+  partnerCompany: 210,
 }
 
 const headers = computed(() => {
@@ -860,8 +972,11 @@ const headers = computed(() => {
       { title: 'Next live sale', key: 'liveInjectNextDueAt', align: 'center' as const },
     ]
     : []
+  const partnerCol = isAdmin.value ? [{ title: 'Partner', key: 'partnerCompany', align: 'start' as const }] : []
   return prepareTableHeaders([
-    ...partnerLeadColumns,
+    partnerLeadColumns[0]!,
+    ...partnerCol,
+    ...partnerLeadColumns.slice(1),
     ...adminCols,
     { title: 'Catalog price', key: 'priceCents', align: 'end' as const },
     { title: 'Partner pays', key: 'partnerPriceCents', align: 'end' as const },
@@ -921,7 +1036,7 @@ async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<v
     await market.actOrder(id, action)
     showToast(orderActionToasts[action])
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : 'Статус не сменился'
+    actionError.value = error instanceof Error ? error.message : 'The status was not changed'
   } finally {
     acting.value = ''
   }
@@ -936,6 +1051,59 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.order-status {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.order-status__why {
+  align-items: center;
+  color: #b7791f;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.order-partner {
+  align-items: center;
+  color: var(--lm-primary-deep);
+  display: inline-flex;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.order-partner:hover .order-partner__text > span {
+  text-decoration: underline;
+}
+
+.order-partner__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.order-partner__text > span {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-partner__text small {
+  color: var(--lm-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .orders-view-tabs {
   display: flex;
   margin-bottom: 8px;
@@ -999,6 +1167,10 @@ onMounted(() => {
   gap: 12px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   min-width: 0;
+}
+
+.orders-filters__main--wide {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .orders-filters__bar {

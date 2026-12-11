@@ -3,6 +3,7 @@ import { useSessionStore } from '@/stores/session'
 import { BALANCE_PATH, BALANCES_PATH } from '@/funds'
 import { TEAM_PATH } from '@/team'
 import { DUMMY_CONTRACTS_PATH, DUMMY_LEADS_PATH, showTrackingDummy } from '@/trackingDummy'
+import { watch } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import DashboardHome from '@/pages/DashboardHome.vue'
 import Demands from '@/pages/Demands.vue'
@@ -14,7 +15,7 @@ import Orders from '@/pages/Orders.vue'
 import OrganizationSettings from '@/pages/OrganizationSettings.vue'
 import Performance from '@/pages/Performance.vue'
 import PresetPage from '@/pages/PresetPage.vue'
-import ReportsHome from '@/pages/ReportsHome.vue'
+import Reports from '@/pages/Reports.vue'
 import Stock from '@/pages/Stock.vue'
 import Team from '@/pages/Team.vue'
 import Transactions from '@/pages/Transactions.vue'
@@ -70,7 +71,7 @@ export const router = createRouter({
   routes: [
     { path: '/', component: Home },
     { path: '/dashboard', component: DashboardHome },
-    { path: '/reports', component: ReportsHome },
+    { path: '/reports', component: Reports },
     { path: '/transactions', component: Transactions },
     {
       path: BALANCE_PATH,
@@ -123,9 +124,44 @@ export const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
+const ROLE_PAGES: [string, string[]][] = [
+  ['/users', ['admin']],
+  ['/adapters', ['admin']],
+  ['/offers', ['admin']],
+  ['/settings', ['admin']],
+  ['/demands', ['buyer']],
+  ['/integration', ['partner', 'buyer']],
+  ['/stock', ['partner', 'admin']],
+  ['/orders', ['partner', 'admin']],
+  ['/reports', ['partner', 'admin']],
+  ['/performance', ['admin', 'buyer', 'partner']],
+]
+
+function roleAllows(role: string, path: string): boolean {
+  const entry = ROLE_PAGES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`))
+  return entry === undefined || entry[1].includes(role)
+}
+
+function sessionSettled(session: ReturnType<typeof useSessionStore>): Promise<void> {
+  return new Promise((resolve) => {
+    if (!session.loading) {
+      resolve()
+      return
+    }
+    const stop = watch(() => session.loading, (loading) => {
+      if (!loading) {
+        stop()
+        resolve()
+      }
+    })
+  })
+}
+
+router.beforeEach(async (to) => {
   const session = useSessionStore()
-  if (session.payload?.user && !session.canOpen(to.path)) {
+  await sessionSettled(session)
+  const user = session.payload?.user
+  if (user && (!roleAllows(user.role, to.path) || !session.canOpen(to.path))) {
     return '/'
   }
 })

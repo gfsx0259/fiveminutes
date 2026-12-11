@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>Reports</h1>
-        <p>Group and filter your leads. LeadMarket numbers and the numbers from your statuses are shown apart.</p>
+        <p>Group and filter your leads. Rider numbers and the numbers from your statuses are shown apart.</p>
       </div>
       <div class="reports__head-actions">
         <PeriodPicker v-model="choice" :now="now" />

@@ -14,6 +14,7 @@ export interface CabinetLead {
   deliveryError?: boolean
   clientStatus?: string
   clientDeposit?: boolean
+  rejectReason?: string
   phone: string
   email: string
   contactsHidden?: boolean
@@ -61,7 +62,7 @@ export const useLeadStore = defineStore('leads', () => {
     try {
       const response = await api('/leads')
       if (response.status === 403) {
-        error.value = 'Эта сессия не входит в организацию. Журнал открывается байером или партнёром этого апекса.'
+        error.value = 'This session does not belong to an organization. The journal opens for an affiliate or a partner of this organization.'
         return
       }
       if (!response.ok) {

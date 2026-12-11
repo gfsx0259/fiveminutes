@@ -18,7 +18,7 @@
       />
       <StatCard
         icon="mdi-percent-outline"
-        label="Buyer fee"
+        label="Platform fee"
         :value="loading ? '—' : `${markupDisplay}%`"
         note="withheld on sold leads"
         tone="primary"
@@ -52,14 +52,14 @@
         <span class="settings__card-status" :data-tone="markupStatus.tone">{{ markupStatus.text }}</span>
       </template>
       <p class="settings__hint">
-        Percent withheld from the buyer on each sold lead. Partners pay the order or stock catalog price.
+        The platform keeps this percent of the catalog price on each lead. The partner pays the catalog price, the affiliate gets the catalog price minus the fee.
       </p>
       <div class="settings__markup">
-        <UiField label="Buyer fee, %" class="settings__field">
+        <UiField label="Platform fee, %" class="settings__field">
           <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
         </UiField>
         <p class="settings__markup-note">
-          Example: catalog $1.00 → buyer pays ${{ markupExample }}.
+          Example: catalog $1.00 → the partner pays $1.00, the affiliate gets ${{ markupExample }}, the platform keeps ${{ feeExample }}.
         </p>
       </div>
       <p v-if="markupError" class="settings__error">{{ markupError }}</p>
@@ -194,12 +194,16 @@ const markupDisplay = computed(() => {
   const n = Number(markupPercent.value)
   return Number.isFinite(n) ? String(n) : '—'
 })
+const feeExample = computed(() => {
+  const fee = Number(markupPercent.value)
+  return Number.isFinite(fee) ? (fee / 100).toFixed(2) : '0.10'
+})
 const markupExample = computed(() => {
   const fee = Number(markupPercent.value)
   if (!Number.isFinite(fee)) {
     return '1.00'
   }
-  return (1 * (100 + fee) / 100).toFixed(2)
+  return (1 * (100 - fee) / 100).toFixed(2)
 })
 
 const globalStatus = computed(() => {
@@ -379,7 +383,7 @@ async function saveMarkup(): Promise<void> {
   } catch {
     markupError.value = 'Could not save'
     markupStatus.value = { text: 'Error', tone: 'error' }
-    showErrorToast('Could not save buyer fee')
+    showErrorToast('Could not save the platform fee')
   } finally {
     markupBusy.value = false
   }
