@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Api\BlockedFailure;
 use App\Api\NotFoundMiddleware;
 use App\Api\ValidationFailure;
+use App\Context\User\AccountBlockedException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Yiisoft\DataResponse\Formatter\JsonFormatter;
 use Yiisoft\DataResponse\Middleware\ContentNegotiatorDataResponseMiddleware;
@@ -40,8 +42,9 @@ return [
                             Injector $injector,
                             ResponseFactoryInterface $responseFactory,
                             ValidationFailure $failure,
+                            BlockedFailure $blocked,
                         ) => new ExceptionResponder(
-                            [InputValidationException::class => $failure],
+                            [InputValidationException::class => $failure, AccountBlockedException::class => $blocked],
                             $responseFactory,
                             $injector,
                         ),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Team;
 
 use App\Infrastructure\Orm\Repository;
+use Doctrine\Common\Collections\Collection;
 
 /**
  * @extends Repository<Member>
@@ -52,5 +53,13 @@ class MemberRepository extends Repository
         $members = array_values($this->select()->where(['accountId' => $accountId])->orderBy('createdAt')->fetchAll());
 
         return $members;
+    }
+
+    /**
+     * @return Collection<int, Member>
+     */
+    public function findByOrganization(string $organizationId): Collection
+    {
+        return $this->collection(['organizationId' => $organizationId]);
     }
 }
