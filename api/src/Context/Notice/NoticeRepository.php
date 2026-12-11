@@ -27,4 +27,20 @@ class NoticeRepository extends Repository
     {
         return $this->collection(['accountId' => $accountId, 'readAt' => null]);
     }
+
+    /**
+     * @param list<string> $ids
+     * @return Collection<int, Notice>
+     */
+    public function unreadIn(string $accountId, array $ids): Collection
+    {
+        return $this->collection(['accountId' => $accountId, 'readAt' => null, 'id' => ['in' => $ids]]);
+    }
+
+    public function latestOfKind(string $accountId, NoticeKind $kind): ?Notice
+    {
+        $found = $this->select()->where(['accountId' => $accountId, 'kind' => $kind->value])->orderBy('createdAt', 'DESC')->fetchOne();
+
+        return $found instanceof Notice ? $found : null;
+    }
 }

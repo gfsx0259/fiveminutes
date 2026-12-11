@@ -23,6 +23,14 @@ class PresetRepository extends Repository
     /**
      * @return Collection<int, Preset>
      */
+    public function findActiveByOrganization(string $organizationId): Collection
+    {
+        return $this->ordered(['organizationId' => $organizationId, 'archivedAt' => null]);
+    }
+
+    /**
+     * @return Collection<int, Preset>
+     */
     public function matching(
         string $organizationId,
         string $country,
