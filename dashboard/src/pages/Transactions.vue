@@ -91,7 +91,15 @@
             </span>
           </template>
           <template #empty>
-            <UiEmpty icon="mdi-swap-vertical" title="No transactions" text="Nothing for this period and filters." compact plain />
+            <TableFilterEmpty
+              noun="transactions"
+              unit="transaction"
+              :filtered="wallet.transactions.length > 0"
+              empty-icon="mdi-swap-vertical"
+              :empty-text="isBuyer ? 'Payouts for your leads and withdrawals show up here.' : 'Top-ups, lead charges and withdrawals show up here.'"
+              filter-text="No transactions for this period and filters."
+              @reset="resetFilters"
+            />
           </template>
         </UiRowList>
         <UiTablePagination
@@ -167,26 +175,17 @@
           <span class="tx-balance">{{ dollars(item.balanceAfter) }}</span>
         </template>
         <template #no-data>
-          <UiEmpty
-            v-if="wallet.transactions.length"
-            icon="mdi-filter-variant-remove"
-            title="Nothing matches"
-            text="No transactions for this period and filters."
-            compact
-            plain
-          >
-            <UiButton variant="outline" icon="mdi-refresh" @click="resetFilters">Reset filters</UiButton>
-          </UiEmpty>
-          <UiEmpty
-            v-else
-            icon="mdi-swap-vertical"
-            title="No transactions yet"
-            :text="isBuyer ? 'Payouts for your leads and withdrawals show up here.' : 'Top-ups, lead charges and withdrawals show up here.'"
-            compact
-            plain
+          <TableFilterEmpty
+            noun="transactions"
+            unit="transaction"
+            :filtered="wallet.transactions.length > 0"
+            empty-icon="mdi-swap-vertical"
+            :empty-text="isBuyer ? 'Payouts for your leads and withdrawals show up here.' : 'Top-ups, lead charges and withdrawals show up here.'"
+            filter-text="No transactions for this period and filters."
+            @reset="resetFilters"
           >
             <UiButton v-if="!isBuyer && session.can('wallet.manage')" icon="mdi-plus" @click="router.push(fundsRoute('deposit'))">Add funds</UiButton>
-          </UiEmpty>
+          </TableFilterEmpty>
         </template>
         <template #bottom>
           <UiTablePagination
@@ -220,10 +219,10 @@ import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
-import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiFilterChips from '@/components/ui/UiFilterChips.vue'
 import UiFilterMenu from '@/components/ui/UiFilterMenu.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'

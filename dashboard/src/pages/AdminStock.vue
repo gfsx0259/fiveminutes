@@ -6,7 +6,7 @@
         <p>Leads nobody bought yet. They stay on sale for {{ minutesText(policy.horizonMinutes) }} and get cheaper as they age.</p>
       </div>
     </div>
-    <AdminPreviewBanner />
+    <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">{{ loadError }}</v-alert>
 
     <div class="admin-stock__figures">
       <StatGrid :count="5">
@@ -63,13 +63,19 @@
 
     <div class="admin-stock__grid">
       <StockAgeCard :rows="ageSlices" :horizon-minutes="policy.horizonMinutes" :active="age" @pick="toggleAge" />
-      <StockBreakdown v-model:by="groupBy" :stats="stocked" :segments="segments" :active="breakdownActive" @pick="pickGroup" />
+      <StockBreakdown
+        v-model:by="groupBy"
+        :stats="stocked"
+        :segments="segments"
+        :active="breakdownActive"
+        :supplier-names="supplierNames"
+        @pick="pickGroup"
+      />
     </div>
 
     <div class="admin-stock__grid">
       <StockSuppliers :rows="quality" :old-from="oldFrom" />
-      <StockBuyers v-if="groups.length" :groups="groups" />
-      <UiCard v-else title="Who could buy the leads leaving soon" subtitle="Nothing is about to leave stock, so there is nobody to find." />
+      <UiCard title="Who could buy the leads leaving soon" subtitle="Partner matching for leaving leads comes next — lots and age already use live stock." />
     </div>
 
     <UiTableCard :title="`Lots · ${filtered.length.toLocaleString('en-US')}`">
@@ -113,7 +119,13 @@
         </div>
       </div>
 
-      <StockLotsTable v-model:selected="selected" :stats="filtered" @sale="setSale" @expire="expireLots = $event">
+      <StockLotsTable
+        v-model:selected="selected"
+        :stats="filtered"
+        :supplier-names="supplierNames"
+        @sale="setSale"
+        @expire="expireLots = $event"
+      >
         <template #empty>
           <UiEmpty
             v-if="stocked.length === 0"
@@ -152,6 +164,7 @@
       :segments="segments"
       :horizon-minutes="policy.horizonMinutes"
       :now="now"
+      :supplier-names="supplierNames"
       @close="expireLots = []"
       @done="onExpired"
     />
@@ -163,10 +176,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Model } from '@/adminDemo'
 import { api } from '@/api'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import LotExpireDialog from '@/components/admin/stock/LotExpireDialog.vue'
 import StockAgeCard from '@/components/admin/stock/StockAgeCard.vue'
-import StockBuyers from '@/components/admin/stock/StockBuyers.vue'
 import StockBreakdown from '@/components/admin/stock/StockBreakdown.vue'
 import StockLotsTable from '@/components/admin/stock/StockLotsTable.vue'
 import StockSuppliers from '@/components/admin/stock/StockSuppliers.vue'
@@ -176,14 +187,14 @@ import {
   DEFAULT_POLICY,
   LEAVING,
   LEAVING_WINDOW_MINUTES,
-  leavingGroups,
-  lotStats,
+  lotStatsFromApi,
   lotTitle,
   minutesText,
   oldFromMinutes,
   policyFromApi,
   segmentsOf,
   supplierQuality,
+  type AdminStockLotDto,
   type GroupBy,
   type LotStats,
   type StockPolicy,
@@ -200,22 +211,23 @@ import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSearch from '@/components/ui/UiSearch.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
-import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { countryName } from '@/countries'
 import { dollars } from '@/money'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
 import type { ShelfAgePolicy } from '@/stores/market'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
 const { mobile } = useViewport()
 
 const policy = ref<StockPolicy>(DEFAULT_POLICY)
 const now = ref(Date.now())
+const liveLots = ref<AdminStockLotDto[]>([])
+const supplierNames = ref<Record<string, string>>({})
+const loadError = ref('')
+const loading = ref(false)
 const search = ref('')
 const countries = ref<string[]>([])
 const supplier = ref<string | null>(null)
@@ -235,13 +247,12 @@ const liveText = computed(() => {
   return live?.toMinutes ? minutesText(live.toMinutes) : 'minutes'
 })
 
-const stats = computed(() => demo.world.stock.map((lot) => lotStats(lot, segments.value, now.value)))
+const stats = computed(() => liveLots.value.map((lot) => lotStatsFromApi(lot, segments.value)))
 const stocked = computed(() => stats.value.filter((item) => item.count > 0))
 const ageSlices = computed(() => ageRows(segments.value, stocked.value))
 
 const oldFrom = computed(() => oldFromMinutes(policy.value))
 const quality = computed(() => supplierQuality(stocked.value, oldFrom.value, now.value))
-const groups = computed(() => leavingGroups(filtered.value, demo.partners, demo.world))
 
 const totals = computed(() => {
   const sum = { leads: 0, lots: 0, valueCents: 0, leaving: 0, leavingValueCents: 0, offLeads: 0, offLots: 0, sold: 0 }
@@ -277,7 +288,7 @@ const filtered = computed(() => {
     if (sale.value === 'off' && lot.onSale) return false
     if (age.value && sliceCount(item, age.value) === 0) return false
     if (needle) {
-      const haystack = [demo.account(lot.buyerId)?.name ?? '', lot.country, countryName(lot.country), lot.vertical, lot.model].join(' ').toLowerCase()
+      const haystack = [supplierNames.value[lot.buyerId] ?? '', lot.country, countryName(lot.country), lot.vertical, lot.model].join(' ').toLowerCase()
       if (!haystack.includes(needle)) return false
     }
     return true
@@ -296,7 +307,7 @@ const countryItems = computed(() => [...new Set(stocked.value.map((item) => item
   .map((code) => ({ title: countryName(code), value: code }))
   .sort((left, right) => left.title.localeCompare(right.title)))
 const supplierItems = computed(() => [...new Set(stocked.value.map((item) => item.lot.buyerId))]
-  .map((id) => ({ title: demo.account(id)?.name ?? 'Unknown supplier', value: id }))
+  .map((id) => ({ title: supplierNames.value[id] ?? id, value: id }))
   .sort((left, right) => left.title.localeCompare(right.title)))
 const verticalItems = computed(() => [...new Set(stocked.value.map((item) => item.lot.vertical))].sort().map((name) => ({ title: name, value: name })))
 const modelItems = [{ title: 'CPL', value: 'CPL' }, { title: 'CPA', value: 'CPA' }]
@@ -309,7 +320,7 @@ const chips = computed(() => [
   ...(age.value ? [{ key: 'age', label: ageItems.value.find((item) => item.value === age.value)?.title ?? 'Age' }] : []),
   ...(sale.value ? [{ key: 'sale', label: sale.value === 'on' ? 'On sale' : 'Off sale' }] : []),
   ...countries.value.map((code) => ({ key: `country:${code}`, label: countryName(code) })),
-  ...(supplier.value ? [{ key: 'supplier', label: demo.account(supplier.value)?.name ?? 'Supplier' }] : []),
+  ...(supplier.value ? [{ key: 'supplier', label: supplierNames.value[supplier.value] ?? 'Supplier' }] : []),
   ...(vertical.value ? [{ key: 'vertical', label: vertical.value }] : []),
   ...(model.value ? [{ key: 'model', label: model.value }] : []),
 ])
@@ -349,40 +360,62 @@ function resetFilters(): void {
   age.value = null
 }
 
-function supplierName(item: LotStats): string {
-  return demo.account(item.lot.buyerId)?.name ?? 'the supplier'
-}
-
-function applySale(lots: LotStats[], onSale: boolean): void {
-  for (const item of lots) demo.setLotOnSale(item.lot.id, onSale)
-}
-
 async function setSale(lots: LotStats[], onSale: boolean): Promise<void> {
   const targets = lots.filter((item) => item.lot.onSale !== onSale)
-  if (targets.length === 0) return
-  const one = targets.length === 1 ? targets[0] : null
-  const leads = targets.reduce((sum, item) => sum + item.count, 0)
-  const name = one ? lotTitle(one.lot) : countText(targets.length, 'lot', 'lots')
-  if (!onSale) {
-    const ok = await confirmAction({
-      title: `Take ${name} off sale?`,
-      text: `Partners stop seeing ${countText(leads, 'lead', 'leads')}${one ? ` from ${supplierName(one)}` : ''} in stock. The leads keep aging and leave stock at ${minutesText(policy.value.horizonMinutes)} as usual. You can put them back on sale any time.`,
-      confirmLabel: 'Take off sale',
+  if (!targets.length) return
+  try {
+    const response = await api('/admin/stock/sale', {
+      method: 'POST',
+      body: JSON.stringify({
+        lot_ids: targets.map((item) => item.lot.id),
+        on_sale: onSale,
+      }),
     })
-    if (!ok) return
+    if (!response.ok) {
+      showToast({ title: onSale ? 'Could not put lots on sale' : 'Could not take lots off sale' })
+      return
+    }
+    const ids = new Set(targets.map((item) => item.lot.id))
+    liveLots.value = liveLots.value.map((lot) => (ids.has(lot.id) ? { ...lot, onSale } : lot))
+    selected.value = []
+    showToast({
+      title: onSale
+        ? `Put ${countText(targets.length, 'lot', 'lots')} on sale`
+        : `Took ${countText(targets.length, 'lot', 'lots')} off sale`,
+    })
+  } catch {
+    showToast({ title: onSale ? 'Could not put lots on sale' : 'Could not take lots off sale' })
   }
-  applySale(targets, onSale)
-  selected.value = []
-  showToast({
-    title: `${name} ${one ? 'is' : 'are'} ${onSale ? 'back on sale' : 'off sale'}`,
-    action: { label: 'Undo', run: () => applySale(targets, !onSale) },
-  })
 }
 
-function onExpired(removed: number): void {
+async function onExpired(_preview: number, olderThanHours: number): Promise<void> {
+  const lots = expireLots.value
   expireLots.value = []
-  selected.value = []
-  showToast(`Removed ${countText(removed, 'lead', 'leads')} from stock`)
+  if (!lots.length) return
+  try {
+    const response = await api('/admin/stock/remove-old', {
+      method: 'POST',
+      body: JSON.stringify({
+        lot_ids: lots.map((item) => item.lot.id),
+        older_than_hours: olderThanHours,
+      }),
+    })
+    if (!response.ok) {
+      showToast({ title: 'Could not remove old leads' })
+      return
+    }
+    const body = await response.json() as { removed?: number }
+    const removed = typeof body.removed === 'number' ? body.removed : 0
+    selected.value = []
+    await loadStock()
+    showToast({
+      title: removed
+        ? `Removed ${countText(removed, 'lead', 'leads')}`
+        : 'No leads were that old',
+    })
+  } catch {
+    showToast({ title: 'Could not remove old leads' })
+  }
 }
 
 function queryAge(value: unknown): string | null {
@@ -401,7 +434,7 @@ function currentQuery(): Record<string, string> {
 function applyQuery(): void {
   age.value = queryAge(route.query.age)
   sale.value = route.query.sale === 'on' || route.query.sale === 'off' ? route.query.sale : null
-  supplier.value = typeof route.query.supplier === 'string' && demo.account(route.query.supplier)?.role === 'buyer' ? route.query.supplier : null
+  supplier.value = typeof route.query.supplier === 'string' ? route.query.supplier : null
 }
 
 watch(() => route.query, (query) => {
@@ -417,20 +450,39 @@ watch(filtered, (list) => {
   if (selected.value.some((id) => !visible.has(id))) selected.value = selected.value.filter((id) => visible.has(id))
 })
 
-async function loadPolicy(): Promise<void> {
+async function loadStock(): Promise<void> {
+  loading.value = true
+  loadError.value = ''
   try {
-    const response = await api('/organization/shelf-age-policy')
-    if (!response.ok) return
-    const body = await response.json() as { shelfAgePolicy?: ShelfAgePolicy }
+    const response = await api('/admin/stock')
+    if (!response.ok) {
+      loadError.value = `Could not load stock (${response.status})`
+      return
+    }
+    const body = await response.json() as {
+      shelfAgePolicy?: ShelfAgePolicy
+      lots?: AdminStockLotDto[]
+    }
     const loaded = policyFromApi(body.shelfAgePolicy)
     if (loaded) policy.value = loaded
+    const lots = Array.isArray(body.lots) ? body.lots : []
+    liveLots.value = lots
+    const names: Record<string, string> = {}
+    for (const lot of lots) {
+      if (lot.buyerId) names[lot.buyerId] = lot.buyerEmail || lot.buyerId
+    }
+    supplierNames.value = names
   } catch {
+    loadError.value = 'Could not load stock'
     policy.value = DEFAULT_POLICY
+    liveLots.value = []
+  } finally {
+    loading.value = false
   }
 }
 
 onMounted(() => {
-  void loadPolicy()
+  void loadStock()
   clock = setInterval(() => {
     now.value = Date.now()
   }, 60_000)

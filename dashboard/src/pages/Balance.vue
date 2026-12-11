@@ -46,7 +46,15 @@
             <StatusChip :status="item.status" :label="statusLabel(item)" />
           </template>
           <template #empty>
-            <UiEmpty icon="mdi-wallet-outline" :title="takesDeposits ? 'No top-ups yet' : 'No withdrawals yet'" compact plain />
+            <TableFilterEmpty
+              :noun="takesDeposits ? 'top-ups' : 'withdrawals'"
+              :unit="takesDeposits ? 'top-up' : 'withdrawal'"
+              :filtered="(overview?.requests.length ?? 0) > 0"
+              empty-icon="mdi-wallet-outline"
+              :empty-title="takesDeposits ? 'No top-ups yet' : 'No withdrawals yet'"
+              filter-text="Try another tab, status or search."
+              @reset="resetFilters"
+            />
           </template>
         </UiRowList>
         <UiTablePagination
@@ -72,24 +80,18 @@
         @click:row="openRow"
       >
         <template #no-data>
-          <UiEmpty
-            v-if="(overview?.requests.length ?? 0) > 0"
-            icon="mdi-filter-variant-remove"
-            title="Nothing matches the filters"
-            text="Try another tab, status or search."
-            compact
-            plain
-          />
-          <UiEmpty
-            v-else
-            icon="mdi-wallet-outline"
-            :title="takesDeposits ? 'No top-ups yet' : 'No withdrawals yet'"
-            :text="takesDeposits ? 'Send a top-up request and it shows up here with every step until the money is on your balance.' : 'Withdraw your earnings and follow the request here until it is paid.'"
-            compact
-            plain
+          <TableFilterEmpty
+            :noun="takesDeposits ? 'top-ups' : 'withdrawals'"
+            :unit="takesDeposits ? 'top-up' : 'withdrawal'"
+            :filtered="(overview?.requests.length ?? 0) > 0"
+            empty-icon="mdi-wallet-outline"
+            :empty-title="takesDeposits ? 'No top-ups yet' : 'No withdrawals yet'"
+            :empty-text="takesDeposits ? 'Send a top-up request and it shows up here with every step until the money is on your balance.' : 'Withdraw your earnings and follow the request here until it is paid.'"
+            filter-text="Try another tab, status or search."
+            @reset="resetFilters"
           >
             <UiButton v-if="takesDeposits && overview?.canManage" icon="mdi-plus" @click="open('deposit')">Add funds</UiButton>
-          </UiEmpty>
+          </TableFilterEmpty>
         </template>
         <template #item.createdAt="{ item }">
           <span class="balance-page__when">{{ dateTime(item.createdAt) }}</span>
@@ -148,9 +150,9 @@ import WithdrawDialog from '@/components/funds/WithdrawDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
 import UiBanner from '@/components/ui/UiBanner.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
-import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
@@ -250,6 +252,13 @@ const figures = computed((): FundsFigure[] => {
 })
 
 const selected = ref<FundsRequest | null>(null)
+
+function resetFilters(): void {
+  kind.value = 'all'
+  status.value = 'all'
+  search.value = ''
+  page.value = 1
+}
 
 function openRow(event: Event, row: { item: FundsRequest }): void {
   const target = event.target instanceof Element ? event.target : null

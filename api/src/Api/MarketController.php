@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Api\Form\AdminStockRemoveForm;
+use App\Api\Form\AdminStockSaleForm;
 use App\Api\Form\OfferForm;
 use App\Api\Form\OrderForm;
 use App\Api\Form\PresetForm;
@@ -11,6 +13,7 @@ use App\Api\Form\StockQuoteForm;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Context\Market\AdminStockBoard;
 use App\Context\Market\Cabinet;
 use App\Context\Market\OfferDesk;
 use App\Context\Market\OfferMissingException;
@@ -46,6 +49,7 @@ final readonly class MarketController
         private OfferDesk $offers,
         private Cabinet $cabinet,
         private Warehouse $warehouse,
+        private AdminStockBoard $adminStockBoard,
         private TeamOrders $teamOrders,
         private TeamDemands $teamDemands,
         private TeamBudget $teamBudget,
@@ -288,6 +292,37 @@ final readonly class MarketController
     public function approvalCaps(): ResponseInterface
     {
         return $this->list(fn (User $user): array => $this->cabinet->approvalCaps($user));
+    }
+
+    public function adminStock(): ResponseInterface
+    {
+        return $this->list(fn (User $user): array => $this->adminStockBoard->overview($user));
+    }
+
+    public function adminStockSale(AdminStockSaleForm $form): ResponseInterface
+    {
+        try {
+            $changed = $this->adminStockBoard->setSale($this->user(), $form->lotIds(), $form->onSale());
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
+
+        return $this->responses->createResponse(['changed' => $changed]);
+    }
+
+    public function adminStockRemoveOld(AdminStockRemoveForm $form): ResponseInterface
+    {
+        try {
+            $result = $this->adminStockBoard->removeOld(
+                $this->user(),
+                $form->lotIds(),
+                $form->olderThanHours(),
+            );
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
+
+        return $this->responses->createResponse($result);
     }
 
     public function openOffer(OfferForm $form): ResponseInterface

@@ -333,7 +333,13 @@
           </div>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">No orders yet</div>
+          <TableFilterEmpty
+            noun="orders"
+            unit="order"
+            :filtered="activeFilterCount > 0"
+            empty-icon="mdi-clipboard-list-outline"
+            @reset="resetFilters"
+          />
         </template>
         <template #bottom>
           <UiTablePagination
@@ -377,6 +383,7 @@ import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import RotationPanel from '@/components/RotationPanel.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'

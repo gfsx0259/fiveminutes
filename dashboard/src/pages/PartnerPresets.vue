@@ -75,7 +75,14 @@
           <UiButton variant="outline" @click="order(item.id)">Create order</UiButton>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">{{ empty }}</div>
+          <TableFilterEmpty
+            noun="presets"
+            unit="preset"
+            :filtered="filtering"
+            empty-icon="mdi-tune-variant"
+            empty-text="Create a day order for a preset once the market has any."
+            @reset="clearFilters"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
@@ -95,6 +102,7 @@ import CountryFlag from '@/components/CountryFlag.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import OrderFormDialog from '@/components/OrderFormDialog.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -157,10 +165,6 @@ const rows = computed(() => market.presets.filter((preset) => {
   if (modelFilter.value && preset.paymentModel !== modelFilter.value) return false
   return true
 }))
-
-const empty = computed(() => filtering.value && market.presets.length > 0
-  ? 'Нет пресетов по этим фильтрам'
-  : 'Пресетов пока нет')
 
 function distinct(pick: (preset: PresetRow) => string, label: (value: string) => string) {
   return [...new Set(market.presets.map(pick).filter(Boolean))]

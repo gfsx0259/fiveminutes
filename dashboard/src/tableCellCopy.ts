@@ -1,6 +1,7 @@
 export const TABLE_CELL_COPY_SKIP_KEYS = new Set([
   'actions',
   'orderActions',
+  'moderate',
   'data-table-select',
   'data-table-expand',
   'supplied',

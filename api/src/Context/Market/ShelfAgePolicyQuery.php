@@ -88,4 +88,56 @@ final readonly class ShelfAgePolicyQuery
             $zone->endMinutes,
         );
     }
+
+    /**
+     * Age buckets for admin stock UI: policy zones with the last sellable span
+     * split into zone + "leaving" (final leavingWindowMinutes before horizon).
+     *
+     * @return list<array{id: string, startMinutes: int, endMinutes: int}>
+     */
+    public function adminSegments(int $leavingWindowMinutes): array
+    {
+        $horizon = $this->policy->horizonMinutes;
+        $edge = max(0, $horizon - max(1, $leavingWindowMinutes));
+        $segments = [];
+        foreach ($this->policy->zones as $zone) {
+            $to = min($zone->endMinutes ?? $horizon, $edge);
+            if ($to <= $zone->startMinutes) {
+                continue;
+            }
+            $segments[] = [
+                'id' => $zone->id,
+                'startMinutes' => $zone->startMinutes,
+                'endMinutes' => $to,
+            ];
+        }
+        $segments[] = [
+            'id' => 'leaving',
+            'startMinutes' => $edge,
+            'endMinutes' => $horizon,
+        ];
+
+        return $segments;
+    }
+
+    /**
+     * ClickHouse multiIf expression mapping age minutes → admin segment id.
+     */
+    public function adminBucketExpression(int $leavingWindowMinutes): string
+    {
+        $age = self::AGE_MINUTES;
+        $parts = [];
+        foreach ($this->adminSegments($leavingWindowMinutes) as $segment) {
+            $parts[] = sprintf(
+                '%s >= %d AND %s < %d, \'%s\'',
+                $age,
+                $segment['startMinutes'],
+                $age,
+                $segment['endMinutes'],
+                $segment['id'],
+            );
+        }
+
+        return 'multiIf(' . implode(', ', $parts) . ', \'leaving\')';
+    }
 }

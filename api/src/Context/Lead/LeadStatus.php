@@ -15,6 +15,9 @@ enum LeadStatus: string
     /** On the buyer's shelf: nowhere to sell right now. */
     case InStock = 'in_stock';
 
+    /** Taken off the shelf by an admin (soft-delete). Kept in ClickHouse for audit. */
+    case Removed = 'removed';
+
     /**
      * Placement from a stored row. Legacy ClickHouse values (delivered / approved / rejected)
      * collapse to sold — the matching flag is restored by {@see LeadRepository}.

@@ -59,7 +59,15 @@
           <UiButton v-if="isBuyer" variant="outline" @click="offer(item)">Create offer</UiButton>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">{{ empty }}</div>
+          <TableFilterEmpty
+            noun="caps"
+            unit="cap"
+            :filtered="filtering"
+            empty-icon="mdi-speedometer"
+            empty-title="No open caps"
+            :empty-text="isBuyer ? 'Approved caps for today and tomorrow show up here.' : 'Approved caps for today, tomorrow and the warehouse show up here.'"
+            @reset="clearFilters"
+          />
         </template>
       </UiDataTable>
     </UiTableCard>
@@ -79,6 +87,7 @@ import { computed, onMounted, ref } from 'vue'
 import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import OfferFormDialog from '@/components/OfferFormDialog.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiDateField from '@/components/ui/UiDateField.vue'
@@ -158,8 +167,6 @@ const rows = computed(() => filtered.value.map((cap) => ({
   ...cap,
   key: `${cap.presetId}|${cap.paymentModel}|${cap.geo}|${cap.serviceOn ?? 'stock'}`,
 })))
-
-const empty = computed(() => filtering.value && listed.value.length > 0 ? 'Нет кап по этим фильтрам' : 'Открытых кап нет')
 
 function exportCsv(): void {
   exportTableCsv('caps.csv', headers.value, rows.value, capExportCell)

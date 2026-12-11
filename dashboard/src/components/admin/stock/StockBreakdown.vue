@@ -65,6 +65,7 @@ const props = defineProps<{
   stats: LotStats[]
   segments: AgeSegment[]
   active: string | null
+  supplierNames?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -90,7 +91,7 @@ function keyOf(item: LotStats): string {
 
 function titleOf(key: string): string {
   if (by.value === 'country') return countryName(key)
-  if (by.value === 'supplier') return demo.account(key)?.name ?? 'Unknown supplier'
+  if (by.value === 'supplier') return props.supplierNames?.[key] ?? demo.account(key)?.name ?? 'Unknown supplier'
   return key
 }
 

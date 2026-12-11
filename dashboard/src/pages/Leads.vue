@@ -440,7 +440,14 @@
           </div>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">{{ isBuyer ? 'No leads yet' : 'No purchased leads yet' }}</div>
+          <TableFilterEmpty
+            :noun="isBuyer ? 'leads' : 'purchased leads'"
+            :unit="isBuyer ? 'lead' : 'purchased lead'"
+            :filtered="activeFilterCount > 0"
+            empty-icon="mdi-account-multiple-outline"
+            :empty-title="isBuyer ? 'No leads yet' : 'No purchased leads yet'"
+            @reset="resetFilters"
+          />
         </template>
         <template #bottom>
           <UiTablePagination
@@ -477,6 +484,7 @@ import ReviewPresetDialog from '@/components/ReviewPresetDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -579,6 +587,7 @@ const depositFilterItems = [
 const statusFilterItems = [
   { title: 'In stock', value: 'in_stock' },
   { title: 'Sold', value: 'sold' },
+  { title: 'Removed', value: 'removed' },
 ]
 
 const advancedFiltersCount = computed(() => {
@@ -818,6 +827,7 @@ const statusLabels: Record<string, string> = {
   new: 'New',
   sold: 'Sold',
   in_stock: 'In stock',
+  removed: 'Removed',
 }
 
 

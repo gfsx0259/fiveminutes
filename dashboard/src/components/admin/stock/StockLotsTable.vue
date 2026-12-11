@@ -144,6 +144,7 @@ interface LotRow {
 
 const props = defineProps<{
   stats: LotStats[]
+  supplierNames?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -190,7 +191,7 @@ function rowProps({ item }: { item: LotRow }): Record<string, unknown> {
 }
 
 function supplierName(id: string): string {
-  return demo.account(id)?.name ?? 'Unknown supplier'
+  return props.supplierNames?.[id] ?? demo.account(id)?.name ?? 'Unknown supplier'
 }
 
 function menuOf(stats: LotStats): UiActionMenuItem[] {

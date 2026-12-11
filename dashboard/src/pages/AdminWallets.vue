@@ -31,9 +31,14 @@
       <p class="wallets__count">{{ shown.length }} of {{ all.length }} wallets<template v-if="filter.shared"> · shared addresses are listed together</template></p>
       <WalletsTable :rows="shown" :list="mobile || tablet" @approve="actions.approve" @reject="actions.startReject" @suspicious="actions.toggleSuspicious" @open="openId = $event.id">
         <template #empty>
-          <UiEmpty icon="mdi-wallet-outline" title="No wallets match" text="Try another address or clear the filters." compact plain>
-            <UiButton variant="outline" icon="mdi-refresh" @click="reset">Reset filters</UiButton>
-          </UiEmpty>
+          <TableFilterEmpty
+            noun="wallets"
+            unit="wallet"
+            filtered
+            empty-icon="mdi-wallet-outline"
+            filter-text="Try another address or clear the filters."
+            @reset="reset"
+          />
         </template>
       </WalletsTable>
     </UiTableCard>
@@ -54,8 +59,8 @@ import WalletSheet from '@/components/admin/wallets/WalletSheet.vue'
 import WalletsTable from '@/components/admin/wallets/WalletsTable.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiFilterChips from '@/components/ui/UiFilterChips.vue'
 import UiSearch from '@/components/ui/UiSearch.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'

@@ -157,9 +157,15 @@
           </tbody>
         </table>
         <div v-if="!market.loading && filtered.length === 0" class="demands-empty">
-          <strong>No demands found</strong>
-          <p>Try a different filter or tab.</p>
-          <UiButton variant="outline" @click="clearFilters">Clear filters</UiButton>
+          <TableFilterEmpty
+            noun="demands"
+            unit="demand"
+            :filtered="activeFilterCount > 0"
+            empty-icon="mdi-handshake-outline"
+            empty-title="No demands yet"
+            empty-text="Partner requests for traffic show up here. Accept one and say how many leads you will supply."
+            @reset="clearFilters"
+          />
         </div>
       </div>
 
@@ -279,6 +285,7 @@ import CountryPick from '@/components/CountryPick.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -963,17 +970,7 @@ onMounted(() => {
 }
 
 .demands-empty {
-  color: #464d78;
-  display: grid;
-  font-size: 13px;
-  gap: 10px;
-  justify-items: center;
-  padding: 28px 14px 18px;
-  text-align: center;
-}
-
-.demands-empty strong {
-  color: #10132d;
+  padding: 8px 0;
 }
 
 .demands-dialog {
