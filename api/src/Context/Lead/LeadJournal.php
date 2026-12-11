@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
+use App\Context\Market\Markup;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
@@ -12,6 +13,7 @@ use App\Context\Team\TeamOrders;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
+use App\Context\Wallet\LeadPayouts;
 use App\Value\MetaMap;
 
 final readonly class LeadJournal
@@ -23,6 +25,8 @@ final readonly class LeadJournal
         private LiveDayInjectStore $liveInject,
         private TeamOrders $teamOrders,
         private TeamAssets $teamAssets,
+        private LeadConversionNoteRepository $notes,
+        private LeadPayouts $payouts,
     ) {}
 
     /**
@@ -50,9 +54,26 @@ final readonly class LeadJournal
         $overlay = $user->getRole() === UserRole::Admin
             ? $this->liveInject->overlayByLeadUuids(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList))
             : [];
+        $reasons = $this->reasons($leadList);
+        $paid = match ($user->getRole()) {
+            UserRole::Admin => $this->payouts->ofOrganization($organizationId),
+            UserRole::Buyer => $this->payouts->ofOrganization($organizationId, $user->getId()),
+            UserRole::Partner => [],
+        };
+        $pricing = [];
         $rows = [];
         foreach ($leadList as $lead) {
-            $rows[] = $this->row($lead, $emails, $seat, $overlay[$lead->getUuid()] ?? null);
+            $sellerId = $lead->getSellerId();
+            $markup = $pricing[$sellerId ?? ''] ??= $this->markup->forSale($organizationId, $sellerId);
+            $rows[] = $this->row(
+                $lead,
+                $emails,
+                $seat,
+                $markup,
+                $paid[$lead->getUuid()] ?? null,
+                $overlay[$lead->getUuid()] ?? null,
+                $reasons[$lead->getUuid()] ?? '',
+            );
         }
 
         return $rows;
@@ -73,7 +94,15 @@ final readonly class LeadJournal
             ? $this->liveInject->overlayByLeadUuids([$uuid])[$uuid] ?? null
             : null;
 
-        return $this->row($lead, $this->emails($user->getOrganizationId()), $seat, $overlay);
+        return $this->row(
+            $lead,
+            $this->emails($user->getOrganizationId()),
+            $seat,
+            $this->markup->forSale($user->getOrganizationId(), $lead->getSellerId()),
+            $this->payouts->ofLead($uuid),
+            $overlay,
+            $this->reasons([$lead])[$uuid] ?? '',
+        );
     }
 
     private function seesTeam(Seat $seat, Lead $lead): bool
@@ -99,14 +128,39 @@ final readonly class LeadJournal
     }
 
     /**
+     * @param list<Lead> $leads
+     * @return array<string, string>
+     */
+    private function reasons(array $leads): array
+    {
+        $rejected = [];
+        foreach ($leads as $lead) {
+            if ($lead->getStatus() === LeadStatus::Rejected) {
+                $rejected[] = $lead->getUuid();
+            }
+        }
+        $reasons = [];
+        foreach ($this->notes->rejectionsOf($rejected) as $note) {
+            $reasons[$note->getLeadUuid()] = $note->getReason();
+        }
+
+        return $reasons;
+    }
+
+    /**
      * @param array<string, string> $emails
+     * @param ?array{status: string, due_at: string, order_id: string} $inject
      * @return array<string, mixed>
      */
-    /**
-     * @param ?array{status: string, due_at: string, order_id: string} $inject
-     */
-    private function row(Lead $lead, array $emails, Seat $seat, ?array $inject = null): array
-    {
+    private function row(
+        Lead $lead,
+        array $emails,
+        Seat $seat,
+        Markup $pricing,
+        ?int $paidCents,
+        ?array $inject = null,
+        string $rejectReason = '',
+    ): array {
         $viewer = $seat->getAccount();
         $sellerId = $lead->getSellerId();
 
@@ -141,17 +195,17 @@ final readonly class LeadJournal
             'deliveryError' => $lead->hasDeliveryError(),
             'clientStatus' => $lead->getClientStatus(),
             'clientDeposit' => $lead->hasClientDeposit(),
+            'rejectReason' => $rejectReason,
         ];
 
-        $pricing = $this->markup->forOrganization($viewer->getOrganizationId());
         $catalogCents = $lead->getPriceCents();
-        $row['buyerNetCents'] = $pricing->buyerNetCents($catalogCents);
+        $row['buyerNetCents'] = $paidCents ?? $pricing->buyerNetCents($catalogCents);
 
         if ($viewer->getRole() === UserRole::Partner) {
             $row['partnerPriceCents'] = $pricing->partnerPriceCents($catalogCents);
         }
         if ($viewer->getRole() === UserRole::Admin) {
-            $row['platformFeeCents'] = $pricing->platformFeeCents($catalogCents);
+            $row['platformFeeCents'] = $paidCents === null ? $pricing->platformFeeCents($catalogCents) : $catalogCents - $paidCents;
             if ($inject !== null) {
                 $row['liveInjectStatus'] = $inject['status'];
                 $row['liveInjectDueAt'] = (new \DateTimeImmutable($inject['due_at']))->format(DATE_ATOM);

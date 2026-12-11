@@ -7,8 +7,11 @@ namespace App\Context\Wallet;
 use App\Clock;
 use App\Context\Lead\Lead;
 use App\Context\Lead\LeadStatus;
+use App\Context\Lead\Placement;
+use App\Context\Lead\PlacementRepository;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\PaymentModel;
+use App\Context\Organization\Organization;
 use App\Context\Organization\OrganizationRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -28,92 +31,39 @@ final readonly class SettlementDesk
         private Clock $clock,
         private EntityManagerInterface $entityManager,
         private WalletLock $lock,
+        private PartnerFunds $funds,
+        private PlacementRepository $placements,
     ) {}
 
     public function assertPartnerCanAfford(User $partner, Money $total): void
     {
-        if (!$partner->getBalance()->covers($total)) {
+        if (!$this->funds->covers($partner, $total)) {
             throw new InsufficientBalanceException('Your balance is not enough for this order');
         }
     }
 
     public function settleCplDelivered(Lead $lead): void
     {
-        $sellerId = $lead->getSellerId();
-        $orderId = $lead->getOrderId();
-        if ($sellerId === null || $orderId === null) {
-            throw new InvalidArgumentException('CPL settlement needs a sold lead');
-        }
+        $sellerId = $this->sellerOf($lead, 'CPL settlement needs a sold lead');
 
-        $this->lock->hold([$sellerId, $lead->getBuyerId(), $lead->getOrganizationId()], function () use ($lead, $sellerId, $orderId): void {
-            if ($this->claims->exists($lead->getUuid(), SettlementKind::CplDelivered)) {
-                return;
-            }
-
-            $catalog = new Money($lead->getPriceCents());
-            $pricing = $this->markup->forOrganization($lead->getOrganizationId());
-            $fee = new Money($pricing->platformFeeCents($catalog->cents()));
-            $net = new Money($pricing->buyerNetCents($catalog->cents()));
-
-            $partner = $this->requireUser($sellerId);
-            $buyer = $this->requireUser($lead->getBuyerId());
-            $organization = $this->requireOrganization($lead->getOrganizationId());
-
-            $this->entityManager->persist(new WalletSettlementClaim(
-                $lead->getUuid(),
-                SettlementKind::CplDelivered->value,
-                $this->clock->now(),
-            ));
-
-            $this->ledger->debitUser($partner, $catalog, TransactionKind::PartnerLeadCharge, $lead->getUuid(), $orderId);
-            $this->ledger->creditUser($buyer, $net, TransactionKind::BuyerLeadCredit, $lead->getUuid(), $orderId);
-            if ($fee->cents() > 0) {
-                $this->ledger->creditOrganization(
-                    $organization,
-                    $fee,
-                    TransactionKind::OrgPlatformFee,
-                    $lead->getUuid(),
-                    $orderId,
-                );
-            }
-            $this->ledger->flush();
-        });
+        $this->lock->hold(
+            [$sellerId, $lead->getBuyerId(), $lead->getOrganizationId()],
+            fn () => $this->deliver($lead, $sellerId),
+        );
     }
 
     public function settleCpaSold(Lead $lead): void
     {
-        $sellerId = $lead->getSellerId();
-        $orderId = $lead->getOrderId();
-        if ($sellerId === null || $orderId === null) {
-            throw new InvalidArgumentException('CPA partner charge needs a sold lead');
-        }
+        $sellerId = $this->sellerOf($lead, 'CPA partner charge needs a sold lead');
 
-        $this->lock->hold([$sellerId], function () use ($lead, $sellerId, $orderId): void {
-            if ($this->claims->exists($lead->getUuid(), SettlementKind::CpaPartnerCharge)) {
-                return;
-            }
-
-            $catalog = new Money($lead->getPriceCents());
-            $partner = $this->requireUser($sellerId);
-
-            $this->entityManager->persist(new WalletSettlementClaim(
-                $lead->getUuid(),
-                SettlementKind::CpaPartnerCharge->value,
-                $this->clock->now(),
-            ));
-            $this->ledger->debitUser($partner, $catalog, TransactionKind::PartnerLeadCharge, $lead->getUuid(), $orderId);
-            $this->ledger->flush();
-        });
+        $this->lock->hold([$sellerId], fn () => $this->charge($lead, $sellerId));
     }
 
     public function settleCpaApproved(Lead $lead): void
     {
-        $orderId = $lead->getOrderId();
-        if ($orderId === null) {
-            throw new InvalidArgumentException('CPA approval needs a sold lead');
-        }
+        $sellerId = $this->sellerOf($lead, 'CPA approval needs a sold lead');
 
-        $this->lock->hold([$lead->getBuyerId(), $lead->getOrganizationId()], function () use ($lead, $orderId): void {
+        $this->lock->hold([$lead->getBuyerId(), $lead->getOrganizationId()], function () use ($lead, $sellerId): void {
             if ($this->claims->exists($lead->getUuid(), SettlementKind::CpaApprovedPayout)) {
                 return;
             }
@@ -121,45 +71,104 @@ final readonly class SettlementDesk
                 throw new DomainException('CPA payout before partner charge');
             }
 
-            $catalog = new Money($lead->getPriceCents());
-            $pricing = $this->markup->forOrganization($lead->getOrganizationId());
-            $fee = new Money($pricing->platformFeeCents($catalog->cents()));
-            $net = new Money($pricing->buyerNetCents($catalog->cents()));
-
-            $buyer = $this->requireUser($lead->getBuyerId());
-            $organization = $this->requireOrganization($lead->getOrganizationId());
-
-            $this->entityManager->persist(new WalletSettlementClaim(
-                $lead->getUuid(),
-                SettlementKind::CpaApprovedPayout->value,
-                $this->clock->now(),
-            ));
-            $this->ledger->creditUser($buyer, $net, TransactionKind::BuyerLeadCredit, $lead->getUuid(), $orderId);
-            if ($fee->cents() > 0) {
-                $this->ledger->creditOrganization(
-                    $organization,
-                    $fee,
-                    TransactionKind::OrgPlatformFee,
-                    $lead->getUuid(),
-                    $orderId,
-                );
-            }
+            $this->claim($lead, SettlementKind::CpaApprovedPayout);
+            $this->payOut($lead, $sellerId);
             $this->ledger->flush();
         });
     }
 
     public function settleStockLead(Lead $sold, PaymentModel $model): Lead
     {
+        $sellerId = $this->sellerOf($sold, 'Stock settlement needs a sold lead');
         if ($model === PaymentModel::Cpl) {
             $delivered = $sold->withStatus(LeadStatus::Delivered, $this->clock);
-            $this->settleCplDelivered($delivered);
+            $this->deliver($delivered, $sellerId);
 
             return $delivered;
         }
 
-        $this->settleCpaSold($sold);
+        $this->charge($sold, $sellerId);
 
         return $sold;
+    }
+
+    private function deliver(Lead $lead, string $sellerId): void
+    {
+        if ($this->claims->exists($lead->getUuid(), SettlementKind::CplDelivered)) {
+            return;
+        }
+
+        $this->claim($lead, SettlementKind::CplDelivered);
+        $this->debit($lead, $sellerId);
+        $this->payOut($lead, $sellerId);
+        $this->ledger->flush();
+    }
+
+    private function charge(Lead $lead, string $sellerId): void
+    {
+        if ($this->claims->exists($lead->getUuid(), SettlementKind::CpaPartnerCharge)) {
+            return;
+        }
+
+        $this->claim($lead, SettlementKind::CpaPartnerCharge);
+        $this->debit($lead, $sellerId);
+        $this->ledger->flush();
+    }
+
+    private function claim(Lead $lead, SettlementKind $kind): void
+    {
+        $this->entityManager->persist(new WalletSettlementClaim($lead->getUuid(), $kind->value, $this->clock->now()));
+    }
+
+    private function debit(Lead $lead, string $sellerId): void
+    {
+        $this->ledger->debitUser(
+            $this->requireUser($sellerId),
+            new Money($lead->getPriceCents()),
+            TransactionKind::PartnerLeadCharge,
+            $lead->getUuid(),
+            $lead->getOrderId(),
+        );
+        $placement = $this->lock->fresh($this->placements, $lead->getUuid());
+        if ($placement instanceof Placement) {
+            $placement->charge($this->clock->now());
+            $this->entityManager->persist($placement);
+        }
+    }
+
+    private function payOut(Lead $lead, string $sellerId): void
+    {
+        $pricing = $this->markup->forSale($lead->getOrganizationId(), $sellerId);
+        $fee = $pricing->platformFeeCents($lead->getPriceCents());
+        $net = $pricing->buyerNetCents($lead->getPriceCents());
+        if ($net > 0) {
+            $this->ledger->creditUser(
+                $this->requireUser($lead->getBuyerId()),
+                new Money($net),
+                TransactionKind::BuyerLeadCredit,
+                $lead->getUuid(),
+                $lead->getOrderId(),
+            );
+        }
+        if ($fee > 0) {
+            $this->ledger->creditOrganization(
+                $this->requireOrganization($lead->getOrganizationId()),
+                new Money($fee),
+                TransactionKind::OrgPlatformFee,
+                $lead->getUuid(),
+                $lead->getOrderId(),
+            );
+        }
+    }
+
+    private function sellerOf(Lead $lead, string $message): string
+    {
+        $sellerId = $lead->getSellerId();
+        if ($sellerId === null || $lead->getOrderId() === null) {
+            throw new InvalidArgumentException($message);
+        }
+
+        return $sellerId;
     }
 
     private function requireUser(string $id): User
@@ -172,10 +181,10 @@ final readonly class SettlementDesk
         return $user;
     }
 
-    private function requireOrganization(string $id): \App\Context\Organization\Organization
+    private function requireOrganization(string $id): Organization
     {
         $organization = $this->lock->fresh($this->organizations, $id);
-        if (!$organization instanceof \App\Context\Organization\Organization) {
+        if (!$organization instanceof Organization) {
             throw new DomainException('Organization was not found for settlement');
         }
 

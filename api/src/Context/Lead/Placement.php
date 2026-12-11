@@ -7,22 +7,29 @@ namespace App\Context\Lead;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use DateTimeInterface;
+use DomainException;
 use InvalidArgumentException;
 
 #[Entity(repository: PlacementRepository::class, table: 'lead_placements')]
 class Placement
 {
+    #[Column(type: 'datetime', name: 'charged_at', nullable: true, typecast: 'datetime')]
+    private ?DateTimeInterface $chargedAt = null;
+
+    #[Column(type: 'datetime', name: 'announced_at', nullable: true, typecast: 'datetime')]
+    private ?DateTimeInterface $announcedAt = null;
+
     public function __construct(
         #[Column(type: 'uuid', primary: true, name: 'lead_uuid')]
         private readonly string $leadUuid,
         #[Column(type: 'uuid', name: 'order_id', nullable: true)]
-        private readonly ?string $orderId,
+        private ?string $orderId,
         #[Column(type: 'uuid', name: 'seller_id', nullable: true)]
-        private readonly ?string $sellerId,
+        private ?string $sellerId,
         #[Column(type: 'integer', name: 'price_cents', typecast: 'int')]
-        private readonly int $priceCents,
+        private int $priceCents,
         #[Column(type: 'datetime', name: 'sold_at', nullable: true, typecast: 'datetime')]
-        private readonly ?DateTimeInterface $soldAt,
+        private ?DateTimeInterface $soldAt,
         #[Column(type: 'datetime', name: 'created_at', typecast: 'datetime')]
         private readonly DateTimeInterface $createdAt,
     ) {
@@ -63,5 +70,44 @@ class Placement
     public function getCreatedAt(): DateTimeInterface
     {
         return $this->createdAt;
+    }
+
+    public function isSold(): bool
+    {
+        return $this->orderId !== null;
+    }
+
+    public function isCharged(): bool
+    {
+        return $this->chargedAt !== null;
+    }
+
+    public function isAnnounced(): bool
+    {
+        return $this->announcedAt !== null;
+    }
+
+    public function sell(string $orderId, string $sellerId, int $priceCents, DateTimeInterface $at): void
+    {
+        if ($this->isSold()) {
+            throw new DomainException('Lead is already sold');
+        }
+        if ($priceCents <= 0) {
+            throw new InvalidArgumentException('Price must be positive');
+        }
+        $this->orderId = $orderId;
+        $this->sellerId = $sellerId;
+        $this->priceCents = $priceCents;
+        $this->soldAt = $at;
+    }
+
+    public function charge(DateTimeInterface $at): void
+    {
+        $this->chargedAt ??= $at;
+    }
+
+    public function announce(DateTimeInterface $at): void
+    {
+        $this->announcedAt ??= $at;
     }
 }

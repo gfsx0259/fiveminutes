@@ -4,46 +4,23 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
+use App\Infrastructure\Kafka\Inbox;
 use App\Infrastructure\Kafka\KafkaConsumer;
-use App\Infrastructure\Kafka\KafkaMessage;
-use InvalidArgumentException;
-use JsonException;
 
-final class LeadInbox
+/**
+ * @extends Inbox<Lead>
+ */
+final class LeadInbox extends Inbox
 {
-    private ?KafkaMessage $pending = null;
-
     public function __construct(
-        private readonly KafkaConsumer $consumer,
+        KafkaConsumer $consumer,
         private readonly MinedLeadMessage $message,
-    ) {}
-
-    public function pull(): ?Lead
-    {
-        $message = $this->consumer->consume();
-        if ($message === null || $message->value === null || $message->value === '') {
-            return null;
-        }
-
-        try {
-            $lead = $this->message->decode($message->value);
-        } catch (JsonException | InvalidArgumentException $exception) {
-            $this->consumer->ack($message);
-            throw new InvalidArgumentException($exception->getMessage(), 0, $exception);
-        }
-
-        $this->pending = $message;
-
-        return $lead;
+    ) {
+        parent::__construct($consumer);
     }
 
-    public function ack(): void
+    protected function decode(string $payload): Lead
     {
-        if ($this->pending === null) {
-            return;
-        }
-
-        $this->consumer->ack($this->pending);
-        $this->pending = null;
+        return $this->message->decode($payload);
     }
 }

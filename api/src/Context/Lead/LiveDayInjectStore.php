@@ -125,6 +125,14 @@ final readonly class LiveDayInjectStore
         ], $rows);
     }
 
+    public function reschedule(int $id): void
+    {
+        $this->db->database()->execute(
+            'UPDATE live_day_inject_items SET status = ? WHERE id = ?',
+            [LiveDayInjectStatus::Scheduled->value, $id],
+        );
+    }
+
     public function markFailed(int $id): void
     {
         $this->db->database()->execute(

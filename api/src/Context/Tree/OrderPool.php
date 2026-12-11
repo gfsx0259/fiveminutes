@@ -8,6 +8,8 @@ use App\Context\Market\CallWindow;
 use App\Context\Market\Order;
 use App\Value\MetaMap;
 use DateTimeImmutable;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Redis;
 
 final readonly class OrderPool
@@ -23,20 +25,15 @@ final readonly class OrderPool
     {
         $organizationId = $order->getOrganizationId();
         $pool = $this->keys->pool($organizationId, $order->getPresetId());
-        $data = $this->keys->data($organizationId, $order->getId());
         if (!$order->hasRoom()) {
-            $this->redis->del($data);
-            $this->redis->sRem($pool, $order->getId());
-            if ((int) $this->redis->sCard($pool) === 0) {
-                $this->redis->del($pool);
-            }
+            $this->remove($organizationId, $order->getPresetId(), $order->getId());
 
             return;
         }
 
         $window = new CallWindow($order->getOpensAt(), $order->getClosesAt());
         $serviceOn = $order->getServiceOn();
-        $this->redis->hMSet($data, [
+        $this->redis->hMSet($this->keys->data($organizationId, $order->getId()), [
             'partner_id' => $order->getPartnerId(),
             'preset_id' => $order->getPresetId(),
             'rate' => (string) $order->getPriceCents(),
@@ -62,6 +59,40 @@ final readonly class OrderPool
         if ($left < 0) {
             $this->redis->set($key, '0');
         }
+    }
+
+    public function remove(string $organizationId, string $presetId, string $orderId): void
+    {
+        $this->redis->del($this->keys->data($organizationId, $orderId));
+        $this->redis->sRem($this->keys->pool($organizationId, $presetId), $orderId);
+    }
+
+    public function forget(string $organizationId, string $orderId): void
+    {
+        $presetId = $this->redis->hGet($this->keys->data($organizationId, $orderId), 'preset_id');
+        if (is_string($presetId) && $presetId !== '') {
+            $this->remove($organizationId, $presetId, $orderId);
+        }
+    }
+
+    /**
+     * @return Collection<int, PooledOrder>
+     */
+    public function members(string $organizationId): Collection
+    {
+        $members = [];
+        $cursor = null;
+        do {
+            $pools = $this->redis->scan($cursor, $this->keys->pool($organizationId, '*'), 500);
+            foreach (is_array($pools) ? $pools : [] as $pool) {
+                $presetId = $this->keys->presetOf($organizationId, (string) $pool);
+                foreach ($this->redis->sMembers((string) $pool) as $orderId) {
+                    $members[$presetId . $orderId] = new PooledOrder($presetId, (string) $orderId);
+                }
+            }
+        } while ((int) $cursor !== 0);
+
+        return new ArrayCollection(array_values($members));
     }
 
     public function localDay(DateTimeImmutable $at): int

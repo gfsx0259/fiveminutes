@@ -8,6 +8,7 @@ use App\Context\Team\TeamBudget;
 use App\Context\Team\TeamUnitRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
+use App\Infrastructure\Heartbeat;
 use Cycle\ORM\ORMInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -18,6 +19,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand('team:budget-alerts', 'Warns team leads when a team budget reaches 80% and 100%')]
 final class TeamBudgetAlertsCommand extends Command
 {
+    use Heartbeat;
+
     public function __construct(
         private readonly TeamUnitRepository $units,
         private readonly UserRepository $users,
@@ -38,6 +41,7 @@ final class TeamBudgetAlertsCommand extends Command
         $output->writeln('Team budget alerts');
         $pause = max(5, (int) $input->getOption('every'));
         do {
+            $this->beat();
             $this->orm->getHeap()->clean();
             $sent = 0;
             foreach ($this->units->budgetedAccountIds() as $accountId) {

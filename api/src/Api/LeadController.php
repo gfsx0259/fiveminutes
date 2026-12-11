@@ -12,10 +12,12 @@ use App\Context\Lead\Intake;
 use App\Context\Lead\LeadConversionDesk;
 use App\Context\Lead\LeadCsv;
 use App\Context\Lead\LeadJournal;
-use App\Context\Lead\LeadPartnerDeliveryDesk;
 use App\Context\Lead\LeadRejectedException;
+use App\Context\Lead\LeadStateException;
 use App\Context\Lead\UnknownApiKeyException;
 use App\Context\Team\Permission;
+use App\Context\User\AccountBlockedException;
+use App\Context\User\AccountPausedException;
 use App\Context\User\NotBuyerException;
 use DomainException;
 use InvalidArgumentException;
@@ -32,7 +34,6 @@ final readonly class LeadController
         private Intake $intake,
         private LeadJournal $journal,
         private LeadConversionDesk $conversions,
-        private LeadPartnerDeliveryDesk $partnerDelivery,
         private CurrentUser $currentUser,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
@@ -48,7 +49,7 @@ final readonly class LeadController
             $lead = $this->intake->accept($token, is_array($body) ? $body : []);
         } catch (UnknownApiKeyException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 401);
-        } catch (NotBuyerException $exception) {
+        } catch (NotBuyerException | AccountPausedException | AccountBlockedException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         } catch (LeadRejectedException $exception) {
             return $this->responses->createResponse(['errors' => $exception->errors()], 400);
@@ -80,7 +81,7 @@ final readonly class LeadController
             $lead = $this->intake->accept($token, $query);
         } catch (UnknownApiKeyException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 401);
-        } catch (NotBuyerException $exception) {
+        } catch (NotBuyerException | AccountPausedException | AccountBlockedException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         } catch (LeadRejectedException $exception) {
             return $this->responses->createResponse(['errors' => $exception->errors()], 400);
@@ -108,7 +109,7 @@ final readonly class LeadController
             $result = $this->intake->acceptMany($this->bearer(), LeadCsv::rows($csv));
         } catch (UnknownApiKeyException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 401);
-        } catch (NotBuyerException $exception) {
+        } catch (NotBuyerException | AccountPausedException | AccountBlockedException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         } catch (LeadRejectedException $exception) {
             return $this->responses->createResponse(['errors' => $exception->errors()], 400);
@@ -161,9 +162,9 @@ final readonly class LeadController
         return $this->convert(fn ($user, $uuid) => $this->conversions->reject($user, $uuid, $form->reason()));
     }
 
-    public function deliver(): ResponseInterface
+    public function reopen(): ResponseInterface
     {
-        return $this->convert(fn ($user, $uuid) => $this->partnerDelivery->mockDeliver($user, $uuid));
+        return $this->convert(fn ($user, $uuid) => $this->conversions->reopen($user, $uuid));
     }
 
     private function bearer(): string
@@ -202,6 +203,9 @@ final readonly class LeadController
         }
         if ($exception instanceof InvalidArgumentException) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 400);
+        }
+        if ($exception instanceof LeadStateException) {
+            return $this->responses->createResponse(['error' => $exception->getMessage()], 409);
         }
         if ($exception instanceof NoAccountException || $exception instanceof DomainException) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);

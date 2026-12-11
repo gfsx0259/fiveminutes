@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Wallet;
 
 use App\Infrastructure\Kafka\KafkaConsumer;
-use InvalidArgumentException;
-use JsonException;
+use Throwable;
 
 final readonly class SettlementInbox
 {
@@ -21,10 +20,8 @@ final readonly class SettlementInbox
 
         try {
             $payload = LeadSettlementMessage::decode($message->value);
-        } catch (JsonException | InvalidArgumentException $exception) {
-            $this->consumer->ack($message);
-
-            throw new InvalidArgumentException($exception->getMessage(), 0, $exception);
+        } catch (Throwable $exception) {
+            $payload = $exception;
         }
 
         return new SettlementInboxItem($payload, $this->consumer, $message);
