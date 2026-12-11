@@ -51,14 +51,14 @@ const dates = computed(() => [
   { title: `Tomorrow · ${shown(utcDay(1))}`, value: utcDay(1) },
 ])
 
-const presetItems = computed(() => market.presets.map((preset) => ({
+const presetItems = computed(() => market.activePresets.map((preset) => ({
   title: `${flag(preset.country)} ${preset.country} · ${verticalLabel(preset.vertical)} · ${trafficLabel(preset.trafficSource)} · ${modelLabel(preset.paymentModel)} · base ${dollars(preset.basePriceCents / 100)}`,
   value: preset.id,
 })))
 
 watch(open, (value) => {
   if (!value) return
-  if (market.presets.length === 0) void market.loadPresets()
+  if (market.activePresets.length === 0) void market.loadPresets()
   formError.value = ''
   presetId.value = props.initialPresetId ?? null
   volume.value = props.initialVolume || '10'
@@ -77,9 +77,9 @@ function utcDay(offset: number): string {
 }
 
 async function create(): Promise<void> {
-  const preset = market.presets.find((item) => item.id === presetId.value)
+  const preset = market.activePresets.find((item) => item.id === presetId.value)
   if (!preset) {
-    formError.value = 'Выберите пресет'
+    formError.value = 'Choose a preset'
     return
   }
   busy.value = true
@@ -94,7 +94,7 @@ async function create(): Promise<void> {
     })
     open.value = false
   } catch (error) {
-    formError.value = error instanceof Error ? error.message : 'Предложение не создалось'
+    formError.value = error instanceof Error ? error.message : 'The offer was not created'
   } finally {
     busy.value = false
   }

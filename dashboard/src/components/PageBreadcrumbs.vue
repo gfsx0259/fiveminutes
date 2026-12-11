@@ -23,7 +23,7 @@ const crumb = computed(() => {
     ? 'Partner Cabinet'
     : role === 'admin'
       ? 'Admin'
-      : 'Buyer cabinet'
+      : 'Affiliate cabinet'
 
   const current = routePageTitle(path, role)
   if (!current) {

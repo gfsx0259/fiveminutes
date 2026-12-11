@@ -58,6 +58,17 @@
       :conversion="matchedPreset.cr"
     />
 
+    <UiField v-if="isAdminOrder" label="Partner company *" icon="mdi-domain" :error="fieldErrors.partner">
+      <UiSelect
+        v-model="partnerId"
+        :items="partnerItems"
+        placeholder="Choose who the order is for"
+        searchable
+        search-placeholder="Search company or e-mail"
+        conceal-field-icon
+      />
+    </UiField>
+
     <template v-if="!fieldsLocked">
       <UiField
         label="Vertical *"
@@ -245,6 +256,7 @@ import { dollars } from '@/money'
 import type { StockBuyZone } from '@/stockModalIntent'
 import { orderDisplayId, presetDisplayId } from '@/orderDisplay'
 import { useMarketStore, type PresetRow } from '@/stores/market'
+import { usePartnerCompanies } from '@/composables/usePartnerCompanies'
 import { useSessionStore } from '@/stores/session'
 import TeamField from '@/components/TeamField.vue'
 
@@ -335,7 +347,7 @@ function presetsMatching(partial: {
   country?: string | null
   trafficSource?: string | null
 }): PresetRow[] {
-  return market.presets.filter((preset) => {
+  return market.activePresets.filter((preset) => {
     if (partial.vertical && preset.vertical !== partial.vertical) {
       return false
     }
@@ -350,7 +362,7 @@ function presetsMatching(partial: {
 }
 
 const verticalItems = computed(() => {
-  const codes = new Set(market.presets.map((p) => p.vertical))
+  const codes = new Set(market.activePresets.map((p) => p.vertical))
   return verticals.filter((v) => codes.has(v.value))
 })
 
@@ -375,7 +387,7 @@ const trafficItems = computed(() => {
 
 const matchedPreset = computed(() => {
   if (props.initialPresetId) {
-    return market.presets.find((p) => p.id === props.initialPresetId)
+    return market.activePresets.find((p) => p.id === props.initialPresetId)
   }
   if (!vertical.value || !country.value || !trafficSource.value) {
     return undefined
@@ -425,13 +437,13 @@ async function syncFormToInitialPreset(): Promise<void> {
   if (!open.value) {
     return
   }
-  if (market.presets.length === 0) {
+  if (market.activePresets.length === 0) {
     await market.loadPresets()
   }
   formError.value = ''
   fieldErrors.value = {}
   const initial = props.initialPresetId
-    ? market.presets.find((p) => p.id === props.initialPresetId)
+    ? market.activePresets.find((p) => p.id === props.initialPresetId)
     : undefined
   if (props.initialPresetId) {
     if (!initial) {
@@ -465,6 +477,9 @@ async function syncFormToInitialPreset(): Promise<void> {
   applyLinkedFields()
 }
 
+const isAdminOrder = computed(() => session.payload?.user?.role === 'admin')
+const partnerId = ref<string | null>(null)
+const { items: partnerItems, ensure: ensurePartners } = usePartnerCompanies()
 const balanceCents = computed(() => session.spend?.cents ?? null)
 const teamId = ref<string | undefined>(undefined)
 const partnerId = ref<string | null>(null)
@@ -598,7 +613,7 @@ const priceCents = computed(() => {
   return Math.round(p * 100)
 })
 
-const showCheckoutSummary = computed(() => Boolean(matchedPreset.value) && volumeQty.value > 0 && priceCents.value > 0)
+const showCheckoutSummary = computed(() => !isAdminOrder.value && Boolean(matchedPreset.value) && volumeQty.value > 0 && priceCents.value > 0)
 
 function positiveNumber(raw: string): number {
   const parsed = Number(raw)
@@ -638,6 +653,9 @@ watch(open, (value) => {
   teamId.value = undefined
   partnerId.value = null
   stockNudgeDismissed.value = false
+  if (isAdminOrder.value) {
+    void ensurePartners()
+  }
   if (market.stock.length === 0) {
     void market.loadWarehouse()
   }
@@ -778,6 +796,10 @@ function validateForm(): PresetRow | null {
       'Select vertical, country and traffic source that match a catalog preset'
     fieldErrors.value = {}
     return null
+  }
+
+  if (isAdminOrder.value && !partnerId.value) {
+    errors.partner = 'Choose the partner company this order is for'
   }
 
   const qty = Number(volume.value)

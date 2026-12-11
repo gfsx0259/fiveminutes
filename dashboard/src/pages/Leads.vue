@@ -110,7 +110,7 @@
       <div
         v-show="filterPanelCompact || advancedOpen"
         class="leads-filters__advanced"
-        :class="{ 'leads-filters__advanced--partner': isPartner }"
+        :class="{ 'leads-filters__advanced--partner': isPartner, 'leads-filters__advanced--admin': isAdmin }"
       >
         <template v-if="isPartner">
           <UiLabeledField label="Status">
@@ -182,6 +182,12 @@
           </UiLabeledField>
         </template>
         <template v-else>
+          <UiLabeledField v-if="isAdmin" label="Partner">
+            <UiSelect v-model="filterPartner" :items="partnerFilterItems" placeholder="Any partner" empty-label="Any partner" searchable search-placeholder="Search partner" clearable />
+          </UiLabeledField>
+          <UiLabeledField v-if="isAdmin" label="Affiliate">
+            <UiSelect v-model="filterAffiliate" :items="affiliateFilterItems" placeholder="Any affiliate" empty-label="Any affiliate" searchable search-placeholder="Search affiliate" clearable />
+          </UiLabeledField>
           <UiLabeledField label="Phone">
             <UiInput v-model="filterPhone" placeholder="Contains…" />
           </UiLabeledField>
@@ -313,7 +319,7 @@
         </template>
         <template #item.status="{ item }">
           <StatusChip v-if="item.isTest" status="test" label="Test" />
-          <StatusChip v-else :status="item.status" :label="statusLabel(item.status ?? '')" />
+          <StatusChip v-else :status="item.status" :label="statusLabel(item.status ?? '')" :title="item.status === 'expired' ? EXPIRED_HINT : undefined" />
         </template>
         <template #item.partnerDelivery="{ item }">
           <StatusChip
@@ -426,6 +432,16 @@
                   Approve (deposit)
                 </button>
                 <button
+                  v-if="canRequest(item)"
+                  type="button"
+                  class="lead-row-menu__item"
+                  :disabled="acting === item.uuid"
+                  @click="requestLeadAgain(item)"
+                >
+                  <v-icon icon="mdi-reload" size="18" class="lead-row-menu__icon" />
+                  Request again
+                </button>
+                <button
                   v-if="leadCanConvert(item)"
                   type="button"
                   class="lead-row-menu__item"
@@ -499,7 +515,8 @@ import { prepareTableHeaders } from '@/tableHeaders'
 import { copyTextFromExportCell } from '@/tableCellCopy'
 import { useCompactTableActions, useFilterPanelCollapse } from '@/viewport'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
-import { showToast } from '@/composables/useToast'
+import { showErrorToast, showToast } from '@/composables/useToast'
+import { askAdminApprove, askRequestAgain, canRequestAgain, requestAgain } from '@/leadActions'
 import { downloadCsv } from '@/csv'
 import {
   trafficColor,
@@ -534,6 +551,8 @@ import { HIDDEN_CONTACT, useLeadStore, type CabinetLead } from '@/stores/leads'
 import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { useTableListLayout } from '@/composables/useTableListLayout'
+
+const EXPIRED_HINT = 'Nobody bought this lead in time, it left the stock'
 
 type LeadTableRow = CabinetLead & { vertical: string }
 
@@ -570,6 +589,8 @@ const filterName = ref('')
 const filterEmail = ref('')
 const filterClientStatus = ref('')
 const filterDeposit = ref<'yes' | 'no' | null>(null)
+const filterPartner = ref<string | null>(null)
+const filterAffiliate = ref<string | null>(null)
 /** The date a lead was bought on; the last week by default, null is "all time". */
 const period = ref<PeriodChoice | null>(defaultPeriod())
 const periodModel = computed<PeriodChoice>(() => period.value ?? defaultPeriod())
@@ -598,6 +619,12 @@ const advancedFiltersCount = computed(() => {
       + filterTraffics.value.length
   }
   let count = filterStatuses.value.length
+  if (filterPartner.value) {
+    count += 1
+  }
+  if (filterAffiliate.value) {
+    count += 1
+  }
   if (filterPhone.value.trim() !== '') {
     count += 1
   }
@@ -629,7 +656,7 @@ watch(advancedFiltersCount, (count) => {
 const leadLine = computed(() => {
   const role = session.payload?.user?.role
   let line = 'Leads you mined'
-  if (role === 'partner') line = 'Leads you purchased, client delivery, and feedback from your buyer.'
+  if (role === 'partner') line = 'Leads you purchased, client delivery, and the statuses from your CRM.'
   else if (role === 'admin') line = leadScope.value === 'review' ? 'Leads with no preset, waiting for an admin' : 'Leads of this organization'
   if (routeOrderFilter.value !== '') {
     return `${line} Filtered by order ${orderDisplayId(routeOrderFilter.value)}.`
@@ -769,6 +796,20 @@ watch(leadScope, () => {
 
 const verticalItems = computed(() => verticals.map((v) => ({ title: v.title, value: v.value })))
 
+function emailItems(pick: (lead: CabinetLead) => string | undefined | null): { title: string, value: string }[] {
+  const seen = new Set<string>()
+  for (const lead of leadStore.leads) {
+    const email = pick(lead)
+    if (email) {
+      seen.add(email)
+    }
+  }
+  return [...seen].sort((left, right) => left.localeCompare(right)).map((email) => ({ title: email, value: email }))
+}
+
+const partnerFilterItems = computed(() => emailItems((lead) => lead.sellerEmail))
+const affiliateFilterItems = computed(() => emailItems((lead) => lead.buyerEmail))
+
 const headers = computed(() => {
   const rows: { title: string; key: string; sortable?: boolean; width?: number; align?: 'start' | 'center' | 'end' }[] = [
     { title: 'Lead ID', key: 'leadId', sortable: false },
@@ -783,7 +824,7 @@ const headers = computed(() => {
   ]
   if (isAdmin.value) {
     rows.push(
-      { title: 'Buyer', key: 'buyerEmail' },
+      { title: 'Affiliate', key: 'buyerEmail' },
       { title: 'Partner', key: 'sellerEmail' },
       { title: 'Day inject', key: 'liveInject', align: 'center' },
     )
@@ -930,6 +971,12 @@ const filtered = computed(() => leadsForTable.value.filter((lead) => {
   if (!contains(lead.clientStatus ?? '', filterClientStatus.value)) {
     return false
   }
+  if (filterPartner.value && lead.sellerEmail !== filterPartner.value) {
+    return false
+  }
+  if (filterAffiliate.value && lead.buyerEmail !== filterAffiliate.value) {
+    return false
+  }
   if (filterDeposit.value === 'yes' && !lead.clientDeposit) {
     return false
   }
@@ -962,6 +1009,8 @@ function resetFilters(): void {
   filterEmail.value = ''
   filterClientStatus.value = ''
   filterDeposit.value = null
+  filterPartner.value = null
+  filterAffiliate.value = null
   period.value = defaultPeriod()
   zone.value = browserZone
   advancedOpen.value = false
@@ -1040,13 +1089,38 @@ async function copyLeadUuid(uuid: string): Promise<void> {
 }
 
 async function approveLeadRow(item: CabinetLead): Promise<void> {
+  if (isAdmin.value && !(await askAdminApprove(item))) {
+    return
+  }
   acting.value = item.uuid
   try {
     await apiPost<{ lead: CabinetLead }>(`/leads/${item.uuid}/approve`, {})
+    showToast('Lead approved')
     void leadStore.load()
     void session.load()
-  } catch {
-    // Conversion errors surface in the detail dialog if the user opens it.
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'The lead was not approved')
+  } finally {
+    acting.value = ''
+  }
+}
+
+function canRequest(item: CabinetLead): boolean {
+  const model = item.orderId ? market.orders.find((order) => order.id === item.orderId)?.paymentModel : undefined
+  return canRequestAgain(item, session.payload?.user?.role, model, session.can('leads.manage'))
+}
+
+async function requestLeadAgain(item: CabinetLead): Promise<void> {
+  if (!(await askRequestAgain())) {
+    return
+  }
+  acting.value = item.uuid
+  try {
+    await requestAgain(item.uuid)
+    showToast('The lead is waiting for your decision again')
+    void leadStore.load()
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'The lead was not requested again')
   } finally {
     acting.value = ''
   }
@@ -1082,7 +1156,7 @@ async function exportCsv(): Promise<void> {
     return
   }
   const header = isAdmin.value
-    ? ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Buyer', 'Partner', 'Day inject', 'Status']
+    ? ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Affiliate', 'Partner', 'Day inject', 'Status']
     : ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Status']
   downloadCsv('leads.csv', [header, ...filtered.value.map(csvRow)])
 }
@@ -1106,7 +1180,7 @@ function csvRow(lead: LeadTableRow): string[] {
       : '—'
     row.push(inject)
   }
-  row.push(lead.status ?? '')
+  row.push(statusLabel(lead.status ?? ''))
   return row
 }
 
@@ -1207,7 +1281,8 @@ onMounted(() => {
   width: 100%;
 }
 
-.leads-filters__advanced.leads-filters__advanced--partner {
+.leads-filters__advanced.leads-filters__advanced--partner,
+.leads-filters__advanced.leads-filters__advanced--admin {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -1406,7 +1481,8 @@ onMounted(() => {
   }
 
   .leads-filters__advanced,
-  .leads-filters__advanced.leads-filters__advanced--partner {
+  .leads-filters__advanced.leads-filters__advanced--partner,
+  .leads-filters__advanced.leads-filters__advanced--admin {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     order: 2;
     width: 100%;
@@ -1429,7 +1505,8 @@ onMounted(() => {
   }
 
   .leads-filters__advanced,
-  .leads-filters__advanced.leads-filters__advanced--partner {
+  .leads-filters__advanced.leads-filters__advanced--partner,
+  .leads-filters__advanced.leads-filters__advanced--admin {
     grid-template-columns: minmax(0, 1fr);
   }
 

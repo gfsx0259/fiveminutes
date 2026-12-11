@@ -138,7 +138,7 @@
     </svg>
 
     <div class="lm-sidebar__footer">
-      <span class="lm-role">{{ role }}</span>
+      <span class="lm-role">{{ roleName(role) || role }}</span>
       <div class="lm-sidebar__tools">
         <button v-if="role === 'partner' || role === 'buyer'" type="button" class="lm-help-button" title="Help" aria-label="Help" @click="helpOpen = true">
           <v-icon icon="mdi-lifebuoy" size="18" />
@@ -154,6 +154,7 @@
 </template>
 
 <script lang="ts" setup>
+import { roleName } from '@/roles'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { paletteShortcut, useCommandPalette } from '@/composables/useCommandPalette'
 import { useHelp } from '@/composables/useHelp'
@@ -268,7 +269,7 @@ const email = computed(() => {
   return traits?.email || session.payload?.user?.email || ''
 })
 
-const role = computed(() => session.payload?.user?.role || 'сессия')
+const role = computed(() => session.payload?.user?.role || 'session')
 
 watch(() => session.payload?.user?.role, (current) => {
   if (current === 'admin' && !fundsDesk.desk) void fundsDesk.load()
@@ -276,10 +277,11 @@ watch(() => session.payload?.user?.role, (current) => {
 
 const accountLine = computed(() => {
   const user = session.payload?.user
-  if (!user) return 'нет пользователя в организации'
-  const line = user.organization ? `${user.role} · ${user.organization.name}` : user.role
+  if (!user) return 'no user in the organization'
+  const title = roleName(user.role) || user.role
+  const line = user.organization ? `${title} · ${user.organization.name}` : title
   const path = session.payload?.member?.teamPath ?? []
-  if (path.length) return `${user.organization?.name ?? user.role} · ${path.join(' › ')}`
+  if (path.length) return `${user.organization?.name ?? title} · ${path.join(' › ')}`
   return session.payload?.member ? `${line} · team` : line
 })
 

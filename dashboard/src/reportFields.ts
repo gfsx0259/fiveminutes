@@ -131,7 +131,7 @@ export interface MetricView {
 const count = (value: number): string => value.toLocaleString('en-US')
 
 export const blocks: { key: MetricBlock, label: string, hint: string }[] = [
-  { key: 'market', label: 'Delivered by LeadMarket', hint: 'Does not depend on your statuses' },
+  { key: 'market', label: 'Delivered by Rider', hint: 'Does not depend on your statuses' },
   { key: 'own', label: 'Your statuses', hint: 'From the statuses you set on CPA leads' },
 ]
 
