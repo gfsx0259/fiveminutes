@@ -323,8 +323,8 @@ watch([accountId, () => route.query.tab], ([id, tab]) => {
   if (found) sheetTab.value = found
 }, { immediate: true })
 
-watch(accountId, (id) => {
-  if (!id || demo.account(id)) return
+watch([accountId, () => demo.ready], ([id, ready]) => {
+  if (!id || !ready || demo.account(id)) return
   showToast('This company does not exist any more')
   close()
 }, { immediate: true })

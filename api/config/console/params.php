@@ -19,6 +19,7 @@ use App\Command\DevShiftLeadShelfAgeCommand;
 use App\Command\DevStockCommand;
 use App\Command\DevTeamCommand;
 use App\Command\TeamBudgetAlertsCommand;
+use App\Command\UserCompanyCommand;
 
 return [
     'yiisoft/yii-console' => [
@@ -40,6 +41,7 @@ return [
             'dev:shift-shelf-age' => DevShiftLeadShelfAgeCommand::class,
             'dev:stock' => DevStockCommand::class,
             'dev:team' => DevTeamCommand::class,
+            'user:company' => UserCompanyCommand::class,
         ],
     ],
 ];

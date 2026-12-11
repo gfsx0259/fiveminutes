@@ -44,6 +44,8 @@ final readonly class UserController
                     'id' => $member->getId(),
                     'email' => $member->getEmail(),
                     'role' => $member->getRole()->value,
+                    'company' => $member->company(),
+                    'createdAt' => $member->getCreatedAt()->format(DATE_ATOM),
                 ];
             }
 

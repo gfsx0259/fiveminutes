@@ -734,6 +734,8 @@ function asRotationOrder(item: OrderRow): RotationOrder {
     status: item.status,
     partnerId: item.partnerId,
     partnerEmail: item.partnerEmail || '',
+    partnerCompany: '',
+    openedBy: item.openedBy || '',
     timezone: item.timezone || 'UTC',
     opensAt: item.opensAt,
     closesAt: item.closesAt,

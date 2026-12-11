@@ -101,16 +101,16 @@
                 <RouterLink
                   v-if="row.order.partnerId"
                   class="rt-order__partner"
-                  :to="`/users/${row.order.partnerId}`"
-                  :title="row.order.partnerEmail || 'Open partner'"
+                  :to="{ path: '/companies', query: { account: row.order.partnerId } }"
+                  :title="partnerTitle(row.order)"
                   @click.stop
                 >
-                  <v-icon icon="mdi-account-outline" size="16" />
-                  <span>{{ row.order.partnerEmail || 'Partner' }}</span>
+                  <v-icon icon="mdi-domain" size="16" />
+                  <span class="rt-order__company">
+                    <span>{{ rotationPartner(row.order).name }}</span>
+                    <small v-if="rotationPartner(row.order).who" class="rt-order__who">({{ rotationPartner(row.order).who }})</small>
+                  </span>
                 </RouterLink>
-                <span v-else-if="row.order.partnerEmail" class="rt-order__partner" :title="row.order.partnerEmail">
-                  {{ row.order.partnerEmail }}
-                </span>
                 <span v-else class="rt-order__partner">—</span>
               </div>
             </div>
@@ -174,6 +174,7 @@ import {
   presetRemainder,
   rotationAxisLabel,
   rotationDeliveryChip,
+  rotationPartner,
   rotationValueLabel,
   type RotationCap,
   type RotationDeliveryChip,
@@ -242,6 +243,11 @@ function deliveryTone(order: RotationOrder): string {
   if (chip === 'live') return 'error'
   if (chip === 'wait') return 'lavender'
   return 'default'
+}
+
+function partnerTitle(order: RotationOrder): string {
+  const { name, who } = rotationPartner(order)
+  return who ? `Open ${name}. The order was opened by ${who}` : `Open ${name}`
 }
 
 function deliveryTitle(order: RotationOrder): string {
@@ -546,7 +552,7 @@ function leafRows(node: RotationNode): LeafRow[] {
   box-shadow: none;
   display: grid;
   gap: 12px 18px;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
   padding: 14px 16px;
 }
 
@@ -582,7 +588,7 @@ function leafRows(node: RotationNode): LeafRow[] {
 .rt-order__facts {
   display: grid;
   gap: 10px 28px;
-  grid-template-columns: minmax(160px, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(140px, 1fr) max-content minmax(0, 1.6fr);
   min-width: 0;
 }
 
@@ -639,8 +645,15 @@ a.rt-order__partner {
   text-decoration: none;
 }
 
-a.rt-order__partner > span {
+.rt-order__company {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
   min-width: 0;
+}
+
+.rt-order__company > * {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -650,6 +663,12 @@ a.rt-order__partner:hover,
 a.rt-order__partner:focus-visible {
   color: var(--lm-primary-deep);
   outline: none;
+}
+
+.rt-order__who {
+  color: var(--lm-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .rt-order__actions {
@@ -670,6 +689,17 @@ a.rt-order__partner:focus-visible {
   color: var(--lm-muted);
   font-size: 13px;
   margin: 4px 0 0;
+}
+
+@media (max-width: 1360px) {
+  .rt-order {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rt-order__facts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 @media (max-width: 980px) {
