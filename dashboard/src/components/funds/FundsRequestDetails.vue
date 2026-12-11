@@ -7,6 +7,7 @@
     <small v-if="request.kind === 'withdrawal' && request.destination">
       To <CopyableText :text="request.destination" max-width="min(220px, 100%)" truncate toast-label="Payout details" />
     </small>
+    <small v-if="walletNote(request)" class="funds-details__wallet" :data-state="request.walletState">{{ walletNote(request) }}</small>
     <small v-if="request.payoutReference">
       Paid <CopyableText :text="request.payoutReference" max-width="min(200px, 100%)" truncate toast-label="Payout reference" />
     </small>
@@ -20,7 +21,7 @@
 
 <script setup lang="ts">
 import CopyableText from '@/components/CopyableText.vue'
-import { amountNote, isCrypto, type FundsRequest } from '@/funds'
+import { amountNote, isCrypto, walletNote, type FundsRequest } from '@/funds'
 
 defineProps<{
   request: FundsRequest
@@ -60,6 +61,12 @@ defineProps<{
   font-style: italic;
 }
 
+.funds-details__wallet {
+  color: var(--yellow-strong);
+  font-weight: 600;
+}
+
+.funds-details__wallet[data-state='rejected'],
 .funds-details__note--bad {
   color: #c2410c;
 }

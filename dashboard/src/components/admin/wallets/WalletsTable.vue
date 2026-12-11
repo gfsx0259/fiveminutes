@@ -100,7 +100,7 @@ import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { useCompactTableActions } from '@/viewport'
 
@@ -116,7 +116,7 @@ const emit = defineEmits<{
   open: [row: WalletRow]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const narrow = useCompactTableActions()
 
@@ -135,7 +135,7 @@ function rowOf(item: unknown): WalletRow {
 }
 
 function nameOf(email: string): string {
-  return demo.world.managers.find((manager) => manager.email === email)?.name ?? email
+  return desk.world.managers.find((manager) => manager.email === email)?.name ?? email
 }
 
 function menuOf(row: WalletRow): UiActionMenuItem[] {

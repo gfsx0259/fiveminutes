@@ -111,7 +111,7 @@ import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { centsText, ledgerTypeView, roleTitle, signedDollars, unverifiedPayout, walletLink, type LedgerRow } from '@/components/admin/ledger/ledgerModel'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
   row: LedgerRow | null
@@ -123,14 +123,14 @@ const emit = defineEmits<{
   only: [accountId: string]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const view = computed(() => ledgerTypeView(props.row?.type ?? 'charge'))
-const account = computed(() => demo.account(props.row?.accountId))
+const account = computed(() => desk.account(props.row?.accountId))
 const flagged = computed(() => (props.row ? unverifiedPayout(props.row) : false))
 const manager = computed(() => {
   const email = account.value?.manager
-  return email ? demo.world.managers.find((item) => item.email === email) ?? null : null
+  return email ? desk.world.managers.find((item) => item.email === email) ?? null : null
 })
 const money = computed(() => props.row?.type === 'deposit' || props.row?.type === 'withdrawal' || props.row?.type === 'withdrawal_return')
 

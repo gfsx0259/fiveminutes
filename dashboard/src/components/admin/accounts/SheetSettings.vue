@@ -52,24 +52,25 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DEFAULT_MARKUP, type DemoAccount } from '@/adminDemo'
+import { DEFAULT_MARKUP, type DeskAccount } from '@/desk'
 import UiButton from '@/components/ui/UiButton.vue'
 import SheetAgreements from '@/components/admin/accounts/SheetAgreements.vue'
+import { attempt } from '@/components/admin/attempt'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
 const EXAMPLE = 5000
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const session = useSessionStore()
 
 const partner = computed(() => props.account.role === 'partner')
@@ -115,13 +116,12 @@ async function saveFee(): Promise<void> {
     text: `It applies to leads ${partner.value ? 'bought' : 'sold'} from now on, past leads keep their fee. On a ${dollars(EXAMPLE / 100)} lead the affiliate will get ${dollars(affiliateGets.value / 100)}.`,
     confirmLabel: 'Save fee',
   })
-  if (!yes) return
-  demo.setMarkup(props.account.id, next, defaultPercent.value)
+  if (!yes || !await attempt(() => desk.updateCompany(props.account.id, { markupPercent: next }), 'The fee is not saved')) return
   showToast(`Fee of ${props.account.name} is ${label} now`)
 }
 
-function saveNote(): void {
-  demo.setNotes(props.account.id, note.value.trim())
+async function saveNote(): Promise<void> {
+  if (!await attempt(() => desk.updateCompany(props.account.id, { note: note.value.trim() }), 'The note is not saved')) return
   note.value = note.value.trim()
   showToast('Note saved')
 }

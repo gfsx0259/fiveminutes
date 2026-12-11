@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>Users</h1>
-        <p>Organization members. Sign in as a partner or buyer to see their cabinet.</p>
+        <p>Organization members. Sign in as a partner or an affiliate to see their cabinet.</p>
       </div>
     </div>
 
@@ -27,7 +27,7 @@
         height="calc(100vh - 280px)"
       >
         <template #item.role="{ item }">
-          <span class="users-role">{{ item.role }}</span>
+          <span>{{ roleName(item.role) }}</span>
         </template>
         <template #item.actions="{ item }">
           <UiButton
@@ -70,6 +70,7 @@ import PartnerTeamDialog from '@/components/PartnerTeamDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import { roleName } from '@/roles'
 import { useSessionStore } from '@/stores/session'
 import { exportTableCsv } from '@/tableCsvExport'
 import { prepareTableHeaders } from '@/tableHeaders'
@@ -78,6 +79,7 @@ interface OrgUser {
   id: string
   email: string
   role: string
+  company?: string
 }
 
 const session = useSessionStore()
@@ -90,14 +92,15 @@ const teamOf = ref<OrgUser | null>(null)
 const headers = prepareTableHeaders(
   [
     { title: 'Email', key: 'email' },
+    { title: 'Company', key: 'company' },
     { title: 'Role', key: 'role' },
     { title: '', key: 'actions', sortable: false, align: 'end' as const },
   ],
-  { email: 220, role: 120, actions: 230 },
+  { email: 220, company: 200, role: 120, actions: 230 },
 )
 
 function exportCsv(): void {
-  exportTableCsv('users.csv', headers, items.value)
+  exportTableCsv('users.csv', headers, items.value, (key, item) => (key === 'role' ? roleName(item.role) : String(item[key as keyof OrgUser] ?? '')))
 }
 
 async function load(): Promise<void> {
@@ -140,7 +143,5 @@ onMounted(() => {
   gap: 16px;
 }
 
-.users-role {
-  text-transform: capitalize;
-}
+
 </style>

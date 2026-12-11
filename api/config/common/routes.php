@@ -79,7 +79,6 @@ return [
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
         Route::post('/leads/{uuid}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),
-        Route::post('/leads/{uuid}/deliver')->action([LeadController::class, 'deliver'])->name('lead-deliver'),
         Route::get('/integration')->action([IntegrationController::class, 'show'])->name('integration'),
         Route::get('/integration/test-lead')->action([IntegrationController::class, 'testLead'])->name('integration-test-lead'),
         Route::get('/postbacks')->action([PostbackController::class, 'index'])->name('postbacks'),
@@ -119,5 +118,10 @@ return [
         Route::post('/offers')->action([MarketController::class, 'openOffer'])->name('offer-create'),
         Route::post('/offers/{id}/approve')->action([MarketController::class, 'approveOffer'])->name('offer-approve'),
         Route::post('/offers/{id}/reject')->action([MarketController::class, 'rejectOffer'])->name('offer-reject'),
+        ...require __DIR__ . '/routes/clients.php',
+        ...require __DIR__ . '/routes/control.php',
+        ...require __DIR__ . '/routes/reads.php',
+        ...require __DIR__ . '/routes/money.php',
+        ...require __DIR__ . '/routes/account.php',
     ),
 ];

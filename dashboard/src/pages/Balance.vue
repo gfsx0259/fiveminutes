@@ -131,7 +131,7 @@
 
     <FundsRequestSheet :request="selected" :can-cancel="overview?.canManage ?? false" @close="selected = null" @cancel="cancelFromSheet" @retry="retry" />
     <DepositDialog v-model="depositOpen" :preset="depositPreset" :methods="depositMethods" />
-    <WithdrawDialog v-model="withdrawOpen" :methods="overview?.methods ?? []" :balance-cents="overview?.balanceCents ?? 0" />
+    <WithdrawDialog v-model="withdrawOpen" :methods="overview?.methods ?? []" :balance-cents="overview?.balanceCents ?? 0" :reserved-cents="overview?.reservedCents ?? 0" />
   </div>
 </template>
 

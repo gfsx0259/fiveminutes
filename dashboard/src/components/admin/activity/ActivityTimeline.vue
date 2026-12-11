@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DemoActivity } from '@/adminDemo'
+import type { DeskActivity } from '@/desk'
 import ActivityCluster from '@/components/admin/activity/ActivityCluster.vue'
 import ActivityEntry from '@/components/admin/activity/ActivityEntry.vue'
 import { blocksOf, type ActivityBlock } from '@/components/admin/activity/activityModel'
@@ -34,7 +34,7 @@ import { dayTitle } from '@/dates'
 const STEP = 60
 
 const props = defineProps<{
-  entries: DemoActivity[]
+  entries: DeskActivity[]
   now: number
   freshAfter: number
   resetKey: string
@@ -52,7 +52,7 @@ const totals = computed(() => {
 })
 
 const days = computed(() => {
-  const groups: { title: string, total: number, entries: DemoActivity[], blocks: ActivityBlock[] }[] = []
+  const groups: { title: string, total: number, entries: DeskActivity[], blocks: ActivityBlock[] }[] = []
   for (const entry of props.entries.slice(0, limit.value)) {
     const title = dayTitle(entry.at, props.now)
     const last = groups.at(-1)

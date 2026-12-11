@@ -1,8 +1,9 @@
 import { computed, ref } from 'vue'
-import type { AccountRole } from '@/adminDemo'
+import type { AccountRole } from '@/desk'
+import { attempt } from '@/components/admin/attempt'
 import { STOPPED_STAGE } from '@/components/admin/pipeline/pipelineModel'
 import { showToast } from '@/composables/useToast'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 export interface StageSubject {
   id: string
@@ -12,31 +13,24 @@ export interface StageSubject {
 }
 
 export function useStageMove(after?: (subject: StageSubject, stageId: string) => void) {
-  const demo = useAdminDemoStore()
+  const desk = useDeskStore()
   const stopping = ref<StageSubject | null>(null)
 
   function titleOf(role: AccountRole, stageId: string): string {
-    return demo.world.pipelines[role].find((stage) => stage.id === stageId)?.title ?? stageId
+    return desk.world.pipelines[role].find((stage) => stage.id === stageId)?.title ?? stageId
   }
 
-  function undo(subject: StageSubject, from: string, since: number | null): void {
-    if (!demo.moveStage(subject.id, from, 'Move undone')) return
-    const account = demo.account(subject.id)
-    if (account && since !== null) {
-      account.stageSince = since
-      account.stageHistory.splice(-2)
-    }
+  async function undo(subject: StageSubject, from: string): Promise<void> {
+    if (!await attempt(() => desk.moveStage(subject.id, from, 'Move undone'), 'Not undone')) return
     showToast(`${subject.name} is back in ${titleOf(subject.role, from)}`)
   }
 
-  function apply(subject: StageSubject, stageId: string, note: string): boolean {
-    const account = demo.account(subject.id)
-    const from = account?.stage ?? subject.stage
-    const since = account?.stageSince ?? null
-    if (!demo.moveStage(subject.id, stageId, note)) return false
+  async function apply(subject: StageSubject, stageId: string, note: string): Promise<boolean> {
+    const from = desk.account(subject.id)?.stage ?? subject.stage
+    if (!await attempt(() => desk.moveStage(subject.id, stageId, note), `${subject.name} is not moved`)) return false
     showToast({
       title: `${subject.name} moved to ${titleOf(subject.role, stageId)}`,
-      action: { label: 'Undo', run: () => undo(subject, from, since) },
+      action: { label: 'Undo', run: () => { void undo(subject, from) } },
     })
     after?.(subject, stageId)
     return true
@@ -48,13 +42,12 @@ export function useStageMove(after?: (subject: StageSubject, stageId: string) =>
       stopping.value = subject
       return
     }
-    apply(subject, stageId, '')
+    void apply(subject, stageId, '')
   }
 
-  function confirmStop(reason: string): void {
+  async function confirmStop(reason: string): Promise<void> {
     const subject = stopping.value
-    stopping.value = null
-    if (subject) apply(subject, STOPPED_STAGE, reason)
+    if (subject && await apply(subject, STOPPED_STAGE, reason)) stopping.value = null
   }
 
   const stopTitle = computed(() => (stopping.value ? titleOf(stopping.value.role, STOPPED_STAGE) : ''))

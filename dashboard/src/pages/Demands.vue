@@ -27,7 +27,7 @@
       :model-value="tab"
       :items="[
         { title: `Available · ${availableScoped.length}`, value: 'available' },
-        { title: `My accepted · ${acceptedScoped.length}`, value: 'accepted' },
+        { title: `My offers · ${acceptedScoped.length}`, value: 'accepted' },
       ]"
       variant="tabs"
       aria-label="Demands views"
@@ -141,10 +141,11 @@
                           <v-icon icon="mdi-information-outline" size="16" />
                         </span>
                       </template>
-                      <span>{{ statusExplanation(row.status) }}</span>
+                      <span>{{ statusExplanation(row) }}</span>
                     </v-tooltip>
                   </span>
                   <UiButton variant="outline" @click="openDetails(row)">Details</UiButton>
+                  <UiButton v-if="canCancel(row)" variant="ghost" icon="mdi-close" title="Cancel offer" aria-label="Cancel offer" @click="cancelOffer(row)" />
                 </div>
               </td>
             </tr>
@@ -189,7 +190,7 @@
         <div v-if="!acceptedDetails" class="demands-modal-intro">
           <strong>{{ offerDisplayId(selected.presetId) }}</strong>
           <p v-if="dialogMode === 'accept'">
-            Review this demand and enter the daily cap you can deliver. An admin approves the offer before leads start.
+            Review this demand and enter the daily cap you can deliver. A manager approves the offer before leads start.
           </p>
           <p v-else>
             Verified {{ selected.vertical && selected.vertical !== 'other' ? `${verticalLabel(selected.vertical).toLowerCase()} ` : '' }}traffic is requested.
@@ -220,6 +221,14 @@
           <div v-if="selected.kind === 'offer'">
             <dt>Status</dt>
             <dd><StatusChip :status="selected.status" :label="statusLabel(selected.status)" :tone="statusTone(selected.status)" /></dd>
+          </div>
+          <div v-if="selected.kind === 'offer' && selected.requested !== null && selected.requested !== selected.yourVolume">
+            <dt>You asked for</dt>
+            <dd>{{ selected.requested.toLocaleString('en-US') }} a day</dd>
+          </div>
+          <div v-if="selected.kind === 'offer' && selected.note" class="demands-summary__note">
+            <dt>Manager's note</dt>
+            <dd>{{ selected.note }}</dd>
           </div>
           <div class="demands-summary__total"><dt>Total value</dt><dd>{{ selected.priceCents > 0 ? dollars((selected.volume * selected.priceCents) / 100) : '—' }}</dd></div>
         </dl>
@@ -255,6 +264,7 @@
             Accept
           </UiButton>
           <UiButton v-else-if="selected.kind === 'cap' && !selected.expired && session.can('demands.manage')" icon="mdi-check" @click="openAccept(selected)">Accept demand</UiButton>
+          <UiButton v-else-if="canCancel(selected)" variant="outline" icon="mdi-close" @click="cancelOffer(selected)">Cancel offer</UiButton>
         </div>
       </v-card>
     </v-dialog>
@@ -277,6 +287,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
+import { confirmAction } from '@/composables/useConfirm'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 import { showToast } from '@/composables/useToast'
@@ -304,7 +315,7 @@ import { useMarketStore, type CapRow, type OfferRow, type PresetRow } from '@/st
 import { useSessionStore } from '@/stores/session'
 
 /** `finished` comes from the API once the buyer's own deliveries reach the offer volume. */
-type DemandStatus = 'available' | 'pending' | 'approved' | 'finished' | 'rejected'
+type DemandStatus = 'available' | 'pending' | 'approved' | 'finished' | 'rejected' | 'cancelled'
 
 interface DemandRow {
   key: string
@@ -324,6 +335,8 @@ interface DemandRow {
   status: DemandStatus
   yourVolume: number | null
   ownSupplied: number
+  note: string
+  requested: number | null
 }
 
 const market = useMarketStore()
@@ -399,13 +412,15 @@ function rowFromCap(cap: CapRow): DemandRow {
     status: 'available',
     yourVolume: null,
     ownSupplied: 0,
+    note: '',
+    requested: null,
   }
 }
 
 function rowFromOffer(offer: OfferRow): DemandRow {
   const preset = presetOf(offer.presetId)
   const cap = market.caps.find((item) => capKey(item.presetId, item.serviceOn) === capKey(offer.presetId, offer.serviceOn))
-  const status: DemandStatus = offer.status === 'approved' || offer.status === 'pending' || offer.status === 'rejected' || offer.status === 'finished'
+  const status: DemandStatus = offer.status === 'approved' || offer.status === 'pending' || offer.status === 'rejected' || offer.status === 'finished' || offer.status === 'cancelled'
     ? offer.status
     : 'pending'
   return {
@@ -426,6 +441,8 @@ function rowFromOffer(offer: OfferRow): DemandRow {
     status,
     yourVolume: offer.volume,
     ownSupplied: offer.supplied,
+    note: offer.decisionNote ?? '',
+    requested: offer.requestedVolume ?? null,
   }
 }
 
@@ -435,7 +452,6 @@ const acceptedRows = computed(() => market.offers.map(rowFromOffer))
 
 const availableScoped = computed(() => availableRows.value.filter(inScope))
 const acceptedScoped = computed(() => acceptedRows.value.filter(inScope))
-const availableActiveCount = computed(() => availableRows.value.filter((row) => !row.expired).length)
 
 const sourceItems = trafficSources.map((item) => ({ title: item.title, value: item.value }))
 const verticalItems = computed(() => verticals.map((item) => ({ title: item.title, value: item.value })))
@@ -468,17 +484,16 @@ const pageRows = computed(() => {
 })
 
 const kpis = computed(() => {
-  const inProgress = acceptedRows.value.filter((row) => row.status === 'approved').length
-  const accepted = market.offers.filter((offer) => offer.status !== 'rejected')
-  const acceptedValue = accepted.reduce((sum, offer) => {
-    const price = presetOf(offer.presetId)?.basePriceCents ?? 0
-    return sum + offer.volume * price
-  }, 0)
+  const mine = acceptedScoped.value
+  const inProgress = mine.filter((row) => row.status === 'approved').length
+  const underReview = mine.filter((row) => row.status === 'pending').length
+  const live = mine.filter((row) => row.status === 'approved' || row.status === 'pending' || row.status === 'finished')
+  const liveValue = live.reduce((sum, row) => sum + (row.yourVolume ?? 0) * row.priceCents, 0)
   return [
-    { label: 'Available demands', value: availableActiveCount.value.toLocaleString('en-US'), icon: 'mdi-format-list-bulleted', note: 'Open for you to accept', hint: 'Partner requests that still need leads', tone: 'primary' as const, tab: 'available' as const },
-    { label: 'In progress', value: inProgress.toLocaleString('en-US'), icon: 'mdi-lightning-bolt-outline', note: 'Accepted and still receiving leads', hint: '', tone: 'info' as const, tab: 'accepted' as const },
-    { label: 'Accepted', value: accepted.length.toLocaleString('en-US'), icon: 'mdi-check', note: 'All demands you took', hint: '', tone: 'success' as const, tab: null },
-    { label: 'Accepted value', value: dollars(acceptedValue / 100), icon: 'mdi-cash-multiple', note: 'Volume × price of accepted demands', hint: 'The most you can earn on accepted demands at catalog price', tone: 'success' as const, tab: null },
+    { label: 'Available demands', value: availableScoped.value.length.toLocaleString('en-US'), icon: 'mdi-format-list-bulleted', note: 'Open for you to accept', hint: 'Partner requests that still need leads', tone: 'primary' as const, tab: 'available' as const },
+    { label: 'My offers', value: mine.length.toLocaleString('en-US'), icon: 'mdi-handshake-outline', note: 'Every demand you took, whatever its status', hint: '', tone: 'info' as const, tab: 'accepted' as const },
+    { label: 'In progress', value: inProgress.toLocaleString('en-US'), icon: 'mdi-lightning-bolt-outline', note: `${underReview.toLocaleString('en-US')} under review`, hint: 'Approved offers that still receive leads', tone: 'success' as const, tab: null },
+    { label: 'Offers value', value: dollars(liveValue / 100), icon: 'mdi-cash-multiple', note: 'Volume × price of offers in review, running or finished', hint: 'The most you can earn on them at catalog price. Rejected and cancelled offers are not counted.', tone: 'success' as const, tab: null },
   ]
 })
 
@@ -546,19 +561,48 @@ function statusTone(status: DemandStatus): string {
   return 'default'
 }
 
+function canCancel(row: DemandRow): boolean {
+  return row.kind === 'offer'
+    && (row.status === 'pending' || row.status === 'approved')
+    && !row.expired
+    && session.can('demands.manage')
+}
+
+async function cancelOffer(row: DemandRow): Promise<void> {
+  const agreed = await confirmAction({
+    title: 'Cancel this offer?',
+    text: row.status === 'pending'
+      ? 'The offer leaves the review queue and its cap goes back to the available demands.'
+      : `No more leads will be sent to this offer. The ${row.ownSupplied.toLocaleString('en-US')} leads already delivered stay delivered, and the unused cap goes back to the available demands.`,
+    confirmLabel: 'Cancel offer',
+    danger: true,
+  })
+  if (!agreed) return
+  try {
+    await market.cancelOffer(row.key)
+    dialogOpen.value = false
+    showToast('Offer cancelled')
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : 'The offer was not cancelled')
+  }
+}
+
 function statusLabel(status: DemandStatus): string {
   if (status === 'pending') return 'Under Review'
   if (status === 'approved') return 'In Progress'
   if (status === 'finished') return 'Finished'
   if (status === 'rejected') return 'Rejected'
+  if (status === 'cancelled') return 'Cancelled'
   return 'Available'
 }
 
-function statusExplanation(status: DemandStatus): string {
-  if (status === 'pending') return 'Your acceptance is awaiting review. Delivery is not active yet.'
-  if (status === 'approved') return 'Your acceptance has been approved and delivery is active.'
-  if (status === 'finished') return 'You have delivered the full daily cap for this offer.'
-  if (status === 'rejected') return 'Your acceptance was rejected. Delivery is not active.'
+function statusExplanation(row: DemandRow): string {
+  const note = row.note ? ` Manager's note: ${row.note}` : ''
+  if (row.status === 'pending') return 'Your offer is awaiting review. Delivery is not active yet. You can cancel it until it is approved.'
+  if (row.status === 'approved') return 'Your offer has been approved and delivery is active. You can cancel it until the cap is filled.'
+  if (row.status === 'finished') return 'You have delivered the full daily cap for this offer.'
+  if (row.status === 'rejected') return `Your offer was rejected. Delivery is not active.${note}`
+  if (row.status === 'cancelled') return 'You cancelled this offer. Its cap is free for new offers.'
   return ''
 }
 
@@ -598,7 +642,7 @@ async function accept(): Promise<void> {
     })
     dialogOpen.value = false
     tab.value = 'accepted'
-    showToast('Demand accepted. Leads start after an admin approves the offer.')
+    showToast('Demand accepted. Leads start after a manager approves the offer.')
   } catch (error) {
     formError.value = error instanceof Error ? error.message : 'The offer was not created'
   } finally {
@@ -732,7 +776,7 @@ onMounted(() => {
   border-collapse: separate;
   border-spacing: 0;
   font-size: 12px;
-  min-width: 1090px;
+  min-width: 1100px;
   table-layout: fixed;
   width: 100%;
 }
@@ -776,7 +820,7 @@ onMounted(() => {
 }
 
 .demands-table th:nth-child(7) {
-  width: 200px;
+  width: 250px;
 }
 
 .demands-table th {

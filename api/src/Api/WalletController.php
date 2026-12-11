@@ -63,7 +63,7 @@ final readonly class WalletController
 
     public function deposit(FundsDepositForm $form): ResponseInterface
     {
-        return $this->change(fn (Seat $seat) => $this->funds->requestDeposit($seat, $form->amount_cents, $form->method(), $form->reference, $form->comment));
+        return $this->change(fn (Seat $seat) => $this->funds->requestDeposit($seat, $form->amount_cents, $form->method(), $form->reference, $form->comment, $form->sender));
     }
 
     public function withdraw(FundsWithdrawForm $form): ResponseInterface
@@ -89,7 +89,7 @@ final readonly class WalletController
             return $this->failure($exception);
         }
 
-        return $this->responses->createResponse(['request' => $this->funds->row($request), ...$overview]);
+        return $this->responses->createResponse(['request' => $this->funds->present($request), ...$overview]);
     }
 
     private function seat(): Seat

@@ -30,23 +30,23 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DemoAccount, DemoActivity } from '@/adminDemo'
+import type { DeskAccount, DeskActivity } from '@/desk'
 import { CATEGORY_ICON, when } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 const limit = ref(30)
 
-const entries = computed(() => demo.world.activity
+const entries = computed(() => desk.world.activity
   .filter((entry) => entry.target?.id === props.account.id)
   .sort((left, right) => right.at - left.at))
 
@@ -56,7 +56,7 @@ watch(() => props.account.id, () => {
   limit.value = 30
 })
 
-function actorOf(entry: DemoActivity): string {
+function actorOf(entry: DeskActivity): string {
   if (entry.actorKind === 'system') return 'System'
   if (entry.actorKind === 'admin') return `${entry.actor} · admin`
   return entry.actor

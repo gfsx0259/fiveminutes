@@ -7,7 +7,6 @@
       </div>
       <UiSegmented v-model="windowModel" :items="windowItems" class="admin-deliveries__window" />
     </div>
-    <AdminPreviewBanner />
 
     <DeliveryProblems
       :problems="problems"
@@ -186,8 +185,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { HOUR, type DeliveryStatus, type DemoDelivery, type Model } from '@/adminDemo'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import { HOUR, type DeliveryStatus, type DeskDelivery, type Model } from '@/desk'
 import DeliveryProblems from '@/components/admin/deliveries/DeliveryProblems.vue'
 import DeliverySheet from '@/components/admin/deliveries/DeliverySheet.vue'
 import DeliveryTable from '@/components/admin/deliveries/DeliveryTable.vue'
@@ -228,12 +226,12 @@ import { downloadCsv } from '@/csv'
 import { stamp } from '@/dates'
 import { leadDisplayId } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 
 const now = ref(Date.now())
@@ -268,12 +266,12 @@ const statusModel = computed({
   },
 })
 
-const inWindow = computed(() => demo.world.deliveries.filter((delivery) => delivery.at >= from.value))
+const inWindow = computed(() => desk.world.deliveries.filter((delivery) => delivery.at >= from.value))
 const allTotals = computed(() => deliveryTotals(inWindow.value))
-const problems = computed(() => crmProblems(demo.partners, demo.world.deliveries, inWindow.value, demo.world.activity, demo.world, now.value))
-const connections = computed(() => demo.partners.filter((item) => item.crm && item.crm.state !== 'none').length)
+const problems = computed(() => crmProblems(desk.partners, desk.world.deliveries, inWindow.value, desk.world.activity, desk.world, now.value))
+const connections = computed(() => desk.partners.filter((item) => item.crm && item.crm.state !== 'none').length)
 
-function matchesBase(delivery: DemoDelivery): boolean {
+function matchesBase(delivery: DeskDelivery): boolean {
   if (partner.value && delivery.partnerId !== partner.value) return false
   if (adapter.value && delivery.adapter !== adapter.value) return false
   if (countries.value.length && !countries.value.includes(delivery.country)) return false
@@ -289,39 +287,39 @@ const filtered = computed(() => (status.value ? base.value.filter((delivery) => 
 const resendableInView = computed(() => filtered.value.filter(isResendable))
 const selectedDeliveries = computed(() => {
   const ids = new Set(selected.value)
-  return demo.world.deliveries.filter((delivery) => ids.has(delivery.id))
+  return desk.world.deliveries.filter((delivery) => ids.has(delivery.id))
 })
 
 const olderCount = computed(() => {
   if (windowModel.value === '3d' || (status.value !== 'failed' && status.value !== 'retrying')) return 0
-  return demo.world.deliveries.filter((delivery) => delivery.at < from.value && delivery.status === status.value && matchesBase(delivery)).length
+  return desk.world.deliveries.filter((delivery) => delivery.at < from.value && delivery.status === status.value && matchesBase(delivery)).length
 })
 
 const menuCount = computed(() => (status.value ? 1 : 0) + (partner.value ? 1 : 0) + (adapter.value ? 1 : 0) + countries.value.length + (model.value ? 1 : 0))
 const calmEmpty = computed(() => (status.value === 'failed' || status.value === 'retrying') && menuCount.value === 1 && search.value.trim() === '')
 
-const sheetDelivery = computed(() => demo.world.deliveries.find((delivery) => delivery.id === openId.value) ?? null)
+const sheetDelivery = computed(() => desk.world.deliveries.find((delivery) => delivery.id === openId.value) ?? null)
 
 const statusItems = DELIVERY_STATUSES.map((value) => ({ title: STATUS_VIEW[value].label, value }))
 const modelItems = [{ title: 'CPL', value: 'CPL' }, { title: 'CPA', value: 'CPA' }]
-const partnerItems = computed(() => demo.partners
+const partnerItems = computed(() => desk.partners
   .filter((item) => item.crm)
   .map((item) => ({ title: item.name, value: item.id }))
   .sort((left, right) => left.title.localeCompare(right.title)))
-const adapterItems = computed(() => [...new Set(demo.world.deliveries.map((delivery) => delivery.adapter))].sort().map((name) => ({ title: name, value: name })))
+const adapterItems = computed(() => [...new Set(desk.world.deliveries.map((delivery) => delivery.adapter))].sort().map((name) => ({ title: name, value: name })))
 const countryItems = computed(() => [...new Set(inWindow.value.map((delivery) => delivery.country))]
   .map((code) => ({ title: countryName(code), value: code }))
   .sort((left, right) => left.title.localeCompare(right.title)))
 
 const chips = computed(() => [
   ...(status.value ? [{ key: 'status', label: STATUS_VIEW[status.value].label }] : []),
-  ...(partner.value ? [{ key: 'partner', label: demo.account(partner.value)?.name ?? 'Partner' }] : []),
+  ...(partner.value ? [{ key: 'partner', label: desk.account(partner.value)?.name ?? 'Partner' }] : []),
   ...(adapter.value ? [{ key: 'adapter', label: adapter.value }] : []),
   ...countries.value.map((code) => ({ key: `country:${code}`, label: countryName(code) })),
   ...(model.value ? [{ key: 'model', label: model.value }] : []),
 ])
 
-function trend(keep: (delivery: DemoDelivery) => boolean): number[] {
+function trend(keep: (delivery: DeskDelivery) => boolean): number[] {
   if (base.value.length < 24) return []
   return trendOf(base.value, from.value, now.value, keep)
 }
@@ -347,7 +345,7 @@ function resetFilters(): void {
   search.value = ''
 }
 
-function openDelivery(delivery: DemoDelivery): void {
+function openDelivery(delivery: DeskDelivery): void {
   openId.value = delivery.id
 }
 
@@ -363,7 +361,7 @@ function exportCsv(): void {
     stamp(delivery.at),
     leadDisplayId(delivery.leadId),
     partnerName(delivery.partnerId),
-    demo.account(delivery.buyerId)?.name ?? '',
+    desk.account(delivery.buyerId)?.name ?? '',
     delivery.country,
     delivery.vertical,
     delivery.model,
@@ -376,6 +374,7 @@ function exportCsv(): void {
     delivery.error ?? '',
   ])
   downloadCsv('deliveries.csv', [header, ...rows])
+  desk.exported('deliveries', rows.length)
 }
 
 function currentQuery(): Record<string, string> {
@@ -390,9 +389,9 @@ function currentQuery(): Record<string, string> {
 function applyQuery(): void {
   const query = route.query
   status.value = isDeliveryStatus(query.status) ? query.status : ''
-  partner.value = typeof query.partner === 'string' && demo.account(query.partner)?.role === 'partner' ? query.partner : null
+  partner.value = typeof query.partner === 'string' && desk.account(query.partner)?.role === 'partner' ? query.partner : null
   windowModel.value = windowOf(query.range)?.value ?? DEFAULT_WINDOW
-  const lead = typeof query.lead === 'string' ? findDeliveryByLead(demo.world.deliveries, query.lead) : null
+  const lead = typeof query.lead === 'string' ? findDeliveryByLead(desk.world.deliveries, query.lead) : null
   openId.value = lead?.id ?? null
   if (lead && lead.at < from.value) windowModel.value = '3d'
 }

@@ -1,32 +1,34 @@
 import { ref } from 'vue'
-import type { DemoAccount, DemoMember } from '@/adminDemo'
-import { accountTarget, notDeliveredIds, type AccountAction, type SheetTab } from '@/components/admin/accounts/accountFacts'
+import type { DeskAccount, DeskDelivery, DeskMember } from '@/desk'
+import { notDeliveredIds, type AccountAction, type SheetTab } from '@/components/admin/accounts/accountFacts'
 import { tick } from '@/components/admin/accounts/useNow'
+import { attempt } from '@/components/admin/attempt'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { copyText } from '@/copyText'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
+import { useSessionStore } from '@/stores/session'
 
 export type MemberAction = 'reset-2fa' | 'remove'
 
 export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
-  const demo = useAdminDemoStore()
-  const adjusting = ref<DemoAccount | null>(null)
-  const blocking = ref<DemoAccount | null>(null)
-  const resetting = ref<{ account: DemoAccount, member: DemoMember } | null>(null)
+  const desk = useDeskStore()
+  const session = useSessionStore()
+  const adjusting = ref<DeskAccount | null>(null)
+  const blocking = ref<DeskAccount | null>(null)
+  const resetting = ref<{ account: DeskAccount, member: DeskMember } | null>(null)
 
-  async function signIn(account: DemoAccount): Promise<void> {
+  async function signIn(account: DeskAccount): Promise<void> {
     const yes = await confirmAction({
       title: `Sign in as ${account.name}?`,
       text: `You will see the cabinet exactly as ${account.email} sees it. Everything you change there is recorded in Activity under your name.`,
       confirmLabel: 'Sign in as',
     })
     if (!yes) return
-    demo.impersonate(account.id)
-    showToast({ title: `Signed in as ${account.email}`, lines: ['In the live panel their cabinet opens in a new tab.'] })
+    await attempt(() => session.startImpersonation(account.id, account.role), 'Not signed in')
   }
 
-  async function pause(account: DemoAccount): Promise<void> {
+  async function pause(account: DeskAccount): Promise<void> {
     const partner = account.role === 'partner'
     const yes = await confirmAction({
       title: partner ? `Pause buying for ${account.name}?` : `Pause lead intake from ${account.name}?`,
@@ -36,11 +38,11 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       confirmLabel: 'Pause',
     })
     if (!yes) return
-    demo.setStatus(account.id, 'paused', '')
+    if (!await attempt(() => desk.setStatus(account.id, 'paused', ''), `${account.name} is not paused`)) return
     showToast(`${account.name} is paused`)
   }
 
-  async function resume(account: DemoAccount, from: 'paused' | 'blocked'): Promise<void> {
+  async function resume(account: DeskAccount, from: 'paused' | 'blocked'): Promise<void> {
     const partner = account.role === 'partner'
     const yes = await confirmAction({
       title: from === 'blocked' ? `Unblock ${account.name}?` : `Resume ${account.name}?`,
@@ -50,11 +52,11 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       confirmLabel: from === 'blocked' ? 'Unblock' : 'Resume',
     })
     if (!yes) return
-    demo.setStatus(account.id, 'active', '')
+    if (!await attempt(() => desk.setStatus(account.id, 'active', ''), `${account.name} is not resumed`)) return
     showToast(`${account.name} is active again`)
   }
 
-  async function setCrm(account: DemoAccount, paused: boolean): Promise<void> {
+  async function setCrm(account: DeskAccount, paused: boolean): Promise<void> {
     const yes = await confirmAction({
       title: paused ? 'Pause deliveries to the CRM?' : 'Resume deliveries to the CRM?',
       text: paused
@@ -63,11 +65,11 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       confirmLabel: paused ? 'Pause deliveries' : 'Resume deliveries',
     })
     if (!yes) return
-    demo.setCrmPaused(account.id, paused)
+    if (!await attempt(() => desk.setCrmPaused(account.id, paused))) return
     showToast(paused ? 'Deliveries to the CRM are paused' : 'Deliveries to the CRM are back on')
   }
 
-  async function rotateKey(account: DemoAccount): Promise<void> {
+  async function rotateKey(account: DeskAccount): Promise<void> {
     const yes = await confirmAction({
       title: 'Issue a new API key?',
       text: `The current key of ${account.name} stops working at once: their leads are rejected until they put the new key into their system. They see the new key in their cabinet.`,
@@ -75,12 +77,12 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       danger: true,
     })
     if (!yes) return
-    demo.rotateApiKey(account.id)
+    if (!await attempt(() => desk.rotateApiKey(account.id), 'The key is not changed')) return
     showToast(`New API key issued for ${account.name}`)
   }
 
-  async function resendFailed(account: DemoAccount): Promise<void> {
-    const ids = notDeliveredIds(demo.world, account.id, Date.now())
+  async function resendFailed(account: DeskAccount): Promise<void> {
+    const ids = notDeliveredIds(desk.world, account.id, Date.now())
     if (ids.length === 0) {
       showToast('Nothing to resend')
       return
@@ -94,13 +96,16 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       confirmLabel: 'Resend',
     })
     if (!yes) return
-    const before = new Set(demo.world.deliveries.filter((delivery) => ids.includes(delivery.id) && delivery.status === 'delivered').map((delivery) => delivery.id))
-    const sent = demo.resendDeliveries(ids)
-    const delivered = demo.world.deliveries.filter((delivery) => ids.includes(delivery.id) && delivery.status === 'delivered' && !before.has(delivery.id)).length
-    showToast({ title: `Resent ${sent} ${sent === 1 ? 'lead' : 'leads'}`, lines: [`${delivered} delivered, ${sent - delivered} failed again`] })
+    let tried: DeskDelivery[] = []
+    const done = await attempt(async () => {
+      tried = await desk.resendDeliveries(ids)
+    }, 'Not resent')
+    if (!done) return
+    const delivered = tried.filter((delivery) => delivery.status === 'delivered' || delivery.status === 'duplicate').length
+    showToast({ title: `Resent ${tried.length} ${tried.length === 1 ? 'lead' : 'leads'}`, lines: [`${delivered} delivered, ${tried.length - delivered} failed again`] })
   }
 
-  async function run(account: DemoAccount, action: AccountAction): Promise<void> {
+  async function run(account: DeskAccount, action: AccountAction): Promise<void> {
     tick()
     switch (action) {
       case 'open':
@@ -144,15 +149,14 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
         await rotateKey(account)
         return
       case 'resend-invite':
-        demo.resendInvite(account.id)
-        showToast(`Invitation sent again to ${account.email}`)
+        if (await attempt(() => desk.inviteCompany(account.id), 'The invitation is not sent')) showToast(`Invitation sent again to ${account.email}`)
         return
       case 'resend-failed':
         await resendFailed(account)
     }
   }
 
-  async function runMember(account: DemoAccount, member: DemoMember, action: MemberAction): Promise<void> {
+  async function runMember(account: DeskAccount, member: DeskMember, action: MemberAction): Promise<void> {
     tick()
     if (action === 'reset-2fa') {
       resetting.value = { account, member }
@@ -165,19 +169,18 @@ export function useAccountActions(open: (id: string, tab?: SheetTab) => void) {
       danger: true,
     })
     if (!yes) return
-    demo.removeMember(account.id, member.id)
+    if (!await attempt(() => desk.removeMember(account.id, member.id), `${member.email} is not removed`)) return
     showToast(`${member.email} removed`)
   }
 
-  function block(account: DemoAccount, reason: string): void {
-    demo.setStatus(account.id, 'blocked', reason)
+  async function block(account: DeskAccount, reason: string): Promise<void> {
+    if (!await attempt(() => desk.setStatus(account.id, 'blocked', reason), `${account.name} is not blocked`)) return
     blocking.value = null
     showToast(`${account.name} is blocked`)
   }
 
-  function resetTwoFactor(account: DemoAccount, member: DemoMember, reason: string): void {
-    member.twoFactor = false
-    demo.log('security', `Reset two-factor sign-in for ${member.email}: ${reason}`, accountTarget(account))
+  async function resetTwoFactor(account: DeskAccount, member: DeskMember, reason: string): Promise<void> {
+    if (!await attempt(() => desk.resetTwoFactor(account.id, member.id, reason), 'Two-factor sign-in is not reset')) return
     resetting.value = null
     showToast({ title: 'Two-factor sign-in reset', lines: [`${member.email} sets up a new code at the next sign-in.`] })
   }

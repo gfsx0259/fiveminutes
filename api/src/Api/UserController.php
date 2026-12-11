@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Context\Company\CompanyRepository;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
@@ -21,6 +22,7 @@ final readonly class UserController
     public function __construct(
         private CurrentUser $currentUser,
         private UserRepository $users,
+        private CompanyRepository $companies,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
     ) {}
@@ -35,6 +37,7 @@ final readonly class UserController
                 throw new DomainException('Forbidden');
             }
 
+            $names = $this->companies->namesByAccount($admin->getOrganizationId());
             $items = [];
             foreach ($this->users->findByOrganization($admin->getOrganizationId()) as $member) {
                 if (!$member instanceof User) {
@@ -44,6 +47,9 @@ final readonly class UserController
                     'id' => $member->getId(),
                     'email' => $member->getEmail(),
                     'role' => $member->getRole()->value,
+                    'company' => $names[$member->getId()] ?? '',
+                    'status' => $member->getStatus()->value,
+                    'createdAt' => $member->getCreatedAt()->format(DATE_ATOM),
                 ];
             }
 

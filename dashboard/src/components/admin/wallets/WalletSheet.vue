@@ -109,7 +109,7 @@ import { DIRECTION_TITLE, shortAddress, walletHistory, type WalletEvent, type Wa
 import UiButton from '@/components/ui/UiButton.vue'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const props = defineProps<{
@@ -123,15 +123,15 @@ const emit = defineEmits<{
   suspicious: [row: WalletRow]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 
 const pending = computed(() => props.row?.state === 'pending' && props.row.direction === 'out')
-const history = computed(() => (props.row ? walletHistory(demo.world, props.row) : []))
-const recent = computed(() => (props.row ? demo.world.ledger.filter((entry) => entry.walletId === props.row?.id).sort((left, right) => right.at - left.at).slice(0, 5) : []))
+const history = computed(() => (props.row ? walletHistory(props.row) : []))
+const recent = computed(() => (props.row ? desk.world.ledger.filter((entry) => entry.walletId === props.row?.id).sort((left, right) => right.at - left.at).slice(0, 5) : []))
 
 function nameOf(email: string): string {
-  return demo.world.managers.find((manager) => manager.email === email)?.name ?? email
+  return desk.world.managers.find((manager) => manager.email === email)?.name ?? email
 }
 
 function historyMeta(event: WalletEvent): string {

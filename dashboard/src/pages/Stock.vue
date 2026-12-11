@@ -576,7 +576,7 @@ function stockExportCell(key: string, item: StockOfferRow): string {
     case 'dailyCap':
       return item.dailyCapVolume > 0 ? `${item.dailyCapSupplied} / ${item.dailyCapVolume}` : '—'
     default:
-      return cellToString((item as Record<string, unknown>)[key])
+      return cellToString((item as unknown as Record<string, unknown>)[key])
   }
 }
 

@@ -18,7 +18,7 @@
           :class="{ 'rail--done': step > item.n, 'rail--current': step === item.n }"
           :aria-current="step === item.n ? 'step' : undefined"
         >
-          <button type="button" class="rail__btn" :disabled="step <= item.n || busy" @click="step = item.n">
+          <button type="button" class="rail__btn" :disabled="step <= item.n || busy || enrolled" @click="step = item.n">
             <span class="rail__dot" aria-hidden="true">
               <v-icon v-if="step > item.n" icon="mdi-check" size="16" />
               <template v-else>{{ item.n }}</template>
@@ -79,7 +79,7 @@
           </div>
         </template>
 
-        <template v-else>
+        <template v-else-if="step === 3">
           <h2>Step 3. Enter the code</h2>
           <p class="pane__lead">Type the 6-digit code the app shows now. When it checks out, two-factor turns on.</p>
           <p v-if="resumeNote" class="pane__note" role="status">
@@ -103,6 +103,15 @@
             </div>
           </form>
         </template>
+
+        <template v-else>
+          <h2>Step 4. Keep recovery codes</h2>
+          <p class="pane__lead">Two-factor authentication is on. Create recovery codes now: they open your account if the phone is lost.</p>
+          <RecoveryCodes :return-to="returnTo" />
+          <div class="pane__actions">
+            <UiButton class="pane__primary" :loading="busy" @click="finish">Open the cabinet</UiButton>
+          </div>
+        </template>
       </section>
     </div>
 
@@ -118,6 +127,7 @@ import authyIcon from '@/assets/authenticators/authy.png'
 import googleIcon from '@/assets/authenticators/google.svg'
 import microsoftIcon from '@/assets/authenticators/microsoft.png'
 import UiButton from '@/components/ui/UiButton.vue'
+import RecoveryCodes from '@/components/RecoveryCodes.vue'
 import UiOtpInput from '@/components/ui/UiOtpInput.vue'
 import { useSettingsFlow } from '@/composables/useSettingsFlow'
 import { showToast } from '@/composables/useToast'
@@ -134,6 +144,7 @@ const STEPS = [
   { n: 1, title: 'Install an authenticator app' },
   { n: 2, title: 'Scan the QR code' },
   { n: 3, title: 'Enter the code and turn on' },
+  { n: 4, title: 'Keep recovery codes' },
 ]
 
 const APPS = [
@@ -144,12 +155,14 @@ const APPS = [
 
 const session = useSessionStore()
 // A fresh sign-in brings the person back to the page they were opening.
-const { totp, resumeNote, open, change, signInAgain } = useSettingsFlow(() => window.location.href)
+const returnTo = window.location.href
+const { totp, resumeNote, open, change, signInAgain } = useSettingsFlow(() => returnTo)
 
 const email = computed(() => session.payload?.user?.email ?? '')
 /** The key in groups of four: easier to type into the app by hand. */
 const key = computed(() => totp.value?.secret?.match(/.{1,4}/g)?.join(' ') ?? '')
 const step = ref(1)
+const enrolled = ref(false)
 /** The key for typing by hand stays folded: most people scan. */
 const manual = ref(false)
 const code = ref('')
@@ -200,11 +213,21 @@ async function turnOn(digits: string) {
   try {
     await change({ method: 'totp', code: digits })
     showToast('Two-factor authentication is on')
-    await session.load()
+    enrolled.value = true
+    step.value = 4
   } catch (err) {
     if (!signInAgain(err, true)) {
       error.value = err instanceof Error ? err.message : 'Could not turn on two-factor authentication'
     }
+  } finally {
+    busy.value = false
+  }
+}
+
+async function finish() {
+  busy.value = true
+  try {
+    await session.load()
   } finally {
     busy.value = false
   }

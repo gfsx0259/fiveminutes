@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { daysOf, totalsOf, DEFAULT_MARKUP, type DemoAccount } from '@/adminDemo'
+import { daysOf, totalsOf, DEFAULT_MARKUP, type DeskAccount } from '@/desk'
 import AccountOnboarding from '@/components/admin/accounts/AccountOnboarding.vue'
 import OverlapsPanel from '@/components/admin/accounts/OverlapsPanel.vue'
 import RiskBlock from '@/components/admin/accounts/RiskBlock.vue'
@@ -170,12 +170,12 @@ import { trafficColor, trafficIcon, verticalColor, verticalIcon } from '@/market
 import { compactDollars, dollars, wholeDollars } from '@/money'
 import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
 import { bucketsOf, periodItems, periodOf, type Period } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
   row: AccountRow
   period: Period
 }>()
@@ -184,15 +184,15 @@ const emit = defineEmits<{
   action: [action: AccountAction]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const session = useSessionStore()
 const choice = usePeriodChoice()
 const now = useNow()
 
 const partner = computed(() => props.account.role === 'partner')
-const step = computed(() => nextStepOf(demo.world, props.account, now.value))
+const step = computed(() => nextStepOf(desk.world, props.account, now.value))
 const problems = computed(() => props.row.problems.filter((problem) => problem.key !== step.value.covers))
-const overlaps = computed(() => uniqueOverlaps(demo.world, props.account))
+const overlaps = computed(() => uniqueOverlaps(desk.world, props.account))
 const barColor = computed(() => (partner.value ? '#5b45e8' : SUCCESS_STRONG))
 const lineColor = computed(() => (partner.value ? '#1fb58f' : '#5b45e8'))
 const legend = computed(() => [
@@ -216,12 +216,12 @@ const periodKey = computed({
 const defaultMarkup = computed(() => session.payload?.user?.organization?.markupPercent ?? DEFAULT_MARKUP)
 const feeLabel = computed(() => (props.account.markupPercent === null ? `default ${defaultMarkup.value}%` : `custom ${props.account.markupPercent}%`))
 
-const previous = computed(() => totalsOf(daysOf(demo.world, props.period.previousFrom, props.period.previousTo, props.account.id)))
+const previous = computed(() => totalsOf(daysOf(desk.world, props.period.previousFrom, props.period.previousTo, props.account.id)))
 
 const chartPeriod = computed((): Period => (props.period.unit === 'hour' ? periodOf('30', now.value) : props.period))
 
 const chart = computed(() => {
-  const days = daysOf(demo.world, chartPeriod.value.from, chartPeriod.value.to, props.account.id)
+  const days = daysOf(desk.world, chartPeriod.value.from, chartPeriod.value.to, props.account.id)
   return bucketsOf(chartPeriod.value).map((bucket) => {
     const totals = totalsOf(days.filter((day) => day.day >= bucket.from && day.day < bucket.to))
     return { label: bucket.label, tick: bucket.tick, moneyCents: totals.moneyCents, leads: totals.leads }

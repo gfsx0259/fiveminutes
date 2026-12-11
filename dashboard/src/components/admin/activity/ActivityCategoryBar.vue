@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ActivityCategory } from '@/adminDemo'
+import type { ActivityCategory } from '@/desk'
 
 defineProps<{
   items: { value: ActivityCategory | '', label: string, icon: string, count: number }[]

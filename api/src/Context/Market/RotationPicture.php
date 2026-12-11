@@ -9,10 +9,9 @@ final readonly class RotationPicture
     /**
      * @param iterable<Preset> $presets
      * @param iterable<Order> $orders
-     * @param array<string, string> $emails
      * @return list<array<string, mixed>>
      */
-    public function nodes(RotationAxes $axes, iterable $presets, iterable $orders, array $emails): array
+    public function nodes(RotationAxes $axes, iterable $presets, iterable $orders, OrderPeople $people): array
     {
         $ordersByPreset = [];
         foreach ($orders as $order) {
@@ -29,17 +28,16 @@ final readonly class RotationPicture
             }
         }
 
-        return $this->group($axes->axes, $rows, $ordersByPreset, $emails);
+        return $this->group($axes->axes, $rows, $ordersByPreset, $people);
     }
 
     /**
      * @param list<RotationAxis> $axes
      * @param list<Preset> $presets
      * @param array<string, list<Order>> $ordersByPreset
-     * @param array<string, string> $emails
      * @return list<array<string, mixed>>
      */
-    private function group(array $axes, array $presets, array $ordersByPreset, array $emails): array
+    private function group(array $axes, array $presets, array $ordersByPreset, OrderPeople $people): array
     {
         $head = $axes[0];
         $rest = array_slice($axes, 1);
@@ -67,9 +65,9 @@ final readonly class RotationPicture
                 'value' => (string) $value,
             ];
             if ($rest === []) {
-                $node['presets'] = $this->leaves($group, $ordersByPreset, $emails);
+                $node['presets'] = $this->leaves($group, $ordersByPreset, $people);
             } else {
-                $node['children'] = $this->group($rest, $group, $ordersByPreset, $emails);
+                $node['children'] = $this->group($rest, $group, $ordersByPreset, $people);
             }
             $nodes[] = $node;
         }
@@ -80,10 +78,9 @@ final readonly class RotationPicture
     /**
      * @param list<Preset> $presets
      * @param array<string, list<Order>> $ordersByPreset
-     * @param array<string, string> $emails
      * @return list<array<string, mixed>>
      */
-    private function leaves(array $presets, array $ordersByPreset, array $emails): array
+    private function leaves(array $presets, array $ordersByPreset, OrderPeople $people): array
     {
         usort($presets, static function (Preset $left, Preset $right): int {
             return [
@@ -115,7 +112,7 @@ final readonly class RotationPicture
                 'gender' => $preset->getGender(),
                 'vertical' => $preset->getVertical(),
                 'paymentModel' => $preset->getPaymentModel(),
-                'orders' => $this->orders($ordersByPreset[$preset->getId()] ?? [], $emails),
+                'orders' => $this->orders($ordersByPreset[$preset->getId()] ?? [], $people),
             ];
         }
 
@@ -124,10 +121,9 @@ final readonly class RotationPicture
 
     /**
      * @param list<Order> $orders
-     * @param array<string, string> $emails
      * @return list<array<string, mixed>>
      */
-    private function orders(array $orders, array $emails): array
+    private function orders(array $orders, OrderPeople $people): array
     {
         usort($orders, static function (Order $left, Order $right): int {
             return [
@@ -151,8 +147,7 @@ final readonly class RotationPicture
                 'volume' => $order->getVolume(),
                 'supplied' => $order->getSuppliedCount(),
                 'status' => $order->getStatus()->value,
-                'partnerId' => $order->getPartnerId(),
-                'partnerEmail' => $emails[$order->getPartnerId()] ?? '',
+                ...$people->of($order),
                 'timezone' => $order->getTimezone(),
                 'opensAt' => $order->getOpensAt(),
                 'closesAt' => $order->getClosesAt(),

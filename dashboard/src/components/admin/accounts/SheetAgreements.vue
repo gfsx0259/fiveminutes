@@ -22,7 +22,7 @@
     <ul v-if="account.agreements.length" class="sheet-agreements__list">
       <li v-for="note in notes" :key="note.id">
         <p>{{ note.text }}</p>
-        <small>{{ personName(demo.world, note.by) }} · {{ stamp(note.at) }}</small>
+        <small>{{ personName(desk.world, note.by) }} · {{ stamp(note.at) }}</small>
       </li>
     </ul>
     <UiEmpty v-else icon="mdi-handshake-outline" title="Nothing written down yet" text="Add what was promised on the call: prices, caps, payment terms." compact plain />
@@ -36,8 +36,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { VERTICALS, type DemoAccount } from '@/adminDemo'
-import { accountTarget, personName } from '@/components/admin/accounts/accountFacts'
+import { VERTICALS, type DeskAccount } from '@/desk'
+import { personName } from '@/components/admin/accounts/accountFacts'
+import { attempt } from '@/components/admin/attempt'
 import CountryFlag from '@/components/CountryFlag.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
@@ -45,47 +46,42 @@ import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { showToast } from '@/composables/useToast'
-import { COUNTRY_SELECT_ITEMS, countryName } from '@/countries'
+import { COUNTRY_SELECT_ITEMS } from '@/countries'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore, type CompanyPatch } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const draft = ref('')
 
 const countryItems = COUNTRY_SELECT_ITEMS
 const verticalItems = computed(() => [...new Set([...VERTICALS, ...props.account.verticals])].map((item) => ({ title: item, value: item })))
 const notes = computed(() => [...props.account.agreements].sort((left, right) => right.at - left.at))
 
-function summary(list: string[], title: (value: string) => string): string {
-  return list.length ? list.map(title).join(', ') : 'None'
-}
-
 const countries = computed({
   get: () => props.account.countries,
   set: (value: string[]) => {
-    const before = summary(props.account.countries, countryName)
-    props.account.countries = value
-    demo.log('accounts', `Changed accepted geos of ${props.account.name}`, accountTarget(props.account), [{ field: 'Accepted geos', from: before, to: summary(value, countryName) }])
+    void save({ geos: value }, 'The geos are not saved')
   },
 })
 
 const verticals = computed({
   get: () => props.account.verticals,
   set: (value: string[]) => {
-    const before = summary(props.account.verticals, (item) => item)
-    props.account.verticals = value
-    demo.log('accounts', `Changed accepted verticals of ${props.account.name}`, accountTarget(props.account), [{ field: 'Accepted verticals', from: before, to: summary(value, (item) => item) }])
+    void save({ verticals: value }, 'The verticals are not saved')
   },
 })
 
-function add(): void {
+async function save(patch: CompanyPatch, failure: string): Promise<void> {
+  if (await attempt(() => desk.updateCompany(props.account.id, patch), failure)) showToast('Saved')
+}
+
+async function add(): Promise<void> {
   const text = draft.value.trim()
-  if (text.length < 3) return
-  demo.addAgreement(props.account.id, text)
+  if (text.length < 3 || !await attempt(() => desk.addAgreement(props.account.id, text), 'The note is not saved')) return
   draft.value = ''
   showToast('Note added')
 }

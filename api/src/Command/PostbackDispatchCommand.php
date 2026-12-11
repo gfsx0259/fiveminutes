@@ -9,6 +9,9 @@ use App\Context\Lead\LeadEventInbox;
 use App\Context\Postback\PostbackJobQueue;
 use App\Context\Postback\PostbackRouter;
 use App\Context\Postback\PostbackStage;
+use App\Context\Queue\FailedMessageDesk;
+use App\Infrastructure\Kafka\Inbox;
+use App\Infrastructure\Outage;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -25,8 +28,10 @@ final class PostbackDispatchCommand extends ConsumerCommand
         private readonly PostbackRouter $router,
         private readonly PostbackJobQueue $queue,
         EventDispatcherInterface $events,
+        FailedMessageDesk $failed,
+        Outage $outage,
     ) {
-        parent::__construct($events);
+        parent::__construct($events, $failed, $outage);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -36,9 +41,9 @@ final class PostbackDispatchCommand extends ConsumerCommand
         return $this->consume($output);
     }
 
-    protected function next(): ?object
+    protected function inbox(): Inbox
     {
-        return $this->inbox->pull();
+        return $this->inbox;
     }
 
     protected function handle(object $message): ?string
@@ -50,10 +55,5 @@ final class PostbackDispatchCommand extends ConsumerCommand
         }
 
         return $queued > 0 ? sprintf('%s %s -> %d', $message->name, $message->leadUuid ?? '-', $queued) : null;
-    }
-
-    protected function acknowledge(): void
-    {
-        $this->inbox->ack();
     }
 }

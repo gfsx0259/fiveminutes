@@ -68,11 +68,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { riskOf } from '@/adminDemo'
+import { riskOf } from '@/desk'
 import RiskGauge from '@/components/admin/approvals/RiskGauge.vue'
 import { RISK_START, riskLabel, riskRows, type CapRequest } from '@/components/admin/approvals/approvalsModel'
 import UiButton from '@/components/ui/UiButton.vue'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
   request: CapRequest | null
@@ -82,12 +82,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const rows = computed(() => (props.request ? riskRows(props.request.risk) : []))
 const raising = computed(() => rows.value.filter((row) => row.points > 0))
 const lowering = computed(() => rows.value.filter((row) => row.points <= 0))
-const companyScore = computed(() => (props.request ? riskOf(demo.world, props.request.account).score : 0))
+const companyScore = computed(() => (props.request ? riskOf(desk.world, props.request.account).score : 0))
 const sumText = computed(() => {
   const total = rows.value.reduce((sum, row) => sum + row.points, RISK_START)
   const parts = [String(RISK_START), ...rows.value.map((row) => `${row.points < 0 ? '−' : '+'} ${Math.abs(row.points)}`)]

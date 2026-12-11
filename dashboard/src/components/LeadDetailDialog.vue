@@ -20,6 +20,12 @@
           {{ error }}
         </v-alert>
         <div v-else-if="lead" class="lead-detail__sections">
+          <v-alert v-if="lead.status === 'expired'" type="info" variant="tonal" density="compact" class="lead-detail__reason">
+            Nobody bought this lead in time, it left the stock.
+          </v-alert>
+          <v-alert v-if="lead.status === 'rejected'" type="error" variant="tonal" density="compact" class="lead-detail__reason">
+            <strong>Rejected.</strong> {{ lead.rejectReason || 'No reason was given.' }}
+          </v-alert>
           <section
             v-for="section in detailSections"
             :key="section.id"
@@ -104,12 +110,17 @@
         </div>
       </v-card-text>
       <v-card-text v-if="rejectOpen" class="pt-0">
-        <v-textarea v-model="rejectReason" label="Reject reason" rows="3" />
+        <UiField label="Reject reason">
+          <UiTextarea v-model="rejectReason" :rows="3" placeholder="Wrong number, not interested, duplicate" />
+        </UiField>
         <v-alert v-if="convertError" type="error" variant="tonal" density="compact" class="mt-2">
           {{ convertError }}
         </v-alert>
       </v-card-text>
       <v-card-actions class="lead-detail__actions">
+        <template v-if="canRequest">
+          <UiButton variant="primary" :loading="convertBusy" icon="mdi-reload" @click="requestLeadAgain">Request again</UiButton>
+        </template>
         <template v-if="canConvert && !rejectOpen">
           <UiButton variant="primary" :loading="convertBusy" @click="approveLead">Approve (deposit)</UiButton>
           <UiButton variant="outline" :loading="convertBusy" @click="rejectOpen = true">Reject</UiButton>
@@ -131,7 +142,10 @@ import CountryFlag from '@/components/CountryFlag.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { apiPost } from '@/api'
+import { askAdminApprove, askRequestAgain, canRequestAgain, requestAgain } from '@/leadActions'
 import { modelLabel, verticalColor, verticalIcon, verticalLabel, trafficLabel } from '@/marketOptions'
 import { dollars } from '@/money'
 import { formatLeadMeta } from '@/metaFields'
@@ -202,6 +216,9 @@ const canConvert = computed(() => {
   const r = role.value
   return r === 'partner' || r === 'buyer' || r === 'admin'
 })
+
+const canRequest = computed(() => props.lead !== null
+  && canRequestAgain(props.lead, role.value, matchedOrder.value?.paymentModel, session.can('leads.manage')))
 
 const matchedOrder = computed(() => {
   const orderId = props.lead?.orderId
@@ -297,7 +314,7 @@ const detailSections = computed((): DetailSection[] => {
   }
   if (r === 'admin') {
     opsRows.push(
-      { key: 'buyerEmail', label: 'Buyer', kind: 'text', source: 'ops', field: 'buyerEmail' },
+      { key: 'buyerEmail', label: 'Affiliate', kind: 'text', source: 'ops', field: 'buyerEmail' },
       { key: 'sellerEmail', label: 'Partner', kind: 'text', source: 'ops', field: 'sellerEmail' },
     )
   }
@@ -323,6 +340,7 @@ const statusLabels: Record<string, string> = {
   delivered: 'Delivered',
   approved: 'Approved',
   rejected: 'Rejected',
+  expired: 'Expired',
 }
 
 function statusLabel(value: string): string {
@@ -428,8 +446,22 @@ async function copyJson(): Promise<void> {
   await navigator.clipboard.writeText(JSON.stringify(props.lead, null, 2))
 }
 
+async function requestLeadAgain(): Promise<void> {
+  if (!props.lead || !(await askRequestAgain())) return
+  convertBusy.value = true
+  convertError.value = ''
+  try {
+    emit('converted', await requestAgain(props.lead.uuid))
+  } catch (error) {
+    convertError.value = error instanceof Error ? error.message : 'The lead was not requested again'
+  } finally {
+    convertBusy.value = false
+  }
+}
+
 async function approveLead(): Promise<void> {
   if (!props.lead) return
+  if (role.value === 'admin' && !(await askAdminApprove(props.lead))) return
   convertBusy.value = true
   convertError.value = ''
   try {
@@ -470,6 +502,10 @@ async function rejectLead(): Promise<void> {
   display: flex;
   gap: 12px;
   justify-content: space-between;
+}
+
+.lead-detail__reason {
+  margin: 0;
 }
 
 .lead-detail__loading {

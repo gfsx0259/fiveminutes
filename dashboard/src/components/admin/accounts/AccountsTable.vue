@@ -116,7 +116,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ROLE_TITLE, type DemoAccount, type DemoRisk } from '@/adminDemo'
+import { ROLE_TITLE, type DeskAccount, type DeskRisk } from '@/desk'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
 import AccountsEmpty from '@/components/admin/accounts/AccountsEmpty.vue'
 import RiskPill from '@/components/admin/accounts/RiskPill.vue'
@@ -138,7 +138,7 @@ import UiRowList from '@/components/ui/UiRowList.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { stamp } from '@/dates'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { useCompactTableActions, useViewport } from '@/viewport'
 
@@ -150,7 +150,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [id: string]
-  action: [account: DemoAccount, action: AccountAction]
+  action: [account: DeskAccount, action: AccountAction]
   reset: []
   invite: []
 }>()
@@ -158,7 +158,7 @@ const emit = defineEmits<{
 const { mobile } = useViewport()
 const narrow = useCompactTableActions()
 const NARROW_HIDDEN = new Set(['managerName', 'lastLeadAt'])
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const MONEY_TITLE: Record<ListType, string> = { all: 'Money', partner: 'Spend', buyer: 'Earned' }
 const now = useNow()
 const page = ref(1)
@@ -170,7 +170,7 @@ const pagedRows = computed(() => props.rows.slice((page.value - 1) * perPage.val
 
 const nullable = (left: number | null, right: number | null): number => (left ?? -1) - (right ?? -1)
 
-const riskSort = (left: DemoRisk, right: DemoRisk): number => left.score - right.score
+const riskSort = (left: DeskRisk, right: DeskRisk): number => left.score - right.score
 
 const headers = computed(() => prepareTableHeaders([
   { title: 'Company', key: 'name' },
@@ -199,7 +199,7 @@ function typeTitle(row: AccountRow): string {
 }
 
 function stalled(row: AccountRow): boolean {
-  const stage = demo.world.pipelines[row.role].find((item) => item.id === row.account.stage)
+  const stage = desk.world.pipelines[row.role].find((item) => item.id === row.account.stage)
   return !!stage && stage.stallDays > 0 && row.stageDays >= stage.stallDays
 }
 

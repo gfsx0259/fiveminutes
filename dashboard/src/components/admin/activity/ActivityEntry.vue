@@ -43,14 +43,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { DemoActivity } from '@/adminDemo'
+import type { DeskActivity } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import { actorIcon, actorTitle, categoryView, extraLinkOf, targetIcon } from '@/components/admin/activity/activityModel'
 import { stamp } from '@/dates'
 import { timeOf } from '@/purchases'
 
 const props = defineProps<{
-  entry: DemoActivity
+  entry: DeskActivity
   fresh: boolean
 }>()
 

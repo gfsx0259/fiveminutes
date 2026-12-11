@@ -50,6 +50,8 @@ rollout() {
 set -euo pipefail
 cd ${STAGE_DIR}
 make -C infra up
+docker compose -f kratos/compose.yaml up -d --wait rider-pg
+./scripts/kratos-verify-existing.sh
 make -C kratos up
 make -C api up
 make -C dashboard up

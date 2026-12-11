@@ -21,7 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AccountRole } from '@/adminDemo'
+import type { AccountRole } from '@/desk'
 import ChartLegend from '@/components/charts/ChartLegend.vue'
 import ComboChart from '@/components/charts/ComboChart.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -82,7 +82,7 @@ const subtitle = computed(() => {
   const unit = props.byHour ? 'by hour' : 'by day'
   const bars = buyerScope.value
     ? 'bars are the value of leads, green is the platform fee kept before payouts'
-    : 'bars are what partners paid, green is the platform fee in it'
+    : 'bars are what partners paid, green is the platform fee on the leads paid out'
   const extra = withBalance.value ? ', the line is the balance' : withPayouts.value ? ', the line is what affiliates got' : ''
   return `${props.periodTitle}, ${unit} · ${bars}${extra}`
 })

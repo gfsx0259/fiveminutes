@@ -135,3 +135,33 @@ RIDER_DEPLOY_RSYNC=1 ./scripts/deploy-stage.sh
 ```
 
 Серты Traefik (mkcert) — в `meta/cert` рядом с репо; скрипт докинет их в `traefik/cert/`, если на стенде нет wildcard-файлов.
+
+## Вход, защита и эксплуатация
+
+Регистрация по приглашению идёт в три шага: форма, код из письма, вход. Сессия после формы не выдаётся, аккаунт привязывается к приглашению, когда Kratos подтвердил адрес. Без приглашения на адрес форма отказывает сразу, письмо не уходит. Забытый пароль: ссылка «Forgot password?» на странице входа, код приходит на почту. Кто включил второй фактор, подтверждает его и при восстановлении, вместо приложения годится код восстановления (Account → Two-factor authentication → Recovery codes).
+
+Письма Kratos и API на стенде ловит Mailpit, ящик `http://localhost:8025` (порт открыт только на самой тачке, снаружи через `ssh -L 8025:localhost:8025`). Адрес SMTP у Kratos `smtp://mailpit:1025`, меняется переменной `COURIER_SMTP_CONNECTION_URI` у контейнера `rider-kratos`; у API это `RIDER_MAILER_DSN`.
+
+При выкате `scripts/deploy-stage.sh` до перезапуска Kratos вызывает `scripts/kratos-verify-existing.sh`: уже заведённые identity получают подтверждённый адрес, иначе они не войдут. Скрипт повторяемый.
+
+Лимиты запросов на один IP, Traefik, метки в `api/compose.yaml` и `kratos/compose.yaml`. Запросы с самой тачки и из docker-сетей (`127.0.0.1`, `::1`, `172.16.0.0/12`) не ограничиваются, скрипты стенда не упираются в них.
+
+| Что | Среднее | Всплеск |
+| --- | --- | --- |
+| `POST` вход, регистрация, восстановление, подтверждение | 30 в минуту | 30 |
+| `GET` те же потоки | 120 в минуту | 60 |
+| `POST /v1/lead` | 20 в секунду | 100 |
+| `POST /v1/leads/csv` | 30 в минуту | 10 |
+| всё остальное на `api.*` и `id.*` | 100 в секунду | 300 |
+
+`POST /user/registration` снаружи закрыт (403), его зовёт только Kratos внутри сети. Заголовки `X-Forwarded-*` Traefik принимает только с `127.0.0.1` и `::1`.
+
+Порты Postgres, Redis, ClickHouse, Kafka и Kafka UI на тачке слушают только `127.0.0.1`. Kafka UI по адресу `https://kafka.rider.io` закрыт паролем: логин и пароль генерирует `scripts/infra-env.sh` (его зовут `make -C infra up` и `scripts/stage-ensure-env.sh`) в файл `infra/.env`, в git он не попадает. Запасной вход `http://localhost:8088` пароля не просит, он доступен только с самой тачки.
+
+У каждого воркера из `api/compose.yaml` есть healthcheck: воркер обновляет `/tmp/worker.heartbeat` раз в пять секунд, контейнер становится `unhealthy`, если файл старше пяти минут (у `crm-pull` порог вдвое больше периода опроса). Статус смотрит `docker ps`; сам Docker нездоровый контейнер не перезапускает.
+
+Бэкап баз: `scripts/backup-postgres.sh` кладёт дампы `app` и базы Kratos в `/var/backups/rider` (`RIDER_BACKUP_DIR`), проверяет их `pg_restore --list` и удаляет дампы старше 14 дней (`RIDER_BACKUP_KEEP_DAYS`). Расписание, строка в `crontab -e` под root на тачке:
+
+```cron
+15 2 * * * /opt/rider/scripts/backup-postgres.sh >>/var/log/rider-backup.log 2>&1
+```

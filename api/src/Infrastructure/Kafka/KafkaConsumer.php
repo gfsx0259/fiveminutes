@@ -18,6 +18,7 @@ final class KafkaConsumer
     public function __construct(
         private readonly Conf $conf,
         private readonly string $topic,
+        private readonly string $group,
     ) {}
 
     /**
@@ -29,7 +30,7 @@ final class KafkaConsumer
 
         switch ($message->err) {
             case \RD_KAFKA_RESP_ERR_NO_ERROR:
-                return new KafkaMessage($message->payload, $message->key, $message);
+                return $this->accepted(new KafkaMessage($message->payload, $message->key, $this->topic, $this->group, $message));
             case \RD_KAFKA_RESP_ERR__PARTITION_EOF:
             case \RD_KAFKA_RESP_ERR__TIMED_OUT:
             case \RD_KAFKA_RESP_ERR__TRANSPORT:
@@ -40,6 +41,13 @@ final class KafkaConsumer
             default:
                 throw new KafkaException($message->errstr(), $message->err);
         }
+    }
+
+    private function accepted(KafkaMessage $message): ?KafkaMessage
+    {
+        $group = $message->raw()->headers[KafkaProducer::GROUP_HEADER] ?? null;
+
+        return !is_string($group) || $group === $this->group ? $message : null;
     }
 
     public function ack(KafkaMessage $message): void
@@ -58,6 +66,7 @@ final class KafkaConsumer
         } catch (Throwable) {
             // The connection is already gone.
         }
+        $this->client = null;
     }
 
     private function connection(): Client

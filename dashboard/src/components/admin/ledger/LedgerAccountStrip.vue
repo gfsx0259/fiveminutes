@@ -37,16 +37,16 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { dailySpendCents, runwayDays, type DemoAccount } from '@/adminDemo'
+import { dailySpendCents, runwayDays, type DeskAccount } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import { centsText, roleTitle } from '@/components/admin/ledger/ledgerModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
 const emit = defineEmits<{
@@ -54,10 +54,10 @@ const emit = defineEmits<{
   clear: []
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
-const dailyCents = computed(() => (props.account.role === 'partner' ? dailySpendCents(demo.world, props.account.id) : 0))
-const runway = computed(() => runwayDays(demo.world, props.account))
+const dailyCents = computed(() => (props.account.role === 'partner' ? dailySpendCents(desk.world, props.account.id) : 0))
+const runway = computed(() => runwayDays(desk.world, props.account))
 
 const runwayText = computed(() => {
   if (runway.value === null) return '—'

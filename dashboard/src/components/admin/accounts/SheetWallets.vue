@@ -16,7 +16,7 @@
         <span class="sheet-wallets__what">
           <CopyableText class="sheet-wallets__address" :text="wallet.address" toast-label="Wallet address">{{ shortAddress(wallet.address) }}</CopyableText>
           <small>{{ wallet.network }} · added {{ stamp(wallet.addedAt) }}</small>
-          <small v-if="wallet.state !== 'pending'">{{ wallet.state === 'verified' ? 'Verified' : 'Rejected' }} by {{ personName(demo.world, wallet.verifiedBy ?? '') }}</small>
+          <small v-if="wallet.state !== 'pending'">{{ wallet.state === 'verified' ? 'Verified' : 'Rejected' }} by {{ personName(desk.world, wallet.verifiedBy ?? '') }}</small>
         </span>
         <StatusChip :status="wallet.state" :tone="STATE_VIEW[wallet.state].tone" :label="STATE_VIEW[wallet.state].label" />
         <span v-if="wallet.state === 'pending' && wallet.direction === 'out'" class="sheet-wallets__actions">
@@ -31,8 +31,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoAccount, DemoWallet } from '@/adminDemo'
-import { accountTarget, personName } from '@/components/admin/accounts/accountFacts'
+import type { DeskAccount, DeskWallet } from '@/desk'
+import { personName } from '@/components/admin/accounts/accountFacts'
+import { attempt } from '@/components/admin/attempt'
 import CopyableText from '@/components/CopyableText.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -40,21 +41,19 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { confirmAction } from '@/composables/useConfirm'
 import { showToast } from '@/composables/useToast'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
-import { useSessionStore } from '@/stores/session'
+import { useDeskStore } from '@/stores/desk'
 
-const STATE_VIEW: Record<DemoWallet['state'], { label: string, tone: string }> = {
+const STATE_VIEW: Record<DeskWallet['state'], { label: string, tone: string }> = {
   verified: { label: 'Verified', tone: 'success' },
   pending: { label: 'Waiting for approval', tone: 'warning' },
   rejected: { label: 'Rejected', tone: 'error' },
 }
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
-const session = useSessionStore()
+const desk = useDeskStore()
 
 const groups = computed(() => {
   const partner = props.account.role === 'partner'
@@ -84,7 +83,7 @@ function shortAddress(address: string): string {
   return address.length > 22 ? `${address.slice(0, 10)}…${address.slice(-8)}` : address
 }
 
-async function decide(wallet: DemoWallet, state: 'verified' | 'rejected'): Promise<void> {
+async function decide(wallet: DeskWallet, state: 'verified' | 'rejected'): Promise<void> {
   const approve = state === 'verified'
   const yes = await confirmAction({
     title: approve ? 'Approve this payout wallet?' : 'Reject this payout wallet?',
@@ -94,11 +93,7 @@ async function decide(wallet: DemoWallet, state: 'verified' | 'rejected'): Promi
     confirmLabel: approve ? 'Approve wallet' : 'Reject wallet',
     danger: !approve,
   })
-  if (!yes) return
-  const actor = session.payload?.user?.email ?? 'admin'
-  wallet.state = state
-  wallet.verifiedBy = actor
-  demo.log('security', `${approve ? 'Approved' : 'Rejected'} the payout wallet ${shortAddress(wallet.address)}`, accountTarget(props.account), [{ field: 'Wallet', from: 'Waiting for approval', to: STATE_VIEW[state].label }])
+  if (!yes || !await attempt(() => desk.decideWallet(wallet.id, state), 'Nothing changed')) return
   showToast(approve ? 'Wallet approved' : 'Wallet rejected')
 }
 </script>

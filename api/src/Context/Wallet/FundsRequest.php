@@ -38,6 +38,9 @@ class FundsRequest
     #[Column(type: 'datetime', name: 'resolved_at', nullable: true, typecast: 'datetime')]
     private ?DateTimeInterface $resolvedAt = null;
 
+    #[Column(type: 'uuid', name: 'wallet_id', nullable: true)]
+    private ?string $walletId = null;
+
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
         private readonly string $id,
@@ -59,6 +62,8 @@ class FundsRequest
         private readonly string $requestedBy,
         #[Column(type: 'datetime', name: 'created_at', typecast: 'datetime')]
         private readonly DateTimeInterface $createdAt,
+        #[Column(type: 'string', nullable: true)]
+        private readonly ?string $sender = null,
     ) {
         new Money($this->amountCents);
         $this->kind = $kind->value;
@@ -134,6 +139,21 @@ class FundsRequest
     public function getNote(): ?string
     {
         return $this->note;
+    }
+
+    public function getSender(): ?string
+    {
+        return $this->sender;
+    }
+
+    public function getWalletId(): ?string
+    {
+        return $this->walletId;
+    }
+
+    public function attach(PayoutWallet $wallet): void
+    {
+        $this->walletId = $wallet->getId();
     }
 
     public function getRequestedBy(): string

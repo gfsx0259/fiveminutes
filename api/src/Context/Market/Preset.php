@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
+use App\Clock;
 use App\Value\Criterion;
 use App\Value\Geo;
 use App\Value\Money;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use DateTimeInterface;
+use DomainException;
 use InvalidArgumentException;
 use ValueError;
 
@@ -48,11 +50,13 @@ class Preset
         string $vertical,
         string $paymentModel,
         #[Column(type: 'integer', typecast: 'int')]
-        private readonly int $cr,
+        private int $cr,
         #[Column(type: 'integer', name: 'base_price_cents', typecast: 'int')]
-        private readonly int $basePriceCents,
+        private int $basePriceCents,
         #[Column(type: 'datetime', name: 'created_at', typecast: 'datetime')]
         private readonly DateTimeInterface $createdAt,
+        #[Column(type: 'datetime', name: 'archived_at', nullable: true, typecast: 'datetime')]
+        private ?DateTimeInterface $archivedAt = null,
     ) {
         if ($this->cr < 0 || $this->cr > 100) {
             throw new InvalidArgumentException('CR must be from 0 to 100');
@@ -150,6 +154,43 @@ class Preset
     public function getCreatedAt(): DateTimeInterface
     {
         return $this->createdAt;
+    }
+
+    public function getArchivedAt(): ?DateTimeInterface
+    {
+        return $this->archivedAt;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archivedAt !== null;
+    }
+
+    public function reprice(int $basePriceCents, int $cr): void
+    {
+        if ($cr < 0 || $cr > 100) {
+            throw new InvalidArgumentException('CR must be from 0 to 100');
+        }
+        new Money($basePriceCents);
+        $this->basePriceCents = $basePriceCents;
+        $this->cr = $cr;
+    }
+
+    public function archive(Clock $clock): void
+    {
+        $this->archivedAt ??= $clock->now();
+    }
+
+    public function restore(): void
+    {
+        $this->archivedAt = null;
+    }
+
+    public function assertOpen(): void
+    {
+        if ($this->isArchived()) {
+            throw new DomainException('This preset is archived and takes no new orders or offers');
+        }
     }
 
     public function accepts(string $country, string $trafficSource, string $age, string $gender): bool

@@ -120,7 +120,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { DeliveryStatus, DemoDelivery } from '@/adminDemo'
+import type { DeliveryStatus, DeskDelivery } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -129,14 +129,14 @@ import UiRowList from '@/components/ui/UiRowList.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { stamp } from '@/dates'
 import { leadDisplayId } from '@/orderDisplay'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { useCompactTableActions, useViewport } from '@/viewport'
 import { durationText, isResendable, STATUS_VIEW, type StatusView } from './deliveryView'
 
 interface DeliveryRow {
   id: string
-  delivery: DemoDelivery
+  delivery: DeskDelivery
   at: number
   status: DeliveryStatus
   country: string
@@ -148,17 +148,17 @@ const SLOW_MS = 3000
 const STATUS_RANK: Record<DeliveryStatus, number> = { failed: 0, retrying: 1, duplicate: 2, delivered: 3 }
 
 const props = defineProps<{
-  rows: DemoDelivery[]
+  rows: DeskDelivery[]
 }>()
 
 const emit = defineEmits<{
-  open: [delivery: DemoDelivery]
-  resend: [delivery: DemoDelivery]
+  open: [delivery: DeskDelivery]
+  resend: [delivery: DeskDelivery]
 }>()
 
 const selected = defineModel<string[]>('selected', { default: () => [] })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 const narrow = useCompactTableActions()
 
@@ -214,7 +214,7 @@ function selectable(row: DeliveryRow): boolean {
 }
 
 function partnerName(id: string): string {
-  return demo.account(id)?.name ?? '—'
+  return desk.account(id)?.name ?? '—'
 }
 
 function onRow(_event: Event, row: { item: DeliveryRow }): void {

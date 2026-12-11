@@ -6,7 +6,7 @@
           <RouterLink to="/users">← Users</RouterLink>
         </p>
         <h1>{{ user?.email || 'User' }}</h1>
-        <p v-if="user">Partner / buyer card. Conversion rates by segment will land here.</p>
+        <p v-if="user">Partner / affiliate card. Conversion rates by segment will land here.</p>
         <p v-else-if="!loading && !error">This user was not found in the organization.</p>
       </div>
     </div>

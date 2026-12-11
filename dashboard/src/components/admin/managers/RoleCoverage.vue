@@ -22,10 +22,10 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { coverageOf } from '@/components/admin/managers/managersModel'
 import UiBanner from '@/components/ui/UiBanner.vue'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
-const demo = useAdminDemoStore()
-const items = computed(() => coverageOf(demo.world))
+const desk = useDeskStore()
+const items = computed(() => coverageOf(desk.world))
 const gaps = computed(() => items.value.filter((item) => item.holders.length === 0))
 </script>
 

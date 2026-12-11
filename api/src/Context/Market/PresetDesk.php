@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Context\Market;
 
 use App\Clock;
+use App\Context\Admin\AdminGate;
+use App\Context\Admin\AdminJournal;
+use App\Context\Admin\EventCategory;
+use App\Context\Admin\EventTarget;
+use App\Context\Admin\AdminRole;
 use App\Context\Lead\LeadRepository;
 use App\Context\User\User;
-use App\Context\User\UserRole;
 use Cycle\ORM\EntityManagerInterface;
 use DomainException;
 use Ramsey\Uuid\UuidFactoryInterface;
@@ -22,6 +26,8 @@ final readonly class PresetDesk
         private OfferRepository $offers,
         private LeadRepository $leads,
         private EntityManagerInterface $entityManager,
+        private AdminGate $gate,
+        private AdminJournal $journal,
     ) {}
 
     public function open(
@@ -35,9 +41,7 @@ final readonly class PresetDesk
         int $cr,
         int $basePriceCents,
     ): Preset {
-        if ($admin->getRole() !== UserRole::Admin) {
-            throw new DomainException('Only an admin can open a preset');
-        }
+        $this->gate->require($admin, AdminRole::Presets);
 
         $preset = new Preset(
             $this->uuids->uuid4()->toString(),
@@ -52,6 +56,13 @@ final readonly class PresetDesk
             $cr,
             $basePriceCents,
             $this->clock->now(),
+        );
+        $this->journal->record(
+            $admin,
+            EventCategory::Marketplace,
+            'Created a preset',
+            new EventTarget('preset', $preset->getId(), $this->title($preset)),
+            [['field' => 'Base price', 'from' => '—', 'to' => '$' . number_format($basePriceCents / 100, 2)]],
         );
         $this->entityManager->persist($preset);
         $this->entityManager->run();
@@ -103,23 +114,63 @@ final readonly class PresetDesk
 
     public function remove(User $admin, string $id): void
     {
-        if ($admin->getRole() !== UserRole::Admin) {
-            throw new DomainException('Only an admin can remove a preset');
+        $preset = $this->owned($admin, $id);
+
+        if ($this->orders->select()->where(['presetId' => $id])->limit(1)->fetchOne() !== null) {
+            throw new DomainException('This preset is in use: it has orders and cannot be removed, archive it instead');
+        }
+        if ($this->offers->select()->where(['presetId' => $id])->limit(1)->fetchOne() !== null) {
+            throw new DomainException('This preset is in use: it has offers and cannot be removed, archive it instead');
         }
 
+        $this->journal->record($admin, EventCategory::Marketplace, 'Deleted a preset', new EventTarget('preset', $preset->getId(), $this->title($preset)));
+        $this->entityManager->delete($preset);
+        $this->entityManager->run();
+    }
+
+    public function update(User $admin, string $id, int $basePriceCents, int $cr): Preset
+    {
+        $preset = $this->owned($admin, $id);
+        $preset->reprice($basePriceCents, $cr);
+        $this->entityManager->persist($preset);
+        $this->entityManager->run();
+
+        return $preset;
+    }
+
+    public function archive(User $admin, string $id): Preset
+    {
+        $preset = $this->owned($admin, $id);
+        $preset->archive($this->clock);
+        $this->entityManager->persist($preset);
+        $this->entityManager->run();
+
+        return $preset;
+    }
+
+    public function restore(User $admin, string $id): Preset
+    {
+        $preset = $this->owned($admin, $id);
+        $preset->restore();
+        $this->entityManager->persist($preset);
+        $this->entityManager->run();
+
+        return $preset;
+    }
+
+    private function owned(User $admin, string $id): Preset
+    {
+        $this->gate->require($admin, AdminRole::Presets);
         $preset = $this->presets->findById($id);
         if (!$preset instanceof Preset || $preset->getOrganizationId() !== $admin->getOrganizationId()) {
             throw new PresetMissingException('Preset not found');
         }
 
-        if ($this->orders->select()->where(['presetId' => $id])->limit(1)->fetchOne() !== null) {
-            throw new DomainException('Preset has orders and cannot be removed');
-        }
-        if ($this->offers->select()->where(['presetId' => $id])->limit(1)->fetchOne() !== null) {
-            throw new DomainException('Preset has offers and cannot be removed');
-        }
+        return $preset;
+    }
 
-        $this->entityManager->delete($preset);
-        $this->entityManager->run();
+    private function title(Preset $preset): string
+    {
+        return ucfirst($preset->getVertical()) . ' ' . $preset->getCountry() . ' ' . strtoupper($preset->getPaymentModel());
     }
 }

@@ -10,7 +10,6 @@
         <UiButton variant="outline" icon="mdi-download" :disabled="shown.length === 0" @click="exportCsv">Export CSV</UiButton>
       </div>
     </div>
-    <AdminPreviewBanner />
 
     <UiTableCard>
       <UiSelect
@@ -42,7 +41,7 @@
         </div>
         <div class="admin-activity__find">
           <UiSelect v-model="actorModel" :items="actorItems" placeholder="Who: anyone" empty-label="Who: anyone" clearable class="admin-activity__who" />
-          <UiSearch v-model="filter.search" placeholder="Text, email, account or IP" class="admin-activity__search" />
+          <UiSearch v-model="filter.search" placeholder="Text, account or IP" class="admin-activity__search" />
           <UiFilterMenu :count="menuCount" @reset="resetFilters">
             <UiLabeledField label="Account">
               <AccountPicker v-model="accountModel" placeholder="Any account" empty-label="Any account" clearable />
@@ -53,7 +52,7 @@
 
       <UiFilterChips :items="chips" class="admin-activity__chips" @remove="removeChip" @clear="resetFilters" />
 
-      <ActivityTimeline :entries="shown" :now="now" :fresh-after="demo.world.now" :reset-key="resetKey">
+      <ActivityTimeline :entries="shown" :now="now" :fresh-after="desk.world.now" :reset-key="resetKey">
         <template #empty>
           <UiEmpty
             v-if="inPeriod.length"
@@ -85,7 +84,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
 import ActivityCategoryBar from '@/components/admin/activity/ActivityCategoryBar.vue'
 import ActivityTimeline from '@/components/admin/activity/ActivityTimeline.vue'
 import {
@@ -120,13 +118,13 @@ import { showToast } from '@/composables/useToast'
 import { stamp } from '@/dates'
 import { replacePageQuery } from '@/pageQuery'
 import { choicePeriodOf } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { exportTableCsv } from '@/tableCsvExport'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 
 const choice = usePeriodChoice()
@@ -135,17 +133,17 @@ let clock: ReturnType<typeof setInterval> | undefined
 
 const filter = reactive<ActivityFilter>({ category: '', actor: '', account: '', search: '', quick: '' })
 
-const actorItems = computed(() => whoItems(demo.world.managers))
+const actorItems = computed(() => whoItems(desk.world.managers))
 
 const period = computed(() => choicePeriodOf(choice.value, now.value))
-const pickedAccount = computed(() => demo.account(filter.account))
+const pickedAccount = computed(() => desk.account(filter.account))
 const accountEmails = computed(() => (pickedAccount.value ? emailsOf(pickedAccount.value) : null))
 
-const inPeriod = computed(() => demo.world.activity.filter((entry) => entry.at >= period.value.from && entry.at < period.value.to))
-const shown = computed(() => inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers)))
+const inPeriod = computed(() => desk.world.activity.filter((entry) => entry.at >= period.value.from && entry.at < period.value.to))
+const shown = computed(() => inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, desk.world.managers)))
 
 const categoryItems = computed(() => {
-  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers, 'category'))
+  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, desk.world.managers, 'category'))
   return [
     { value: '' as const, label: 'All', icon: 'mdi-format-list-bulleted', count: base.length },
     ...CATEGORIES.map((item) => ({ value: item.value, label: item.label, icon: item.icon, count: base.filter((entry) => entry.category === item.value).length })),
@@ -153,7 +151,7 @@ const categoryItems = computed(() => {
 })
 
 const quickItems = computed(() => {
-  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, demo.world.managers, 'quick'))
+  const base = inPeriod.value.filter((entry) => matchesActivity(entry, filter, accountEmails.value, desk.world.managers, 'quick'))
   return QUICK_VIEWS.map((item) => ({ ...item, count: base.filter((entry) => matchesQuick(entry, item.value)).length }))
 })
 
@@ -171,7 +169,7 @@ const categoryModel = computed({
 const actorModel = computed({
   get: () => filter.actor || null,
   set: (value: string | null) => {
-    filter.actor = isWho(value, demo.world.managers) ? value : ''
+    filter.actor = isWho(value, desk.world.managers) ? value : ''
   },
 })
 
@@ -185,18 +183,18 @@ const accountModel = computed({
 const menuCount = computed(() => (filter.account ? 1 : 0))
 
 const chips = computed(() => [
-  ...(filter.actor ? [{ key: 'actor', label: `Who: ${whoTitle(filter.actor, demo.world.managers)}` }] : []),
+  ...(filter.actor ? [{ key: 'actor', label: `Who: ${whoTitle(filter.actor, desk.world.managers)}` }] : []),
   ...(pickedAccount.value ? [{ key: 'account', label: `Account: ${pickedAccount.value.name}` }] : []),
 ])
 
 const resetKey = computed(() => JSON.stringify([filter, choice.value]))
 
-const latestOutside = computed(() => demo.world.activity.find((entry) => entry.at < period.value.from && matchesActivity(entry, filter, accountEmails.value, demo.world.managers)) ?? null)
+const latestOutside = computed(() => desk.world.activity.find((entry) => entry.at < period.value.from && matchesActivity(entry, filter, accountEmails.value, desk.world.managers)) ?? null)
 const monthStart = computed(() => choicePeriodOf({ key: '30', from: '', to: '' }, now.value).from)
 
 const emptyText = computed(() => {
   const what = filter.category ? `${categoryView(filter.category).label.toLowerCase()} events` : 'events'
-  const by = filter.actor ? ` by ${whoTitle(filter.actor, demo.world.managers)}` : ''
+  const by = filter.actor ? ` by ${whoTitle(filter.actor, desk.world.managers)}` : ''
   const of = pickedAccount.value ? ` for ${pickedAccount.value.name}` : ''
   const latest = latestOutside.value ? ` The latest one was on ${stamp(latestOutside.value.at)}.` : ''
   return `No ${what}${by}${of} match in this period.${latest}`
@@ -205,8 +203,8 @@ const emptyText = computed(() => {
 function readQuery(): void {
   const query = route.query
   const category = isCategory(query.category) ? query.category : ''
-  const account = typeof query.account === 'string' && demo.account(query.account) ? query.account : ''
-  const actor = isWho(query.who, demo.world.managers) ? query.who : ''
+  const account = typeof query.account === 'string' && desk.account(query.account) ? query.account : ''
+  const actor = isWho(query.who, desk.world.managers) ? query.who : ''
   const quick = isQuickView(query.view) ? query.view : ''
   const search = typeof query.q === 'string' ? query.q : ''
   if (category !== filter.category) filter.category = category
@@ -247,7 +245,7 @@ function exportCsv(): void {
   const rows = shown.value
   if (rows.length === 0) return
   exportTableCsv('activity.csv', EXPORT_COLUMNS, rows, exportCellOf)
-  demo.log('security', `Exported ${countText(rows.length, 'activity event', 'activity events')} to CSV`, null)
+  desk.exported('activity', rows.length)
   showToast(`${countText(rows.length, 'event', 'events')} exported`)
 }
 

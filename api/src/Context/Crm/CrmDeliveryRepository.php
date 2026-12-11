@@ -75,6 +75,87 @@ final readonly class CrmDeliveryRepository
     }
 
     /**
+     * Every try of every push of the organization since the time, newest first.
+     *
+     * @return Collection<int, CrmDelivery>
+     */
+    public function pushesSince(string $organizationId, DateTimeInterface $since, int $limit): Collection
+    {
+        return $this->tries(
+            'organization_id = :organization_id AND created_at >= :since',
+            ['organization_id' => $organizationId, 'since' => $this->format($since)],
+            $limit,
+        );
+    }
+
+    /**
+     * Every try of the pushes of the given leads, newest first.
+     *
+     * @param list<string> $leadUuids
+     * @return Collection<int, CrmDelivery>
+     */
+    public function pushesOfLeads(string $organizationId, array $leadUuids): Collection
+    {
+        if ($leadUuids === []) {
+            return new ArrayCollection();
+        }
+
+        return $this->tries(
+            'organization_id = :organization_id AND has(:lead_uuids, toString(lead_uuid))',
+            ['organization_id' => $organizationId, 'lead_uuids' => $leadUuids],
+            5000,
+        );
+    }
+
+    /**
+     * Leads whose newest try on the connection was held back while the connection was paused.
+     *
+     * @return list<string>
+     */
+    public function heldLeads(string $connectionId, int $limit): array
+    {
+        $rows = $this->clickhouse->query(
+            "SELECT toString(lead_uuid) AS lead_uuid
+             FROM (
+                 SELECT lead_uuid, argMax(status, (created_at, attempt)) AS newest
+                 FROM crm_deliveries
+                 WHERE connection_id = :connection_id AND kind = 'push' AND is_test = 0 AND lead_uuid IS NOT NULL
+                 GROUP BY lead_uuid
+             )
+             WHERE newest = 'held'
+             LIMIT " . $limit,
+            ['connection_id' => $connectionId],
+        )->rows();
+
+        return array_map(static fn (array $row): string => (string) $row['lead_uuid'], $rows);
+    }
+
+    /**
+     * The final try of the latest pushes of the connection, newest first: pushes still waiting for a retry or held back are left out.
+     *
+     * @return Collection<int, CrmDelivery>
+     */
+    public function finishedPushes(string $connectionId, int $limit): Collection
+    {
+        $rows = $this->clickhouse->query(
+            'SELECT ' . self::SELECT_COLUMNS . "
+             FROM (
+                 SELECT " . self::SELECT_COLUMNS . "
+                 FROM crm_deliveries
+                 WHERE connection_id = :connection_id AND kind = 'push' AND is_test = 0 AND created_at >= now() - INTERVAL 1 DAY
+                 ORDER BY attempt DESC
+                 LIMIT 1 BY id
+             )
+             WHERE status IN ('sent', 'failed')
+             ORDER BY created_at DESC
+             LIMIT " . $limit,
+            ['connection_id' => $connectionId],
+        )->rows();
+
+        return new ArrayCollection(array_map($this->delivery(...), $rows));
+    }
+
+    /**
      * Leads the connection has pushed successfully since the given time, with the id the CRM gave them.
      *
      * @return list<array{leadUuid: string, externalId: string}>
@@ -94,6 +175,24 @@ final readonly class CrmDeliveryRepository
             static fn (array $row): array => ['leadUuid' => (string) $row['lead_uuid'], 'externalId' => (string) $row['external_id']],
             $rows,
         );
+    }
+
+    /**
+     * @param array<string, string|list<string>> $parameters
+     * @return Collection<int, CrmDelivery>
+     */
+    private function tries(string $where, array $parameters, int $limit): Collection
+    {
+        $rows = $this->clickhouse->query(
+            'SELECT ' . self::SELECT_COLUMNS . "
+             FROM crm_deliveries
+             WHERE kind = 'push' AND is_test = 0 AND lead_uuid IS NOT NULL AND " . $where . '
+             ORDER BY created_at DESC, attempt DESC
+             LIMIT ' . $limit,
+            $parameters,
+        )->rows();
+
+        return new ArrayCollection(array_map($this->delivery(...), $rows));
     }
 
     /**

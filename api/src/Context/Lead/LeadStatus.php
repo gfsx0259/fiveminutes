@@ -23,4 +23,6 @@ enum LeadStatus: string
 
     /** Отклонён. Списание по нему не делаем. */
     case Rejected = 'rejected';
+
+    case Expired = 'expired';
 }

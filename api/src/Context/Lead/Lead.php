@@ -346,6 +346,7 @@ final readonly class Lead
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 

@@ -35,7 +35,7 @@ final readonly class Warehouse
         $policy = $this->shelfAge->forOrganization($organizationId);
         $daily = $this->dailyCapsByPreset($user);
         $rows = [];
-        foreach ($this->presets->findByOrganization($organizationId) as $preset) {
+        foreach ($this->presets->findActiveByOrganization($organizationId) as $preset) {
             if (!$preset instanceof Preset) {
                 continue;
             }

@@ -15,7 +15,7 @@
             <strong>{{ item.title }}</strong>
             <span>{{ item.current ? (item.days === 0 ? 'since today' : `${item.days} d so far`) : (item.days === 0 ? 'less than a day' : `${item.days} d`) }}</span>
           </p>
-          <small>{{ stamp(item.at) }}<template v-if="item.by"> · {{ personName(demo.world, item.by) }}</template></small>
+          <small>{{ stamp(item.at) }}<template v-if="item.by"> · {{ personName(desk.world, item.by) }}</template></small>
           <q v-if="item.note">{{ item.note }}</q>
         </div>
       </li>
@@ -25,22 +25,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoAccount } from '@/adminDemo'
+import type { DeskAccount } from '@/desk'
 import { personName, queryOfType } from '@/components/admin/accounts/accountFacts'
 import { storyOf } from '@/components/admin/accounts/accountStory'
 import { useNow } from '@/components/admin/accounts/useNow'
 import UiButton from '@/components/ui/UiButton.vue'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 
-const steps = computed(() => storyOf(props.account, demo.world.pipelines[props.account.role], now.value))
+const steps = computed(() => storyOf(props.account, desk.world.pipelines[props.account.role], now.value))
 const pipelineLink = computed(() => `/pipeline?type=${queryOfType(props.account.role)}`)
 </script>
 

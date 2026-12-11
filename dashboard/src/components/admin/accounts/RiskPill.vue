@@ -6,11 +6,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoRisk } from '@/adminDemo'
+import type { DeskRisk } from '@/desk'
 import { RISK_VIEW } from '@/components/admin/accounts/accountFacts'
 
 const props = defineProps<{
-  risk: DemoRisk
+  risk: DeskRisk
 }>()
 
 const view = computed(() => RISK_VIEW[props.risk.level])

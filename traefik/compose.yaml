@@ -8,8 +8,9 @@ services:
       - --providers.docker.exposedbydefault=false
       - --providers.file.directory=/etc/traefik/dynamic
       - --entrypoints.http.address=:80
-      - --entrypoints.http.forwardedHeaders.insecure
+      - --entrypoints.http.forwardedHeaders.trustedIPs=127.0.0.1/32,::1/128
       - --entrypoints.https.address=:443
+      - --entrypoints.https.forwardedHeaders.trustedIPs=127.0.0.1/32,::1/128
       - --accesslog=true
     ports:
       - "80:80"

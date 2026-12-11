@@ -15,11 +15,12 @@
     <UiField label="Receive with">
       <FundsMethodSelect v-model="method" :methods="methods" />
     </UiField>
-    <UiField :label="`Amount (${methodCurrency(method)}) · ${money(balanceCents)} available`">
+    <UiField :label="`Amount (${methodCurrency(method)}) · ${money(availableCents)} available`">
       <div class="funds-amount">
         <UiInput v-model="amount" type="number" min="1" step="0.01" placeholder="e.g. 500" />
-        <button type="button" class="funds-amount__max" :disabled="balanceCents < 100" @click="amount = (balanceCents / 100).toFixed(2)">Max</button>
+        <button type="button" class="funds-amount__max" :disabled="availableCents < 100" @click="amount = (availableCents / 100).toFixed(2)">Max</button>
       </div>
+      <small v-if="reservedCents > 0" class="funds-amount__reserved">{{ money(reservedCents) }} of the balance is kept for leads already sold to you and not charged yet.</small>
     </UiField>
     <UiField :label="destinationLabel(method)">
       <UiTextarea
@@ -34,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import FormDialog from '@/components/FormDialog.vue'
 import FundsMethodSelect from '@/components/funds/FundsMethodSelect.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -48,6 +49,7 @@ const props = defineProps<{
   modelValue: boolean
   methods: FundsMethod[]
   balanceCents: number
+  reservedCents: number
 }>()
 
 const emit = defineEmits<{
@@ -55,6 +57,7 @@ const emit = defineEmits<{
 }>()
 
 const funds = useFundsStore()
+const availableCents = computed(() => Math.max(0, props.balanceCents - props.reservedCents))
 const method = ref('')
 const amount = ref('')
 const destination = ref('')
@@ -77,8 +80,8 @@ async function submit(): Promise<void> {
     error.value = 'Enter the amount, from $1 to $1,000,000'
     return
   }
-  if (cents > props.balanceCents) {
-    error.value = `You can withdraw up to ${money(props.balanceCents)}`
+  if (cents > availableCents.value) {
+    error.value = `You can withdraw up to ${money(availableCents.value)}`
     return
   }
   if (destination.value.trim() === '') {
@@ -108,6 +111,11 @@ async function submit(): Promise<void> {
 
 .funds-amount :deep(.ui-input) {
   flex: 1;
+}
+
+.funds-amount__reserved {
+  color: var(--lm-muted);
+  font-size: 12.5px;
 }
 
 .funds-amount__max {

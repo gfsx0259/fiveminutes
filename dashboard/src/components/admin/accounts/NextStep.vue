@@ -21,17 +21,18 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { stageHint, type DemoAccount } from '@/adminDemo'
-import { accountTarget, type AccountAction } from '@/components/admin/accounts/accountFacts'
+import { stageHint, type DeskAccount } from '@/desk'
+import type { AccountAction } from '@/components/admin/accounts/accountFacts'
 import type { NextAction, NextStep } from '@/components/admin/accounts/accountStory'
+import { attempt } from '@/components/admin/attempt'
 import StopReasonDialog from '@/components/admin/pipeline/StopReasonDialog.vue'
 import { useStageMove } from '@/components/admin/pipeline/useStageMove'
 import UiButton from '@/components/ui/UiButton.vue'
 import { showToast } from '@/composables/useToast'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
   step: NextStep
   note: string
 }>()
@@ -40,17 +41,18 @@ const emit = defineEmits<{
   action: [action: AccountAction]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const stageMove = useStageMove()
 
-const hint = computed(() => stageHint(demo.world, props.account))
-const hintTitle = computed(() => demo.world.pipelines[props.account.role].find((stage) => stage.id === hint.value?.stage)?.title ?? '')
+const hint = computed(() => stageHint(desk.world, props.account))
+const hintTitle = computed(() => desk.world.pipelines[props.account.role].find((stage) => stage.id === hint.value?.stage)?.title ?? '')
 const subject = computed(() => ({ id: props.account.id, name: props.account.name, role: props.account.role, stage: props.account.stage }))
 
-function run(action: NextAction): void {
+async function run(action: NextAction): Promise<void> {
   if (action === 'ask-topup') {
-    demo.log('money', `Asked ${props.account.name} for a top-up`, accountTarget(props.account))
-    showToast({ title: 'Reminder sent', lines: [`${props.account.email} gets a request to top up the balance.`] })
+    if (await attempt(() => desk.askTopUp(props.account.id), 'The reminder is not sent')) {
+      showToast({ title: 'Reminder sent', lines: [`${props.account.email} gets an email and a notification.`] })
+    }
     return
   }
   emit('action', action)

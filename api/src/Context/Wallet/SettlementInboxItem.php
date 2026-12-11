@@ -6,13 +6,14 @@ namespace App\Context\Wallet;
 
 use App\Infrastructure\Kafka\KafkaConsumer;
 use App\Infrastructure\Kafka\KafkaMessage;
+use Throwable;
 
 final readonly class SettlementInboxItem
 {
     public function __construct(
-        public SettlementPayload $payload,
+        public SettlementPayload|Throwable $payload,
         private KafkaConsumer $consumer,
-        private KafkaMessage $message,
+        public KafkaMessage $message,
     ) {}
 
     public function ack(): void

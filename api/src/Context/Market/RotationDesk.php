@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
+use App\Context\Company\CompanyRepository;
 use App\Context\Organization\OrganizationRepository;
+use App\Context\Team\AssetKind;
+use App\Context\Team\TeamAssetRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
@@ -17,6 +20,8 @@ final readonly class RotationDesk
         private PresetRepository $presets,
         private OrderRepository $orders,
         private UserRepository $users,
+        private TeamAssetRepository $assets,
+        private CompanyRepository $companies,
         private RotationPicture $picture,
     ) {}
 
@@ -34,10 +39,17 @@ final readonly class RotationDesk
             throw new DomainException('Organization not found');
         }
 
-        $emails = [];
+        $partners = [];
         foreach ($this->users->findByOrganization($user->getOrganizationId()) as $member) {
-            $emails[$member->getId()] = $member->getEmail();
+            if ($member->getRole() === UserRole::Partner) {
+                $partners[$member->getId()] = $member;
+            }
         }
+        $people = new OrderPeople(
+            $partners,
+            $this->companies->namesByAccount($user->getOrganizationId()),
+            $this->assets->openersOf(array_keys($partners), AssetKind::Order),
+        );
 
         $axes = $organization->getRotationAxes();
 
@@ -47,7 +59,7 @@ final readonly class RotationDesk
                 $axes,
                 $this->presets->findByOrganization($user->getOrganizationId()),
                 $this->orders->findByOrganization($user->getOrganizationId()),
-                $emails,
+                $people,
             ),
         ];
     }

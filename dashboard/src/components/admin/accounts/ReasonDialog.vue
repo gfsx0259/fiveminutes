@@ -6,6 +6,7 @@
     :icon="icon"
     :submit-label="submitLabel"
     :submit-icon="submitIcon"
+    :loading="saving"
     :max-width="500"
     @update:model-value="!$event && emit('close')"
     @submit="submit"
@@ -25,6 +26,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { saving } from '@/components/admin/attempt'
 import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'

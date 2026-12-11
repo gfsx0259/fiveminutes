@@ -3,11 +3,11 @@
     <div class="page-head">
       <div>
         <h1>Performance</h1>
-        <p>{{ isBuyer ? 'Your leads by country: what was sold, what partners decided and what you were paid.' : 'Organization leads by country: partner sales and platform profit.' }}</p>
+        <p>{{ lead }}</p>
       </div>
       <div class="performance__actions">
         <PeriodPicker v-model="choice" :now="now" />
-        <UiButton variant="outline" icon="mdi-download" :disabled="rows.length === 0" @click="exportCsv">Export CSV</UiButton>
+        <UiButton variant="outline" icon="mdi-download" :disabled="lines.length === 0" @click="exportCsv">Export CSV</UiButton>
       </div>
     </div>
 
@@ -23,40 +23,64 @@
         :tone="card.tone"
         :loading="loading"
         :to="card.to"
-      />
+      >
+        <template v-if="card.current !== null" #delta>
+          <DeltaChip :current="card.current" :previous="card.previous" :good="card.good" />
+        </template>
+      </StatCard>
     </StatGrid>
 
-    <UiTableCard :title="`Countries · ${period.title}`">
+    <div class="performance__switches">
+      <UiSegmented v-if="isAdmin" v-model="side" variant="tabs" aria-label="Side" :items="sideItems" />
+      <div class="performance__group">
+        <span>Group by</span>
+        <UiSegmented v-model="group" aria-label="Group by" :items="groupItems" />
+      </div>
+    </div>
+
+    <UiBanner v-if="error" tone="danger" title="The report did not load" :text="error" class="performance__error">
+      <UiButton size="sm" variant="outline" @click="reload">Retry</UiButton>
+    </UiBanner>
+
+    <UiTableCard :title="`${groupTitle} · ${period.title}`">
       <UiDataTable
         :headers="headers"
-        :items="rows"
+        :items="lines"
         :loading="loading"
         items-per-page="-1"
         hide-default-footer
-        item-value="country"
+        item-value="key"
         hover
       >
-        <template #item.country="{ item }">
-          <CountryPick :code="item.country" />
+        <template #item.label="{ item }">
+          <CountryPick v-if="group === 'country' && item.key" :code="item.key" />
+          <RouterLink v-else-if="group === 'company' && item.key" class="performance__link" :to="{ path: '/companies', query: { account: item.key } }">{{ item.label }}</RouterLink>
+          <span v-else-if="group === 'vertical' && item.key">{{ verticalLabel(item.key) }}</span>
+          <span v-else>{{ item.label }}</span>
         </template>
-        <template #item.soldRate="{ item }">{{ percent(item.soldRate) }}</template>
+        <template #item.leads="{ item }">
+          <span class="performance__figure">{{ item.leads.toLocaleString('en-US') }}<DeltaChip :current="item.leads" :previous="item.previousLeads" /></span>
+        </template>
+        <template #item.soldRate="{ item }">{{ percent(item.leads ? item.sold / item.leads : 0) }}</template>
         <template #item.cr="{ item }">
           <b v-if="item.decided">{{ percent(item.cr) }}</b>
           <span v-else class="performance__muted">—</span>
         </template>
-        <template #item.paid="{ item }"><b class="performance__paid">{{ dollars(item.paid) }}</b></template>
-        <template #item.waitingMoney="{ item }">
-          <span :class="{ performance__muted: !item.waitingMoney }">{{ item.waitingMoney ? dollars(item.waitingMoney) : '—' }}</span>
+        <template #item.money="{ item }">
+          <span class="performance__figure"><b :class="{ 'performance__paid': side === 'buyer' || isBuyer }">{{ dollars(item.moneyCents / 100) }}</b><DeltaChip :current="item.moneyCents" :previous="item.previousMoneyCents" :format="(value) => dollars(value / 100)" /></span>
         </template>
-        <template #item.epl="{ item }">{{ dollars(item.epl) }}</template>
-        <template #item.partnerSales="{ item }">{{ dollars(item.partnerSales) }}</template>
-        <template #item.profit="{ item }">{{ dollars(item.profit) }}</template>
-        <template #item.epp="{ item }">{{ dollars(item.epp) }}</template>
+        <template #item.waitingMoney="{ item }">
+          <span :class="{ performance__muted: !item.waitingCents }">{{ item.waitingCents ? dollars(item.waitingCents / 100) : '—' }}</span>
+        </template>
+        <template #item.epl="{ item }">{{ dollars(item.leads ? item.moneyCents / 100 / item.leads : 0) }}</template>
+        <template #item.fee="{ item }">
+          <span class="performance__figure"><b>{{ dollars(item.feeCents / 100) }}</b><DeltaChip :current="item.feeCents" :previous="item.previousFeeCents" :format="(value) => dollars(value / 100)" /></span>
+        </template>
         <template #no-data>
           <UiEmpty
             icon="mdi-chart-box-outline"
             title="No leads for this period"
-            :text="isBuyer ? 'Send leads through the API and they show up here by country.' : 'Leads of the organization show up here by country.'"
+            :text="isBuyer ? 'Send leads through the API and they show up here.' : 'Leads of the organization show up here once they come in.'"
             compact
             plain
           >
@@ -69,43 +93,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import CountryPick from '@/components/CountryPick.vue'
+import DeltaChip from '@/components/DeltaChip.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
+import UiBanner from '@/components/ui/UiBanner.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import { usePeriodChoice } from '@/composables/usePeriod'
-import { countryName } from '@/countries'
+import { AFFILIATE_GROUPS, affiliateRows, fetchReport, REPORT_GROUPS, reportLines, totalOf, type ReportGroup, type ReportLine, type ReportRow, type ReportSide } from '@/adminReport'
+import { verticalLabel } from '@/marketOptions'
 import { dollars } from '@/money'
 import { choicePeriodOf, percent } from '@/purchases'
-import { useLeadStore, type CabinetLead } from '@/stores/leads'
+import { useLeadStore } from '@/stores/leads'
 import { useSessionStore } from '@/stores/session'
-import { countsTowardMoney, isSoldStatus, platformFeeCents, supplyTotalsOf } from '@/supply'
 import { cellToString, exportTableCsv } from '@/tableCsvExport'
 import { prepareTableHeaders } from '@/tableHeaders'
-
-interface PerformanceRow {
-  country: string
-  leads: number
-  sold: number
-  soldRate: number
-  approved: number
-  rejected: number
-  waiting: number
-  decided: number
-  cr: number
-  paid: number
-  waitingMoney: number
-  epl: number
-  partnerSales: number
-  profit: number
-  epp: number
-}
 
 interface Card {
   label: string
@@ -115,6 +124,14 @@ interface Card {
   hint: string
   tone: 'primary' | 'success' | 'warning' | 'info'
   to: RouteLocationRaw | null
+  current: number | null
+  previous: number
+  good: 'up' | 'down' | 'none'
+}
+
+interface Sides {
+  partner: ReportRow[]
+  buyer: ReportRow[]
 }
 
 const router = useRouter()
@@ -131,137 +148,155 @@ if (role.value === 'partner') {
 const choice = usePeriodChoice()
 const now = ref(Date.now())
 const ready = ref(leadStore.leads.length > 0)
-const loading = computed(() => !ready.value)
+const reported = ref(false)
+const error = ref('')
+const loading = computed(() => (isAdmin.value ? !reported.value : !ready.value))
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const markup = computed(() => session.payload?.user?.organization?.markupPercent ?? 10)
+const group = ref<ReportGroup>('country')
+const side = ref<ReportSide>('partner')
+const sideItems = [
+  { title: 'Partners buy', value: 'partner' },
+  { title: 'Affiliates earn', value: 'buyer' },
+]
+const groupItems = computed(() => (isAdmin.value ? REPORT_GROUPS : AFFILIATE_GROUPS))
+const groupTitle = computed(() => REPORT_GROUPS.find((item) => item.value === group.value)?.title ?? '')
 
-const inPeriod = computed(() => leadStore.counted.filter((lead) => {
-  const at = Date.parse(lead.createdAt)
-  return at >= period.value.from && at < period.value.to
-}))
+const current = ref<Sides>({ partner: [], buyer: [] })
+const previous = ref<Sides>({ partner: [], buyer: [] })
+let loadId = 0
 
-function rowOf(country: string, leads: CabinetLead[]): PerformanceRow {
-  const supply = supplyTotalsOf(leads, markup.value)
-  let partnerSales = 0
-  let profit = 0
-  let waitingOnly = 0
-  for (const lead of leads) {
-    if (isSoldStatus(lead.status ?? '')) waitingOnly += 1
-    if (countsTowardMoney(lead.status ?? '')) {
-      partnerSales += lead.priceCents / 100
-      profit += platformFeeCents(lead.priceCents, markup.value, lead.platformFeeCents) / 100
-    }
-  }
-  const decided = supply.approved + supply.rejected + waitingOnly
-  const paid = supply.earnedCents / 100
-  return {
-    country,
-    leads: supply.leads,
-    sold: supply.sold,
-    soldRate: supply.soldRate,
-    approved: supply.approved,
-    rejected: supply.rejected,
-    waiting: supply.waiting,
-    decided,
-    cr: decided ? supply.approved / decided : 0,
-    paid,
-    waitingMoney: supply.waitingCents / 100,
-    epl: supply.leads ? paid / supply.leads : 0,
-    partnerSales,
-    profit,
-    epp: supply.leads ? profit / supply.leads : 0,
+async function loadReport(): Promise<void> {
+  const id = ++loadId
+  error.value = ''
+  try {
+    const { from, to, previousFrom, previousTo } = period.value
+    const [nowPartner, nowBuyer, beforePartner, beforeBuyer] = await Promise.all([
+      fetchReport(group.value, 'partner', from, to),
+      fetchReport(group.value, 'buyer', from, to),
+      fetchReport(group.value, 'partner', previousFrom, previousTo),
+      fetchReport(group.value, 'buyer', previousFrom, previousTo),
+    ])
+    if (id !== loadId) return
+    current.value = { partner: nowPartner, buyer: nowBuyer }
+    previous.value = { partner: beforePartner, buyer: beforeBuyer }
+  } catch (failure) {
+    if (id !== loadId) return
+    error.value = failure instanceof Error ? failure.message : 'Failed to load the report'
+  } finally {
+    if (id === loadId) reported.value = true
   }
 }
 
-const rows = computed((): PerformanceRow[] => {
-  const grouped = new Map<string, CabinetLead[]>()
-  for (const lead of inPeriod.value) {
-    const country = lead.country || '—'
-    grouped.set(country, [...(grouped.get(country) ?? []), lead])
+function reload(): void {
+  if (isAdmin.value) {
+    void loadReport()
+  } else {
+    void leadStore.load().finally(() => { ready.value = true })
   }
-  return [...grouped.entries()]
-    .map(([country, leads]) => rowOf(country, leads))
-    .sort((left, right) => (isBuyer.value ? right.paid - left.paid : right.leads - left.leads) || right.leads - left.leads)
+}
+
+function leadsIn(from: number, to: number) {
+  return leadStore.counted.filter((lead) => {
+    const at = Date.parse(lead.createdAt)
+    return at >= from && at < to
+  })
+}
+
+const affiliateNow = computed(() => affiliateRows(leadsIn(period.value.from, period.value.to), group.value, markup.value))
+const affiliateBefore = computed(() => affiliateRows(leadsIn(period.value.previousFrom, period.value.previousTo), group.value, markup.value))
+
+const shownSide = computed((): ReportSide => (isAdmin.value ? side.value : 'buyer'))
+const currentRows = computed(() => (isAdmin.value ? current.value[shownSide.value] : affiliateNow.value))
+const previousRows = computed(() => (isAdmin.value ? previous.value[shownSide.value] : affiliateBefore.value))
+const lines = computed((): ReportLine[] => reportLines(currentRows.value, previousRows.value, shownSide.value))
+
+const lead = computed(() => {
+  if (isBuyer.value) return 'Your leads: what was sold, what partners decided and what you were paid, against the previous period.'
+  return 'Organization leads by the grouping you choose, against the previous period. Platform profit counts only leads that were paid out.'
 })
 
-const total = computed(() => rowOf('', inPeriod.value))
-
 const cards = computed((): Card[] => {
-  const sum = total.value
   if (isAdmin.value) {
+    const affiliates = totalOf(current.value.buyer)
+    const affiliatesBefore = totalOf(previous.value.buyer)
+    const partners = totalOf(current.value.partner)
+    const partnersBefore = totalOf(previous.value.partner)
     return [
-      { label: 'Leads', icon: 'mdi-account-multiple-outline', value: sum.leads.toLocaleString('en-US'), note: period.value.title, hint: '', tone: 'primary', to: '/leads' },
-      { label: 'Sold to partners', icon: 'mdi-handshake-outline', value: sum.sold.toLocaleString('en-US'), note: `${percent(sum.soldRate)} of the leads`, hint: '', tone: 'info', to: null },
-      { label: 'Partner sales', icon: 'mdi-cash-multiple', value: dollars(sum.partnerSales), note: 'Catalog prices of billable leads', hint: '', tone: 'success', to: null },
-      { label: 'Platform profit', icon: 'mdi-percent-outline', value: dollars(sum.profit), note: 'Fee on the buyer side', hint: '', tone: 'primary', to: null },
+      { label: 'Leads sent', icon: 'mdi-account-multiple-outline', value: affiliates.leads.toLocaleString('en-US'), note: period.value.title, hint: 'Leads from affiliates, test leads not counted', tone: 'primary', to: '/leads', current: affiliates.leads, previous: affiliatesBefore.leads, good: 'up' },
+      { label: 'Sold to partners', icon: 'mdi-handshake-outline', value: affiliates.sold.toLocaleString('en-US'), note: `${percent(affiliates.leads ? affiliates.sold / affiliates.leads : 0)} of the leads`, hint: '', tone: 'info', to: null, current: affiliates.sold, previous: affiliatesBefore.sold, good: 'up' },
+      { label: 'Partner spend', icon: 'mdi-cash-multiple', value: dollars(partners.spendCents / 100), note: 'Catalog prices charged to partners', hint: 'A rejected CPA lead stays charged', tone: 'success', to: null, current: partners.spendCents, previous: partnersBefore.spendCents, good: 'up' },
+      { label: 'Platform profit', icon: 'mdi-percent-outline', value: dollars(affiliates.feeCents / 100), note: 'Fee on paid leads only', hint: 'Delivered CPL and approved CPA leads. Waiting and rejected CPA leads earn nothing yet.', tone: 'primary', to: null, current: affiliates.feeCents, previous: affiliatesBefore.feeCents, good: 'up' },
     ]
   }
+  const sum = totalOf(affiliateNow.value)
+  const before = totalOf(affiliateBefore.value)
   return [
-    { label: 'Leads sent', icon: 'mdi-send-outline', value: sum.leads.toLocaleString('en-US'), note: period.value.title, hint: 'Leads you sent, test leads not counted', tone: 'primary', to: '/leads' },
-    { label: 'Sold to partners', icon: 'mdi-handshake-outline', value: sum.sold.toLocaleString('en-US'), note: `${percent(sum.soldRate)} of your leads`, hint: 'Leads matched to a partner order', tone: 'info', to: null },
-    { label: 'Paid for these leads', icon: 'mdi-cash-check', value: dollars(sum.paid), note: 'CPL on delivery, CPA on approval', hint: 'Paid so far for the leads sent in the period, catalog price minus the platform fee', tone: 'success', to: { path: '/transactions', query: { type: 'payout' } } },
-    { label: 'Awaiting partners', icon: 'mdi-timer-sand', value: dollars(sum.waitingMoney), note: `${sum.waiting.toLocaleString('en-US')} CPA leads to decide`, hint: 'You are paid for these CPA leads once the partner approves them', tone: 'warning', to: null },
+    { label: 'Leads sent', icon: 'mdi-send-outline', value: sum.leads.toLocaleString('en-US'), note: period.value.title, hint: 'Leads you sent, test leads not counted', tone: 'primary', to: '/leads', current: sum.leads, previous: before.leads, good: 'up' },
+    { label: 'Sold to partners', icon: 'mdi-handshake-outline', value: sum.sold.toLocaleString('en-US'), note: `${percent(sum.leads ? sum.sold / sum.leads : 0)} of your leads`, hint: 'Leads matched to a partner order', tone: 'info', to: null, current: sum.sold, previous: before.sold, good: 'up' },
+    { label: 'Paid for these leads', icon: 'mdi-cash-check', value: dollars(sum.earnedCents / 100), note: 'CPL on delivery, CPA on approval', hint: 'Paid so far for the leads sent in the period, the price minus the platform fee', tone: 'success', to: { path: '/transactions', query: { type: 'payout' } }, current: sum.earnedCents, previous: before.earnedCents, good: 'up' },
+    { label: 'Awaiting partners', icon: 'mdi-timer-sand', value: dollars(sum.waitingCents / 100), note: `${sum.waiting.toLocaleString('en-US')} CPA leads to decide`, hint: 'You are paid for these CPA leads once the partner approves them', tone: 'warning', to: null, current: null, previous: 0, good: 'none' },
   ]
 })
 
-const buyerHeaders = prepareTableHeaders(
-  [
-    { title: 'Country', key: 'country' },
-    { title: 'Leads', key: 'leads', align: 'end' as const },
-    { title: 'Sold', key: 'sold', align: 'end' as const },
-    { title: 'Sold %', key: 'soldRate', align: 'end' as const },
-    { title: 'Approved', key: 'approved', align: 'end' as const },
-    { title: 'Rejected', key: 'rejected', align: 'end' as const },
-    { title: 'Waiting', key: 'waiting', align: 'end' as const },
-    { title: 'CR', key: 'cr', align: 'end' as const },
-    { title: 'Paid', key: 'paid', align: 'end' as const },
-    { title: 'Waiting $', key: 'waitingMoney', align: 'end' as const },
-    { title: 'EPL', key: 'epl', align: 'end' as const },
-  ],
-  { country: 120, leads: 72, sold: 64, soldRate: 72, approved: 84, rejected: 80, waiting: 72, cr: 64, paid: 110, waitingMoney: 104, epl: 80 },
-)
-
-const adminHeaders = prepareTableHeaders(
-  [
-    { title: 'Country', key: 'country' },
-    { title: 'Leads', key: 'leads', align: 'end' as const },
-    { title: 'Sold', key: 'sold', align: 'end' as const },
-    { title: 'Approved', key: 'approved', align: 'end' as const },
-    { title: 'Rejected', key: 'rejected', align: 'end' as const },
-    { title: 'CR', key: 'cr', align: 'end' as const },
-    { title: 'Partner sales', key: 'partnerSales', align: 'end' as const },
-    { title: 'Platform profit', key: 'profit', align: 'end' as const },
-    { title: 'EPP', key: 'epp', align: 'end' as const },
-  ],
-  { country: 120, leads: 80, sold: 72, approved: 88, rejected: 88, cr: 72, partnerSales: 120, profit: 120, epp: 88 },
-)
-
-const headers = computed(() => (isAdmin.value ? adminHeaders : buyerHeaders))
+const headers = computed(() => {
+  const label = { title: groupTitle.value, key: 'label' }
+  const end = 'end' as const
+  const rows = [
+    label,
+    { title: isBuyer.value || shownSide.value === 'buyer' ? 'Leads sent' : 'Leads bought', key: 'leads', align: end },
+    { title: 'Sold', key: 'sold', align: end },
+    ...(isBuyer.value ? [{ title: 'Sold %', key: 'soldRate', align: end }] : []),
+    { title: 'Approved', key: 'approved', align: end },
+    { title: 'Rejected', key: 'rejected', align: end },
+    { title: 'Waiting', key: 'waiting', align: end },
+    { title: 'CR', key: 'cr', align: end },
+    { title: isBuyer.value ? 'Paid' : shownSide.value === 'partner' ? 'Partner spend' : 'Paid to affiliates', key: 'money', align: end },
+    ...(isBuyer.value ? [{ title: 'Waiting $', key: 'waitingMoney', align: end }, { title: 'EPL', key: 'epl', align: end }] : []),
+    ...(isAdmin.value && shownSide.value === 'buyer' ? [{ title: 'Platform profit', key: 'fee', align: end }] : []),
+  ]
+  return prepareTableHeaders(rows, { label: 150, leads: 140, sold: 72, soldRate: 76, approved: 88, rejected: 84, waiting: 80, cr: 68, money: 160, waitingMoney: 104, epl: 80, fee: 150 })
+})
 
 function exportCsv(): void {
-  exportTableCsv('performance.csv', headers.value, rows.value, exportCell)
+  exportTableCsv('performance.csv', headers.value, lines.value, exportCell)
 }
 
-function exportCell(key: string, item: PerformanceRow): string {
+function exportCell(key: string, item: ReportLine): string {
   switch (key) {
-    case 'country':
-      return countryName(item.country)
     case 'soldRate':
+      return percent(item.leads ? item.sold / item.leads : 0)
     case 'cr':
-      return percent(item[key])
-    case 'paid':
+      return percent(item.cr)
+    case 'money':
+      return dollars(item.moneyCents / 100)
+    case 'fee':
+      return dollars(item.feeCents / 100)
     case 'waitingMoney':
+      return dollars(item.waitingCents / 100)
     case 'epl':
-    case 'partnerSales':
-    case 'profit':
-    case 'epp':
-      return dollars(item[key])
+      return dollars(item.leads ? item.moneyCents / 100 / item.leads : 0)
     default:
-      return cellToString(item[key as keyof PerformanceRow])
+      return cellToString(item[key as keyof ReportLine])
   }
 }
 
+watch(
+  () => [group.value, period.value.from, period.value.to] as const,
+  () => {
+    if (isAdmin.value) void loadReport()
+  },
+)
+
+watch(isAdmin, (admin) => {
+  if (!admin && !AFFILIATE_GROUPS.some((item) => item.value === group.value)) group.value = 'country'
+})
+
 onMounted(() => {
+  if (isAdmin.value) {
+    void loadReport()
+    return
+  }
   void leadStore.load().finally(() => { ready.value = true })
 })
 </script>
@@ -285,5 +320,56 @@ onMounted(() => {
 
 .performance__paid {
   color: var(--success-strong);
+}
+
+.performance__switches {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.performance__group {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.performance__group > span {
+  color: var(--lm-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.performance__figure {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.performance__link {
+  color: var(--lm-primary-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.performance__link:hover {
+  text-decoration: underline;
+}
+
+.performance__error {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 640px) {
+  .performance__group {
+    align-items: flex-start;
+    flex-direction: column;
+    width: 100%;
+  }
 }
 </style>

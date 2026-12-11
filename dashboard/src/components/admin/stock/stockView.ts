@@ -1,4 +1,4 @@
-import { SHELF_HORIZON_MINUTES, SHELF_ZONES, runwayDays, type DemoAccount, type DemoStockLot, type DemoWorld, type Model } from '@/adminDemo'
+import { SHELF_HORIZON_MINUTES, SHELF_ZONES, runwayDays, type DeskAccount, type DeskStockLot, type DeskWorld, type Model } from '@/desk'
 import type { ShelfAgePolicy } from '@/stores/market'
 
 export const LEAVING = 'leaving'
@@ -36,7 +36,7 @@ export interface SegmentSlice {
 }
 
 export interface LotStats {
-  lot: DemoStockLot
+  lot: DeskStockLot
   count: number
   slices: SegmentSlice[]
   leaving: number
@@ -132,7 +132,7 @@ function emptySlices(segments: AgeSegment[], baseCents: number): SegmentSlice[] 
   return segments.map((segment) => ({ segment, count: 0, priceCents: zonePriceCents(baseCents, segment.discountPercent), valueCents: 0 }))
 }
 
-export function lotStats(lot: DemoStockLot, segments: AgeSegment[], now: number): LotStats {
+export function lotStats(lot: DeskStockLot, segments: AgeSegment[], now: number): LotStats {
   const slices = emptySlices(segments, lot.basePriceCents)
   for (const at of lot.addedAt) {
     slices[segmentIndex(segments, Math.max(0, (now - at) / 60_000))].count += 1
@@ -150,7 +150,7 @@ export function lotStats(lot: DemoStockLot, segments: AgeSegment[], now: number)
     }
     if (!slice.segment.onShelf) live += slice.count
   }
-  return { lot, count: lot.addedAt.length, slices, leaving, live, valueCents, leavingValueCents }
+  return { lot, count: Math.max(lot.count, lot.addedAt.length), slices, leaving, live, valueCents, leavingValueCents }
 }
 
 export function minutesText(minutes: number): string {
@@ -166,7 +166,7 @@ export function rangeText(from: number, to: number): string {
   return `${minutesText(from)} – ${minutesText(to)}`
 }
 
-export function lotTitle(lot: DemoStockLot): string {
+export function lotTitle(lot: DeskStockLot): string {
   return `${lot.country} · ${lot.vertical} · ${lot.model}`
 }
 
@@ -205,7 +205,7 @@ export function shelfPills(slices: SegmentSlice[]): SegmentSlice[] {
   return pills
 }
 
-export function removalOf(lot: DemoStockLot, segments: AgeSegment[], olderThanMinutes: number, now: number): { count: number, valueCents: number } {
+export function removalOf(lot: DeskStockLot, segments: AgeSegment[], olderThanMinutes: number, now: number): { count: number, valueCents: number } {
   let count = 0
   let valueCents = 0
   for (const at of lot.addedAt) {
@@ -245,7 +245,7 @@ export function supplierQuality(stats: LotStats[], oldFrom: number, now: number)
 }
 
 export interface BuyerCandidate {
-  account: DemoAccount
+  account: DeskAccount
   balanceCents: number
   runway: number | null
   tight: boolean
@@ -268,7 +268,7 @@ export function runwayText(days: number | null): string {
   return `${value}\u00a0days`
 }
 
-export function leavingGroups(stats: LotStats[], partners: DemoAccount[], world: DemoWorld): LeavingGroup[] {
+export function leavingGroups(stats: LotStats[], partners: DeskAccount[], world: DeskWorld): LeavingGroup[] {
   const groups = new Map<string, LeavingGroup>()
   for (const item of stats) {
     if (item.leaving === 0 || !item.lot.onSale) continue

@@ -25,12 +25,20 @@ export interface RotationOrder {
   status: string
   partnerId: string
   partnerEmail: string
+  partnerCompany: string
+  openedBy: string
   timezone: string
   opensAt: string
   closesAt: string
 }
 
 export type RotationDeliveryChip = 'live' | 'wait' | 'stock'
+
+export function rotationPartner(order: RotationOrder): { name: string, who: string } {
+  const name = order.partnerCompany || order.partnerEmail || 'Partner'
+  const who = order.openedBy || order.partnerEmail
+  return { name, who: who === name ? '' : who }
+}
 
 function minutesOf(hm: string): number {
   const [hours = 0, minutes = 0] = hm.split(':').map(Number)

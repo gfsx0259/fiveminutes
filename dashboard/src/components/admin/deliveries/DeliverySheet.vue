@@ -118,7 +118,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
-import { accountPath, type DemoDelivery } from '@/adminDemo'
+import { accountPath, type DeskDelivery } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import CopyableText from '@/components/CopyableText.vue'
 import CountryPick from '@/components/CountryPick.vue'
@@ -130,7 +130,7 @@ import { showToast } from '@/composables/useToast'
 import { copyText } from '@/copyText'
 import { stamp } from '@/dates'
 import { leadDisplayId } from '@/orderDisplay'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import {
   durationText,
   errorHint,
@@ -142,20 +142,20 @@ import {
 } from './deliveryView'
 
 const props = defineProps<{
-  delivery: DemoDelivery | null
+  delivery: DeskDelivery | null
   now: number
 }>()
 
 const emit = defineEmits<{
   close: []
-  resend: [delivery: DemoDelivery]
+  resend: [delivery: DeskDelivery]
 }>()
 
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const view = computed(() => STATUS_VIEW[props.delivery?.status ?? 'delivered'])
-const partner = computed(() => demo.account(props.delivery?.partnerId))
+const partner = computed(() => desk.account(props.delivery?.partnerId))
 const paused = computed(() => partner.value?.crm?.state === 'paused')
 const resendable = computed(() => (props.delivery ? isResendable(props.delivery) : false))
 const hint = computed(() => (props.delivery ? errorHint(props.delivery) : ''))

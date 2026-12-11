@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import { api } from '@/api'
+import { computed, ref } from 'vue'
+import { api, apiPatch, apiPut } from '@/api'
 import { stockZoneDisplayLabel } from '@/stockPick'
 
 export interface PresetRow {
@@ -13,6 +13,7 @@ export interface PresetRow {
   paymentModel: string
   cr: number
   basePriceCents: number
+  archived: boolean
   createdAt: string
 }
 
@@ -37,6 +38,8 @@ export interface OrderRow {
   status: string
   partnerId: string
   partnerEmail: string
+  partnerCompany?: string
+  pauseReason?: string | null
   createdAt: string
   orderCostCents?: number | null
   liveInjectScheduled?: number
@@ -45,6 +48,8 @@ export interface OrderRow {
   openedBy?: string | null
   meta?: Record<string, string>
 }
+
+export type OrderBody = Record<string, string | number | Record<string, string>>
 
 export interface CapRow {
   presetId: string
@@ -160,6 +165,8 @@ export interface OfferRow {
   buyerRejected: number
   buyerWaiting: number
   buyerDecided: number
+  decisionNote?: string
+  requestedVolume?: number
   createdAt: string
   teamId?: string | null
   openedBy?: string | null
@@ -167,6 +174,7 @@ export interface OfferRow {
 
 export const useMarketStore = defineStore('market', () => {
   const presets = ref<PresetRow[]>([])
+  const activePresets = computed(() => presets.value.filter((preset) => !preset.archived))
   const orders = ref<OrderRow[]>([])
   const caps = ref<CapRow[]>([])
   const offers = ref<OfferRow[]>([])
@@ -234,18 +242,38 @@ export const useMarketStore = defineStore('market', () => {
     const response = await api(`/presets/${id}`, { method: 'DELETE' })
     const payload = await response.json().catch(() => ({})) as { error?: string }
     if (!response.ok) {
-      throw new Error(payload.error ?? `Не удалилось: ${response.status}`)
+      throw new Error(payload.error ?? `The preset was not deleted: ${response.status}`)
     }
     await loadPresets()
   }
 
-  async function createOrder(body: Record<string, string | number | Record<string, string>>): Promise<string> {
+  async function updatePreset(id: string, basePriceCents: number, cr: number): Promise<void> {
+    await apiPut(`/presets/${id}`, { basePriceCents, cr })
+    await loadPresets()
+  }
+
+  async function archivePreset(id: string, archived: boolean): Promise<void> {
+    await submit(`/presets/${id}/${archived ? 'archive' : 'restore'}`, {})
+    await loadPresets()
+  }
+
+  async function editOrder(id: string, change: { volume?: number, opensAt?: string, closesAt?: string }): Promise<void> {
+    await apiPatch(`/orders/${id}`, change)
+    await loadOrders()
+  }
+
+  async function cancelOffer(id: string): Promise<void> {
+    await submit(`/offers/${id}/cancel`, {})
+    await loadOffers()
+  }
+
+  async function createOrder(body: OrderBody): Promise<string> {
     const payload = await submit('/orders', body)
     await loadOrders()
     return payload.id ?? ''
   }
 
-  async function createStockOrder(body: Record<string, string | number | Record<string, string>>): Promise<{ id?: string, supplied?: number }> {
+  async function createStockOrder(body: OrderBody): Promise<{ id?: string, supplied?: number }> {
     const payload = await submit('/orders', body)
     await loadWarehouse()
     return payload as { id?: string, supplied?: number }
@@ -291,8 +319,8 @@ export const useMarketStore = defineStore('market', () => {
     await loadOffers()
   }
 
-  async function moderateOffer(id: string, action: 'approve' | 'reject'): Promise<void> {
-    await submit(`/offers/${id}/${action}`, {})
+  async function moderateOffer(id: string, action: 'approve' | 'reject', note = ''): Promise<void> {
+    await submit(`/offers/${id}/${action}`, action === 'reject' ? { note } : {})
     await loadOffers()
   }
 
@@ -314,18 +342,19 @@ export const useMarketStore = defineStore('market', () => {
     }
   }
 
-  async function submit(path: string, body: Record<string, string | number>): Promise<{ id?: string, supplied?: number, stamped?: number }> {
+  async function submit(path: string, body: Record<string, string | number | Record<string, string>>): Promise<{ id?: string, supplied?: number, stamped?: number }> {
     const response = await api(path, { method: 'POST', body: JSON.stringify(body) })
     const payload = await response.json().catch(() => ({})) as { id?: string, supplied?: number, stamped?: number, error?: string, errors?: Record<string, string> }
     if (!response.ok) {
       const details = payload.errors ? Object.values(payload.errors).join(' ') : payload.error
-      throw new Error(details || `Запрос не прошёл: ${response.status}`)
+      throw new Error(details || `The request failed: ${response.status}`)
     }
     return payload
   }
 
   return {
     presets,
+    activePresets,
     orders,
     caps,
     offers,
@@ -342,6 +371,10 @@ export const useMarketStore = defineStore('market', () => {
     createPreset,
     createPresetFromReview,
     deletePreset,
+    updatePreset,
+    archivePreset,
+    editOrder,
+    cancelOffer,
     createOrder,
     createStockOrder,
     actOrder,

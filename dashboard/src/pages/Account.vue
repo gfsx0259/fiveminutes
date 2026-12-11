@@ -16,7 +16,7 @@
           <span class="profile-summary__avatar" aria-hidden="true">{{ initials }}</span>
           <strong>{{ email }}</strong>
           <span>{{ accountLine }}</span>
-          <span class="profile-role">{{ role }}</span>
+          <span class="profile-role">{{ roleName(role) || role }}</span>
         </div>
         <button type="button" class="profile-logout" @click="emitLogout">
           Logout
@@ -25,6 +25,39 @@
 
       <div class="profile-settings">
         <div class="profile-settings__panels">
+        <section id="profile-details" class="profile-card" tabindex="-1">
+          <header class="profile-card__header">
+            <v-icon icon="mdi-account-outline" size="26" />
+            <div>
+              <h2>Profile</h2>
+              <p>Your name, time zone and the e-mails you get</p>
+            </div>
+          </header>
+          <form @submit.prevent="saveProfile">
+            <UiField label="Name">
+              <UiInput v-model="profileName" placeholder="Your name" :disabled="!profile.editable || profileBusy" />
+            </UiField>
+            <UiField label="Time zone" class="profile-field">
+              <UiSelect v-model="profileZone" :items="zoneItems" searchable search-placeholder="Search time zone" :disabled="!profile.editable || profileBusy" />
+            </UiField>
+            <div class="profile-mail">
+              <strong>E-mails</strong>
+              <div v-for="topic in mailTopics" :key="topic.key" class="profile-mail__row">
+                <span>
+                  {{ topic.title }}
+                  <small>{{ topic.hint }}</small>
+                </span>
+                <UiSwitch v-model="profileMail[topic.key]" :aria-label="topic.title" :disabled="!profile.editable || profileBusy" />
+              </div>
+            </div>
+            <p v-if="profileError" class="profile-error">{{ profileError }}</p>
+            <p v-if="!profile.editable && profileLoaded" class="profile-mail__note">Only the account owner changes these settings.</p>
+            <div class="profile-form-row" style="margin-top: 14px; justify-content: flex-end">
+              <UiButton type="submit" :loading="profileBusy" :disabled="profileBusy || !profile.editable">Save</UiButton>
+            </div>
+          </form>
+        </section>
+
         <section id="profile-security" class="profile-card" tabindex="-1">
           <header class="profile-card__header">
             <v-icon icon="mdi-lock-outline" size="26" />
@@ -115,6 +148,8 @@
             @confirm="turnOnTotp"
             @cancel="cancelSetup"
           />
+
+          <RecoveryCodes v-if="totp?.enabled" />
         </section>
 
         <section id="profile-sessions" class="profile-card" tabindex="-1">
@@ -206,11 +241,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import RecoveryCodes from '@/components/RecoveryCodes.vue'
 import TotpEnrollment from '@/components/TotpEnrollment.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import { apiPut, api } from '@/api'
+import { roleName } from '@/roles'
+import { browserTimeZone, timeZoneOptions } from '@/timezones'
 import {
   listIdentitySessions,
   revokeIdentitySession,
@@ -237,9 +278,59 @@ const email = computed(() => session.payload?.user?.email ?? '')
 const role = computed(() => session.payload?.user?.role ?? '')
 const accountLine = computed(() => {
   const user = session.payload?.user
-  if (!user?.organization) return role.value
-  return `${role.value} · ${user.organization.name}`
+  const title = roleName(role.value) || role.value
+  if (!user?.organization) return title
+  return `${title} · ${user.organization.name}`
 })
+
+interface ProfilePayload {
+  name: string
+  timezone: string
+  mail: Record<string, boolean>
+  editable: boolean
+}
+
+const mailTopics = [
+  { key: 'money', title: 'Money', hint: 'Top-ups, payouts, balance changes' },
+  { key: 'orders', title: 'Orders and deliveries', hint: 'Stopped orders, CRM failures' },
+  { key: 'decisions', title: 'Decisions', hint: 'Offers, wallets, account status' },
+]
+const profile = reactive({ editable: false })
+const profileLoaded = ref(false)
+const profileName = ref('')
+const profileZone = ref(browserTimeZone())
+const profileMail = reactive<Record<string, boolean>>({ money: true, orders: true, decisions: true })
+const profileBusy = ref(false)
+const profileError = ref('')
+const zoneItems = computed(() => timeZoneOptions(profileZone.value))
+
+function applyProfile(payload: ProfilePayload): void {
+  profileName.value = payload.name
+  profileZone.value = payload.timezone
+  Object.assign(profileMail, payload.mail)
+  profile.editable = payload.editable
+  profileLoaded.value = true
+}
+
+async function loadProfile(): Promise<void> {
+  const response = await api('/profile')
+  if (response.ok) {
+    applyProfile(await response.json() as ProfilePayload)
+  }
+}
+
+async function saveProfile(): Promise<void> {
+  profileBusy.value = true
+  profileError.value = ''
+  try {
+    applyProfile(await apiPut<ProfilePayload>('/profile', { name: profileName.value.trim(), timezone: profileZone.value, mail: { ...profileMail } }))
+    showToast('Profile saved')
+  } catch (err) {
+    profileError.value = err instanceof Error ? err.message : 'The profile was not saved'
+  } finally {
+    profileBusy.value = false
+  }
+}
 
 const initials = computed(() => {
   const local = email.value.split('@')[0] ?? ''
@@ -422,10 +513,43 @@ async function runConfirm() {
 
 onMounted(() => {
   void reloadAll()
+  void loadProfile()
 })
 </script>
 
 <style scoped>
+.profile-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.profile-mail__row {
+  align-items: center;
+  border-top: 1px solid var(--lm-lavender);
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.profile-mail__row small {
+  color: var(--lm-muted);
+  display: block;
+  font-size: 12px;
+}
+
+.profile-mail__note {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+  margin: 8px 0 0;
+}
+
+.profile-field {
+  margin-top: 12px;
+}
+
 .profile-password-wrap {
   position: relative;
 }

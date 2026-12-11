@@ -118,7 +118,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { accountPath } from '@/adminDemo'
+import { accountPath } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import CountryFlag from '@/components/CountryFlag.vue'
 import ModelTag from '@/components/ModelTag.vue'
@@ -127,7 +127,7 @@ import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiRowList from '@/components/ui/UiRowList.vue'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { useCompactTableActions, useViewport } from '@/viewport'
 import ZoneBar from './ZoneBar.vue'
@@ -153,7 +153,7 @@ const emit = defineEmits<{
 
 const selected = defineModel<string[]>('selected', { default: () => [] })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const router = useRouter()
 const { mobile } = useViewport()
 const narrow = useCompactTableActions()
@@ -190,7 +190,7 @@ function rowProps({ item }: { item: LotRow }): Record<string, unknown> {
 }
 
 function supplierName(id: string): string {
-  return demo.account(id)?.name ?? 'Unknown supplier'
+  return desk.account(id)?.name ?? 'Unknown supplier'
 }
 
 function menuOf(stats: LotStats): UiActionMenuItem[] {
@@ -207,7 +207,7 @@ function onMenu(id: string, stats: LotStats): void {
   if (id === 'off' || id === 'on') emit('sale', [stats], id === 'on')
   else if (id === 'expire') emit('expire', [stats])
   else if (id === 'supplier') {
-    const supplier = demo.account(stats.lot.buyerId)
+    const supplier = desk.account(stats.lot.buyerId)
     if (supplier) void router.push(accountPath(supplier))
   }
 }

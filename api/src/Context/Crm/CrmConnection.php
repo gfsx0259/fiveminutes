@@ -20,6 +20,12 @@ class CrmConnection
 
     public const array SCOPES = [self::SCOPE_ALL, self::SCOPE_CPL, self::SCOPE_CPA];
 
+    #[Column(type: 'boolean', typecast: 'bool')]
+    private bool $held = false;
+
+    #[Column(type: 'datetime', name: 'alerted_at', nullable: true, typecast: 'datetime')]
+    private ?DateTimeInterface $alertedAt = null;
+
     /**
      * @param array<string, string> $values Field key => value; secret fields hold the sealed value
      */
@@ -62,6 +68,27 @@ class CrmConnection
     {
         $this->active = $active;
         $this->updatedAt = $at;
+    }
+
+    public function hold(bool $held, DateTimeInterface $at): void
+    {
+        $this->held = $held;
+        $this->updatedAt = $at;
+    }
+
+    public function isHeld(): bool
+    {
+        return $this->held;
+    }
+
+    public function isAlerted(): bool
+    {
+        return $this->alertedAt !== null;
+    }
+
+    public function alert(?DateTimeInterface $at): void
+    {
+        $this->alertedAt = $at;
     }
 
     public function getId(): string

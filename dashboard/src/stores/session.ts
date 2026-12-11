@@ -159,7 +159,7 @@ export const useSessionStore = defineStore('session', () => {
   async function stopImpersonation(): Promise<void> {
     await apiDelete('/impersonate')
     await load()
-    window.location.href = `${cabinetOrigin(window.location.hostname, 'admin')}/users`
+    window.location.href = `${cabinetOrigin(window.location.hostname, 'admin')}/companies`
   }
 
   return { payload, missing, codeAwaited, loading, error, isPartner, hasTeams, isTeamScoped, owesSecondFactor, spend, can, canOpen, markIntegrated, load, refresh, startImpersonation, stopImpersonation }
