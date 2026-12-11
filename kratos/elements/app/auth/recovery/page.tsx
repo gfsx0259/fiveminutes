@@ -1,16 +1,14 @@
-// Copyright © 2024 Ory Corp
-// SPDX-License-Identifier: Apache-2.0
-
 import { Recovery } from "@ory/elements-react/theme"
 import { getRecoveryFlow, OryPageParams } from "@ory/nextjs/app"
-import CustomCardHeader from "@/components/custom-card-header"
 
 import CustomCard from "@/components/custom-card";
 import { browserConfig } from "@/lib/browser-config";
+import { ensureReturnTo } from "@/lib/return-to";
 
 export default async function RecoveryPage(props: OryPageParams) {
   const config = await browserConfig()
-  const flow = await getRecoveryFlow(config, props.searchParams)
+  const params = await ensureReturnTo("/auth/recovery", props.searchParams)
+  const flow = await getRecoveryFlow(config, Promise.resolve(params))
 
   if (!flow) {
     return null
@@ -22,7 +20,6 @@ export default async function RecoveryPage(props: OryPageParams) {
       config={config}
       components={{
         Card: {
-          Header: CustomCardHeader,
           Root: CustomCard,
         },
       }}

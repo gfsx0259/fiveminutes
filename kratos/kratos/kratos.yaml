@@ -70,7 +70,12 @@ selfservice:
     link:
       enabled: false
     code:
-      enabled: false
+      enabled: true
+      config:
+        passwordless_enabled: false
+        lifespan: 30m
+    lookup_secret:
+      enabled: true
 
   flows:
     error:
@@ -80,17 +85,46 @@ selfservice:
       privileged_session_max_age: 15m
       required_aal: highest_available
     recovery:
-      enabled: false
+      enabled: true
+      use: code
       ui_url: /auth/recovery
+      lifespan: 1h
+      notify_unknown_recipients: false
+      after:
+        hooks:
+          - hook: web_hook
+            config:
+              url: http://rider-api/user/registration
+              method: POST
+              body: file:///etc/config/kratos/webhook-recovery.jsonnet
     verification:
-      enabled: false
+      enabled: true
+      use: code
       ui_url: /auth/verification
+      lifespan: 1h
+      notify_unknown_recipients: false
+      after:
+        hooks:
+          - hook: web_hook
+            config:
+              url: http://rider-api/user/registration
+              method: POST
+              body: file:///etc/config/kratos/webhook-verification.jsonnet
     logout:
       after:
         default_browser_return_url: /auth/login
     login:
       ui_url: /auth/login
       lifespan: 30m
+      after:
+        password:
+          hooks:
+            - hook: require_verified_address
+            - hook: web_hook
+              config:
+                url: http://rider-api/user/registration
+                method: POST
+                body: file:///etc/config/kratos/webhook-login.jsonnet
     registration:
       lifespan: 30m
       ui_url: /auth/registration
@@ -102,7 +136,15 @@ selfservice:
                 url: http://rider-api/user/registration
                 method: POST
                 body: file:///etc/config/kratos/webhook.jsonnet
-            - hook: session
+                response:
+                  parse: true
+            - hook: show_verification_ui
+
+courier:
+  smtp:
+    connection_uri: smtp://mailpit:1025/?disable_starttls=true
+    from_address: no-reply@rider.io
+    from_name: Rider
 
 log:
   level: info

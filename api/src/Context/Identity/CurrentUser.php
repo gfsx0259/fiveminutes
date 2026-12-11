@@ -9,6 +9,8 @@ use App\Context\Team\MemberRepository;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
 use App\Context\Team\TeamDesk;
+use App\Context\User\AccountBlockedException;
+use App\Context\User\AccountStatus;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
 use App\Context\User\UserRole;
@@ -47,6 +49,7 @@ final readonly class CurrentUser
         $identityId = (string) $identity->getId();
         $user = $this->users->findByIdentityId($identityId);
         if ($user !== null) {
+            $this->requireUsable($user);
             $effective = $this->effective($user, $cookie);
 
             return new Seat($effective, null, $effective->getId() === $user->getId() ? null : $user);
@@ -57,6 +60,7 @@ final readonly class CurrentUser
         if (!$account instanceof User) {
             throw new NoAccountException();
         }
+        $this->requireUsable($account);
 
         return new Seat($account, $member);
     }
@@ -67,6 +71,7 @@ final readonly class CurrentUser
         if ($user === null) {
             throw new NoAccountException();
         }
+        $this->requireUsable($user);
 
         return $user;
     }
@@ -96,6 +101,13 @@ final readonly class CurrentUser
         }
 
         return $target;
+    }
+
+    private function requireUsable(User $account): void
+    {
+        if ($account->getStatus() === AccountStatus::Blocked) {
+            throw new AccountBlockedException();
+        }
     }
 
     private function identityOf(Session $session): Identity

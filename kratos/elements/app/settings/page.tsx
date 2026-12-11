@@ -7,10 +7,11 @@ import { getSettingsFlow, OryPageParams } from "@ory/nextjs/app"
 import "@ory/elements-react/theme/styles.css"
 
 import { browserConfig } from "@/lib/browser-config"
+import { withPublicRedirect } from "@/lib/public-redirect"
 
 export default async function SettingsPage(props: OryPageParams) {
   const config = await browserConfig()
-  const flow = await getSettingsFlow(config, props.searchParams)
+  const flow = await withPublicRedirect(config.sdk.url, () => getSettingsFlow(config, props.searchParams))
 
   if (!flow) {
     return null
@@ -18,7 +19,7 @@ export default async function SettingsPage(props: OryPageParams) {
 
   return (
     <div className="flex flex-col gap-8 items-center mb-8">
-      <SessionProvider>
+      <SessionProvider baseUrl={config.sdk.url}>
         <Settings
           flow={flow}
           config={config}
