@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Clock;
-use App\Context\User\User;
+use App\Context\Company\CompanyRepository;
 use App\Context\User\UserRepository;
-use App\Context\User\UserRole;
 use Cycle\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -20,6 +19,7 @@ final class UserCompanyCommand extends Command
 {
     public function __construct(
         private readonly UserRepository $users,
+        private readonly CompanyRepository $companies,
         private readonly EntityManagerInterface $entityManager,
         private readonly Clock $clock,
     ) {
@@ -36,15 +36,16 @@ final class UserCompanyCommand extends Command
     {
         $email = (string) $input->getArgument('email');
         $account = $this->users->findByEmail($email);
-        if (!$account instanceof User || $account->getRole() === UserRole::Admin) {
+        $company = $account === null ? null : $this->companies->findByAccount($account->getId());
+        if ($company === null) {
             $output->writeln('No partner or buyer account with the email ' . $email);
 
             return Command::FAILURE;
         }
 
-        $account->putMeta('company', trim((string) $input->getArgument('name')), $this->clock);
-        $this->entityManager->persist($account)->run();
-        $output->writeln($email . ': ' . $account->company());
+        $company->rename((string) $input->getArgument('name'), $this->clock);
+        $this->entityManager->persist($company)->run();
+        $output->writeln($email . ': ' . $company->getName());
 
         return Command::SUCCESS;
     }
