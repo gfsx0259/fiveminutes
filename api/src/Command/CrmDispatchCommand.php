@@ -10,6 +10,10 @@ use App\Context\Crm\CrmStage;
 use App\Context\Lead\LeadEvent;
 use App\Context\Lead\LeadEventInbox;
 use App\Context\Lead\LeadEventInboxes;
+use App\Context\Queue\FailedMessageDesk;
+use App\Infrastructure\Kafka\Inbox;
+use App\Infrastructure\Outage;
+use LogicException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -28,8 +32,10 @@ final class CrmDispatchCommand extends ConsumerCommand
         private readonly CrmRouter $router,
         private readonly CrmJobQueue $queue,
         EventDispatcherInterface $events,
+        FailedMessageDesk $failed,
+        Outage $outage,
     ) {
-        parent::__construct($events);
+        parent::__construct($events, $failed, $outage);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -40,9 +46,9 @@ final class CrmDispatchCommand extends ConsumerCommand
         return $this->consume($output);
     }
 
-    protected function next(): ?object
+    protected function inbox(): Inbox
     {
-        return $this->inbox?->pull();
+        return $this->inbox ?? throw new LogicException('The queue is not open yet');
     }
 
     protected function handle(object $message): ?string
@@ -54,10 +60,5 @@ final class CrmDispatchCommand extends ConsumerCommand
         $this->queue->publish(CrmStage::First, $job);
 
         return sprintf('%s %s -> %s', $message->name, $message->leadUuid ?? '-', $job->connectionId);
-    }
-
-    protected function acknowledge(): void
-    {
-        $this->inbox?->ack();
     }
 }
