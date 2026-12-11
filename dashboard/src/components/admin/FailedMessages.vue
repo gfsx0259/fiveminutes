@@ -1,6 +1,6 @@
 <template>
   <UiTableCard title="Set aside by the system">
-    <template #subtitle>Messages that failed three times in a row. The queue goes on without them, send them again once the reason is gone.</template>
+    <p class="failed-messages__hint">Messages that failed three times in a row. The queue goes on without them, send them again once the reason is gone.</p>
     <ul v-if="desk.world.failed.length" class="failed-messages">
       <li v-for="item in desk.world.failed" :key="item.id">
         <div>
@@ -56,6 +56,22 @@ async function retry(id: string): Promise<void> {
 .failed-messages li > div {
   flex: 1 1 260px;
   min-width: 0;
+}
+
+.failed-messages__hint {
+  color: var(--lm-muted);
+  font-size: 13.5px;
+  margin: 0 0 14px;
+}
+
+.failed-messages a {
+  color: var(--lm-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.failed-messages a:hover {
+  text-decoration: underline;
 }
 
 .failed-messages small {
