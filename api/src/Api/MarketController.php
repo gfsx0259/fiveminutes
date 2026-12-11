@@ -78,6 +78,30 @@ final readonly class MarketController
         return $this->responses->createResponse(['id' => $preset->getId()]);
     }
 
+    public function openPresetFromReview(PresetForm $form): ResponseInterface
+    {
+        try {
+            $result = $this->presets->openFromReview(
+                $this->user(),
+                $form->country(),
+                $form->trafficSource(),
+                $form->age(),
+                $form->gender(),
+                $form->vertical(),
+                $form->paymentModel(),
+                $form->cr(),
+                $form->basePriceCents(),
+            );
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
+
+        return $this->responses->createResponse([
+            'id' => $result['preset']->getId(),
+            'stamped' => $result['stamped'],
+        ]);
+    }
+
     public function deletePreset(): ResponseInterface
     {
         try {

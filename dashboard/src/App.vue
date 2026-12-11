@@ -97,6 +97,7 @@
         </button>
         <div class="lm-topbar__right">
           <TopbarNotifications v-if="cabinet" />
+          <AdminBell v-else-if="isAdmin" />
           <TopbarWallet v-if="showWallet" :compact="overlayNav" />
         </div>
       </header>
@@ -106,7 +107,7 @@
     </v-main>
     <UiToastHost />
     <ConfirmHost />
-    <CommandPalette v-if="cabinet" />
+    <CommandPalette v-if="cabinet || isAdmin" />
     <HelpPanel v-if="cabinet" />
   </v-app>
 </template>
@@ -120,6 +121,7 @@ import UiToastHost from '@/components/UiToastHost.vue'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import HelpPanel from '@/components/HelpPanel.vue'
+import AdminBell from '@/components/admin/shell/AdminBell.vue'
 import TopbarNotifications from '@/components/TopbarNotifications.vue'
 import TopbarWallet from '@/components/TopbarWallet.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -156,6 +158,7 @@ const cabinet = computed(() => {
   return role === 'partner' || role === 'buyer'
 })
 
+const isAdmin = computed(() => session.payload?.user?.role === 'admin')
 
 try {
   collapsed.value = localStorage.getItem(COLLAPSE_KEY) === '1'

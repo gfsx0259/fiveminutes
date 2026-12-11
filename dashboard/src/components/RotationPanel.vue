@@ -1,44 +1,90 @@
 <template>
   <div class="rotation-panel">
-    <div class="rotation-panel__toolbar">
-      <div class="rotation-panel__meta">
-        <span v-if="!loading && !error" class="rotation-panel__stat">
-          {{ nodeCount }} folders · {{ orderCount }} active orders
-        </span>
-        <span v-if="axes.length" class="rotation-panel__axes">
-          <span
-            v-for="(axis, index) in axes"
-            :key="axis"
-            class="rotation-panel__axis"
-          >
-            <span class="rotation-panel__axis-step">{{ index + 1 }}</span>
-            {{ rotationAxisLabel(axis) }}
-          </span>
-        </span>
-      </div>
-      <div class="rotation-panel__actions">
-        <UiButton variant="ghost" icon="mdi-unfold-more-horizontal" :disabled="loading || visibleNodes.length === 0" @click="expandAll">
-          Expand
-        </UiButton>
-        <UiButton variant="ghost" icon="mdi-unfold-less-horizontal" :disabled="loading || visibleNodes.length === 0" @click="collapseAll">
-          Collapse
-        </UiButton>
-      </div>
-    </div>
+    <StatGrid :count="4" :min="150" class="rotation-panel__figures">
+      <StatCard
+        icon="mdi-file-tree-outline"
+        label="Folders"
+        :value="loading ? '—' : String(nodeCount)"
+        :note="loading ? 'loading' : 'in this view'"
+        tone="info"
+        :loading="loading"
+      />
+      <StatCard
+        icon="mdi-playlist-check"
+        label="Active orders"
+        :value="loading ? '—' : String(orderCount)"
+        :note="orderNote"
+        tone="primary"
+        :loading="loading"
+      />
+      <StatCard
+        icon="mdi-broadcast"
+        label="Live now"
+        :value="loading ? '—' : String(liveCount)"
+        :note="waitCount ? `${waitCount} waiting` : 'in call-center window'"
+        :tone="liveCount ? 'danger' : 'success'"
+        :loading="loading"
+      />
+      <StatCard
+        icon="mdi-chart-timeline-variant"
+        label="Fill"
+        :value="loading ? '—' : `${fillPct}%`"
+        :note="loading ? 'loading' : `${fillSupplied}/${fillVolume} leads`"
+        :tone="fillTone"
+        :loading="loading"
+      />
+    </StatGrid>
 
-    <p v-if="loading" class="rotation-panel__hint">Loading rotation…</p>
-    <p v-else-if="error" class="rotation-panel__error">{{ error }}</p>
-    <p v-else-if="visibleNodes.length === 0" class="rotation-panel__hint">
-      {{ emptyHint }}
-    </p>
-    <RotationBranch
-      v-else
-      :nodes="visibleNodes"
-      :axes="axes"
-      :expanded="expanded"
-      @toggle="toggle"
-      @changed="load()"
-    />
+    <UiTableCard title="Rotation" class="rotation-panel__card">
+      <template #subtitle>
+        <p class="rotation-panel__hint-line">
+          Fill is a hint for the branch. Live means the order is inside its call-center window now.
+        </p>
+      </template>
+      <template v-if="$slots.actions" #actions>
+        <slot name="actions" />
+      </template>
+
+      <div class="rotation-panel__bar">
+        <div class="rotation-panel__meta">
+          <span v-if="axes.length" class="rotation-panel__axes">
+            <span
+              v-for="(axis, index) in axes"
+              :key="axis"
+              class="rotation-panel__axis"
+            >
+              <span class="rotation-panel__axis-step">{{ index + 1 }}</span>
+              {{ rotationAxisLabel(axis) }}
+            </span>
+          </span>
+        </div>
+        <div class="rotation-panel__actions">
+          <UiButton variant="ghost" icon="mdi-unfold-more-horizontal" :disabled="loading || visibleNodes.length === 0" @click="expandAll">
+            Expand
+          </UiButton>
+          <UiButton variant="ghost" icon="mdi-unfold-less-horizontal" :disabled="loading || visibleNodes.length === 0" @click="collapseAll">
+            Collapse
+          </UiButton>
+        </div>
+      </div>
+
+      <p v-if="loading" class="rotation-panel__status">Loading rotation…</p>
+      <p v-else-if="error" class="rotation-panel__error">{{ error }}</p>
+      <UiEmpty
+        v-else-if="visibleNodes.length === 0"
+        icon="mdi-file-tree-outline"
+        title="Nothing in this view"
+        :text="emptyHint"
+      />
+      <RotationBranch
+        v-else
+        :nodes="visibleNodes"
+        :axes="axes"
+        :expanded="expanded"
+        @toggle="toggle"
+        @changed="load()"
+      />
+    </UiTableCard>
   </div>
 </template>
 
@@ -46,9 +92,14 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api'
 import RotationBranch from '@/components/RotationBranch.vue'
+import StatCard from '@/components/ui/StatCard.vue'
+import StatGrid from '@/components/ui/StatGrid.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiTableCard from '@/components/ui/UiTableCard.vue'
 import {
   rotationAxisLabel,
+  rotationDeliveryChip,
   type RotationNode,
   type RotationOrder,
   type RotationPreset,
@@ -56,14 +107,11 @@ import {
 import { browserZone, dayIn, shiftDay } from '@/zonedPeriod'
 
 export type RotationDayFilter = 'all' | 'today' | 'tomorrow'
-export type RotationStockFilter = 'day' | 'stock' | 'all'
 
 const props = withDefaults(defineProps<{
   dayFilter?: RotationDayFilter
-  stockFilter?: RotationStockFilter
 }>(), {
   dayFilter: 'all',
-  stockFilter: 'day',
 })
 
 const axes = ref<string[]>(['vertical', 'country', 'payment_model'])
@@ -71,6 +119,7 @@ const nodes = ref<RotationNode[]>([])
 const loading = ref(true)
 const error = ref('')
 const expanded = reactive<Record<string, boolean>>({})
+const now = ref(Date.now())
 
 const dayIso = computed(() => {
   const today = dayIn(Date.now(), browserZone)
@@ -83,51 +132,68 @@ const dayIso = computed(() => {
 const visibleNodes = computed(() => filterNodes(nodes.value))
 
 const emptyHint = computed(() => {
-  if (props.stockFilter === 'stock') {
-    return 'No active stock orders.'
-  }
   if (props.dayFilter === 'all') {
-    return 'No presets with active orders yet.'
+    return 'No day orders with active presets yet.'
   }
   if (props.dayFilter === 'today') {
-    return 'No active orders for today.'
+    return 'No active day orders for today.'
   }
-  return 'No active orders for tomorrow.'
+  return 'No active day orders for tomorrow.'
 })
 
 const nodeCount = computed(() => countNodes(visibleNodes.value))
-const orderCount = computed(() => {
-  let total = 0
+
+const visibleOrders = computed(() => {
+  const list: RotationOrder[] = []
   walk(visibleNodes.value, (node) => {
     for (const preset of node.presets ?? []) {
-      total += preset.orders.length
+      list.push(...preset.orders)
     }
   })
-  return total
+  return list
 })
 
-function matchesStock(order: RotationOrder): boolean {
-  if (props.stockFilter === 'day') {
-    return !order.stock
-  }
-  if (props.stockFilter === 'stock') {
-    return order.stock
-  }
-  return true
-}
+const orderCount = computed(() => visibleOrders.value.length)
 
-function matchesDay(order: RotationOrder): boolean {
+const liveCount = computed(() =>
+  visibleOrders.value.filter((order) => rotationDeliveryChip(order, now.value) === 'live').length,
+)
+
+const waitCount = computed(() =>
+  visibleOrders.value.filter((order) => rotationDeliveryChip(order, now.value) === 'wait').length,
+)
+
+const fillSupplied = computed(() =>
+  visibleOrders.value.reduce((sum, order) => sum + order.supplied, 0),
+)
+
+const fillVolume = computed(() =>
+  visibleOrders.value.reduce((sum, order) => sum + order.volume, 0),
+)
+
+const fillPct = computed(() => {
+  if (fillVolume.value <= 0) {
+    return 0
+  }
+  return Math.round(Math.max(0, Math.min(100, (fillSupplied.value / fillVolume.value) * 100)))
+})
+
+const fillTone = computed(() => {
+  if (fillPct.value >= 70) return 'success'
+  if (fillPct.value >= 30) return 'warning'
+  return 'info'
+})
+
+const orderNote = computed(() => (loading.value ? 'loading' : 'day orders'))
+
+function matchesOrder(order: RotationOrder): boolean {
+  if (order.stock) {
+    return false
+  }
   if (props.dayFilter === 'all') {
     return true
   }
-  if (order.stock) {
-    return props.dayFilter === 'today'
-  }
   return order.serviceOn === dayIso.value
-}
-
-function matchesOrder(order: RotationOrder): boolean {
-  return matchesStock(order) && matchesDay(order)
 }
 
 function filterPreset(preset: RotationPreset): RotationPreset | null {
@@ -234,6 +300,7 @@ async function load(): Promise<void> {
       axes.value = body.axes.slice()
     }
     nodes.value = body.nodes ?? []
+    now.value = Date.now()
     seedExpanded(nodes.value)
   } catch {
     error.value = 'Could not load the rotation'
@@ -258,27 +325,43 @@ defineExpose({ load })
 </script>
 
 <style scoped>
-.rotation-panel__toolbar {
-  align-items: flex-start;
+.rotation-panel__figures {
+  margin-bottom: 16px;
+}
+
+.rotation-panel__card {
+  margin-top: 0;
+}
+
+.rotation-panel__card :deep(.ui-table-card__head) {
+  margin-bottom: 6px;
+}
+
+.rotation-panel__bar {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px 16px;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .rotation-panel__meta {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 280px;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
-.rotation-panel__stat {
+.rotation-panel__hint-line {
   color: var(--lm-muted);
+  flex: 1 1 220px;
   font-size: 13px;
-  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+  max-width: 42rem;
+  min-width: 0;
 }
 
 .rotation-panel__axes {
@@ -290,15 +373,11 @@ defineExpose({ load })
 
 .rotation-panel__axis {
   align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
   color: #8b879e;
   display: inline-flex;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   gap: 5px;
-  padding: 0;
 }
 
 .rotation-panel__axis + .rotation-panel__axis::before {
@@ -309,9 +388,9 @@ defineExpose({ load })
 
 .rotation-panel__axis-step {
   align-items: center;
-  background: #eceaf3;
+  background: var(--lm-lavender);
   border-radius: 999px;
-  color: #6f6a84;
+  color: var(--lm-primary-deep);
   display: inline-flex;
   font-size: 10px;
   font-weight: 700;
@@ -328,13 +407,13 @@ defineExpose({ load })
   margin-left: auto;
 }
 
-.rotation-panel__hint,
+.rotation-panel__status,
 .rotation-panel__error {
   font-size: 13px;
   margin: 8px 0 0;
 }
 
-.rotation-panel__hint {
+.rotation-panel__status {
   color: var(--lm-muted);
 }
 

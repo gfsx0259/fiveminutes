@@ -7,12 +7,13 @@
       </div>
     </div>
 
-    <div v-if="isAdmin" class="leads-scope" role="tablist" aria-label="Lead lists">
-      <button type="button" role="tab" :aria-selected="leadScope === 'all'" :class="{ 'is-active': leadScope === 'all' }" @click="leadScope = 'all'">All leads</button>
-      <button type="button" role="tab" :aria-selected="leadScope === 'review'" :class="{ 'is-active': leadScope === 'review' }" @click="leadScope = 'review'">
-        Review
-        <span v-if="reviewCount > 0" class="leads-scope__count">{{ reviewCount }}</span>
-      </button>
+    <div v-if="isAdmin" class="leads-scope">
+      <UiSegmented
+        v-model="leadScope"
+        variant="tabs"
+        aria-label="Lead lists"
+        :items="scopeItems"
+      />
     </div>
 
     <CollapsibleFilterPanel
@@ -324,7 +325,17 @@
         </template>
         <template #item.actions="{ item }">
           <div class="lead-actions ui-table-cell-actions" @click.stop>
+            <UiButton
+              v-if="canCreatePreset(item)"
+              class="lead-actions__create ui-table-cell-actions__btn"
+              variant="primary"
+              icon="mdi-playlist-plus"
+              @click="openCreatePreset(item)"
+            >
+              Create preset
+            </UiButton>
             <v-btn
+              v-else
               class="lead-actions__icon ui-table-cell-actions__btn"
               icon="mdi-eye"
               variant="text"
@@ -348,7 +359,21 @@
                   </button>
                 </template>
               <div class="lead-row-menu__list">
-                <button type="button" class="lead-row-menu__item ui-table-cell-actions__menu-only" @click="openLead(item)">
+                <button
+                  v-if="canCreatePreset(item)"
+                  type="button"
+                  class="lead-row-menu__item ui-table-cell-actions__menu-only"
+                  @click="openCreatePreset(item)"
+                >
+                  <v-icon icon="mdi-playlist-plus" size="18" class="lead-row-menu__icon" />
+                  Create preset
+                </button>
+                <button
+                  type="button"
+                  class="lead-row-menu__item"
+                  :class="{ 'ui-table-cell-actions__menu-only': !canCreatePreset(item) }"
+                  @click="openLead(item)"
+                >
                   <v-icon icon="mdi-eye-outline" size="18" class="lead-row-menu__icon" />
                   View lead
                 </button>
@@ -404,6 +429,12 @@
         </template>
       </UiDataTable>
     </UiTableCard>
+
+    <ReviewPresetDialog
+      v-model="presetOpen"
+      :lead="presetLead"
+      @created="onPresetCreated"
+    />
   </div>
 </template>
 
@@ -416,6 +447,7 @@ import { apiPost } from '@/api'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import LeadDetailDialog from '@/components/LeadDetailDialog.vue'
+import ReviewPresetDialog from '@/components/ReviewPresetDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
@@ -423,6 +455,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
@@ -674,10 +707,16 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const detailRejectFlow = ref(false)
 const acting = ref('')
+const presetOpen = ref(false)
+const presetLead = ref<CabinetLead | null>(null)
 
 const isAdmin = computed(() => session.payload?.user?.role === 'admin')
 const leadScope = ref<'all' | 'review'>('all')
 const reviewCount = computed(() => leadsForTable.value.filter((lead) => lead.status === 'in_stock' && !lead.presetId).length)
+const scopeItems = computed(() => [
+  { title: 'All leads', value: 'all' },
+  { title: reviewCount.value > 0 ? `Review · ${reviewCount.value}` : 'Review', value: 'review' },
+])
 watch(leadScope, () => {
   page.value = 1
 })
@@ -734,7 +773,7 @@ const headers = computed(() => {
     clientStatus: 116,
     clientDeposit: 96,
     status: 100,
-    actions: compactTableActions.value ? 56 : 88,
+    actions: compactTableActions.value ? 56 : 168,
   })
 })
 
@@ -919,6 +958,22 @@ function leadCanConvert(lead: CabinetLead): boolean {
   return role === 'partner' || role === 'buyer' || role === 'admin'
 }
 
+function canCreatePreset(lead: CabinetLead): boolean {
+  return isAdmin.value && lead.status === 'in_stock' && !lead.presetId && Boolean(lead.vertical)
+}
+
+function openCreatePreset(lead: CabinetLead): void {
+  presetLead.value = lead
+  presetOpen.value = true
+}
+
+function onPresetCreated(result: { id?: string, stamped?: number }): void {
+  const stamped = result.stamped ?? 0
+  showToast(stamped > 0 ? `Preset created · ${stamped} leads stamped` : 'Preset created')
+  void leadStore.load()
+  void market.loadPresets()
+}
+
 async function copyWithLabel(value: string | null | undefined, label: string): Promise<void> {
   if (!value) {
     return
@@ -1022,50 +1077,7 @@ onMounted(() => {
 <style scoped>
 .leads-scope {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 0 14px;
-}
-
-.leads-scope > button {
-  align-items: center;
-  background: #ffffffb3;
-  border: 1px solid #dedbff;
-  border-radius: 9px;
-  color: #10132d;
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 12px;
-  justify-content: center;
-  min-height: 40px;
-  padding: 10px 24px;
-}
-
-.leads-scope > button[aria-selected='true'] {
-  background: #5b45e8;
-  border-color: #5b45e8;
-  box-shadow: 0 3px 8px #6635df22;
-  color: #fff;
-}
-
-.leads-scope__count {
-  align-items: center;
-  background: #fff1d9;
-  border-radius: 11px;
-  color: #a65e00;
-  display: inline-flex;
-  font-size: 12px;
-  height: 22px;
-  justify-content: center;
-  min-width: 25px;
-  padding: 0 6px;
-}
-
-.leads-scope > button[aria-selected='true'] .leads-scope__count {
-  background: #fff;
-  color: #a65e00;
+  margin: 0 0 8px;
 }
 
 .leads-filter-panel {
@@ -1217,8 +1229,15 @@ onMounted(() => {
   display: inline-flex;
   flex-direction: row;
   flex-wrap: nowrap;
-  gap: 2px;
+  gap: 6px;
   justify-content: flex-end;
+}
+
+.lead-actions__create {
+  flex: 0 0 auto;
+  height: 32px;
+  min-width: 0;
+  padding-inline: 10px;
 }
 
 .lead-actions__menu {

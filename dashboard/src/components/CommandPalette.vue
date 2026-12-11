@@ -7,7 +7,7 @@
           ref="input"
           v-model="query"
           type="search"
-          placeholder="Search pages, actions, leads LD-… or orders OR-…"
+          :placeholder="placeholder"
           aria-label="Quick search"
           @keydown.down.prevent="move(1)"
           @keydown.up.prevent="move(-1)"
@@ -31,11 +31,20 @@
             <span class="lm-palette__text">
               <strong>{{ item.title }}</strong>
               <small v-if="item.note">{{ item.note }}</small>
+              <span v-if="item.chips?.length" class="lm-palette__chips">
+                <i v-for="chip in item.chips" :key="chip.label" class="lm-palette__chip" :data-tone="chip.tone">{{ chip.label }}</i>
+              </span>
             </span>
             <v-icon icon="mdi-arrow-right" size="16" class="lm-palette__go" />
           </button>
         </template>
-        <p v-if="results.length === 0" class="lm-palette__none">Nothing found for “{{ query }}”</p>
+        <div v-if="results.length === 0" class="lm-palette__none">
+          <p>Nothing found for “{{ query }}”</p>
+          <p v-if="isAdmin" class="lm-palette__try">
+            Try
+            <button v-for="word in ADMIN_SUGGESTIONS" :key="word" type="button" @click="query = word">{{ word }}</button>
+          </p>
+        </div>
       </div>
       <footer class="lm-palette__foot">
         <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
@@ -49,10 +58,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { ADMIN_SUGGESTIONS, searchAdmin, type PaletteChip } from '@/components/admin/shell/adminSearch'
 import { useCommandPalette } from '@/composables/useCommandPalette'
 import { fundsRoute } from '@/funds'
 import { navSections, pageAllowed, type NavPage } from '@/navigation'
 import { leadDisplayId, matchesLeadDisplayId, matchesOrderDisplayId, orderDisplayId } from '@/orderDisplay'
+import { useAdminDemoStore } from '@/stores/adminDemo'
 import { useLeadStore } from '@/stores/leads'
 import { useMarketStore } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
@@ -66,6 +77,7 @@ interface PaletteItem {
   icon: string
   to: RouteLocationRaw
   words: string
+  chips?: PaletteChip[]
 }
 
 const { open } = useCommandPalette()
@@ -83,8 +95,15 @@ const role = computed(() => session.payload?.user?.role ?? '')
 
 const account: NavPage = { title: 'Account settings', to: '/account', icon: 'mdi-cog-outline', note: 'Profile and security' }
 
-const pages = computed((): PaletteItem[] => [...navSections(role.value).flatMap((section) => section.pages), account]
-  .filter((page) => pageAllowed(page, session))
+const isAdmin = computed(() => role.value === 'admin')
+const placeholder = computed(() => (isAdmin.value
+  ? 'Search companies, wallets, leads, pages…'
+  : 'Search pages, actions, leads LD-… or orders OR-…'))
+
+const navPages = computed((): NavPage[] => [...navSections(role.value).flatMap((section) => section.pages.map((page) => ({ ...page, note: page.note || section.title }))), account]
+  .filter((page) => pageAllowed(page, session)))
+
+const pages = computed((): PaletteItem[] => navPages.value
   .map((page) => ({ key: `page:${page.to}`, group: 'Pages', words: `${page.title} ${page.note}`.toLowerCase(), title: page.title, note: page.note, icon: page.icon, to: page.to })))
 
 const actions = computed((): PaletteItem[] => {
@@ -136,14 +155,15 @@ const records = computed((): PaletteItem[] => {
   return [...leads, ...orders]
 })
 
-const results = computed(() => {
+const results = computed((): PaletteItem[] => {
+  if (isAdmin.value) return searchAdmin(useAdminDemoStore().world, navPages.value, query.value, Date.now())
   const needle = query.value.trim().toLowerCase()
   const fixed = [...actions.value, ...pages.value].filter((item) => needle === '' || item.words.includes(needle) || item.title.toLowerCase().includes(needle))
   return [...fixed, ...records.value]
 })
 
 const groups = computed(() => {
-  const order = ['Actions', 'Pages', 'Leads', 'Orders']
+  const order = isAdmin.value ? [...new Set(results.value.map((item) => item.group))] : ['Actions', 'Pages', 'Leads', 'Orders']
   return order
     .map((title) => ({ title, items: results.value.filter((item) => item.group === title) }))
     .filter((group) => group.items.length)
@@ -153,11 +173,17 @@ watch(query, () => {
   cursor.value = 0
 })
 
+let opener: HTMLElement | null = null
+
 watch(open, (value) => {
   if (value) {
     query.value = ''
     cursor.value = 0
+    opener = isAdmin.value && document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return
   }
+  if (opener?.isConnected) opener.focus()
+  opener = null
 })
 
 function move(step: number): void {
@@ -297,6 +323,61 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   font-size: 13px;
   padding: 18px 10px;
   text-align: center;
+}
+
+.lm-palette__try {
+  margin-top: 8px;
+}
+
+.lm-palette__try button {
+  background: #f4f2ff;
+  border: 1px solid var(--lm-border);
+  border-radius: 999px;
+  color: var(--lm-primary-deep);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 6px;
+  padding: 2px 10px;
+}
+
+.lm-palette__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.lm-palette__chip {
+  background: var(--lm-lavender);
+  border-radius: 999px;
+  color: var(--lm-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 8px;
+}
+
+.lm-palette__chip[data-tone='primary'] {
+  background: #ebe7ff;
+  color: var(--lm-primary-deep);
+}
+
+.lm-palette__chip[data-tone='success'] {
+  background: var(--success-soft);
+  color: var(--success-strong);
+}
+
+.lm-palette__chip[data-tone='warning'] {
+  background: var(--yellow-soft);
+  color: var(--yellow-strong);
+}
+
+.lm-palette__chip[data-tone='danger'] {
+  background: #fde8ed;
+  color: #c42f50;
 }
 
 .lm-palette__foot {
