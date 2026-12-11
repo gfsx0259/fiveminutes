@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: rider
       POSTGRES_DB: app
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres:/var/lib/postgresql
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -29,7 +29,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--protected-mode", "no"]
     ports:
-      - "6382:6379"
+      - "127.0.0.1:6382:6379"
     volumes:
       - redis:/data
     healthcheck:
@@ -52,8 +52,8 @@ services:
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ports:
       # 8123 and 9000 on the host belong to an unrelated clickhouse_demo.
-      - "8124:8123"
-      - "9001:9000"
+      - "127.0.0.1:8124:8123"
+      - "127.0.0.1:9001:9000"
     volumes:
       - clickhouse:/var/lib/clickhouse
     ulimits:
@@ -82,7 +82,7 @@ services:
     depends_on:
       - zookeeper
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
@@ -112,7 +112,7 @@ services:
           schemaRegistry:
             enabled: false
     ports:
-      - "8088:8080"
+      - "127.0.0.1:8088:8080"
     labels:
       - traefik.enable=true
       - traefik.docker.network=dev-leadmarket-network
@@ -120,6 +120,8 @@ services:
       - traefik.http.routers.rider-kafka.entrypoints=https
       - traefik.http.routers.rider-kafka.tls=true
       - traefik.http.services.rider-kafka.loadbalancer.server.port=8080
+      - traefik.http.routers.rider-kafka.middlewares=rider-kafka-auth
+      - traefik.http.middlewares.rider-kafka-auth.basicauth.users=${RIDER_KAFKA_UI_USERS:?Run scripts/infra-env.sh to create infra/.env}
     restart: unless-stopped
     networks:
       - dev-leadmarket-network

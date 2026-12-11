@@ -41,3 +41,8 @@ append_if_missing RIDER_CRM_PULL_EVERY 'RIDER_CRM_PULL_EVERY=600'
 if ! grep -q '^RIDER_CRM_KEY=' "$ENV"; then
   printf '\nRIDER_CRM_KEY=%s\n' "$(openssl rand -base64 32)" >>"$ENV"
 fi
+
+INFRA_ENV_SCRIPT="$(dirname "$ENV")/../scripts/infra-env.sh"
+if [[ -x "$INFRA_ENV_SCRIPT" ]]; then
+  "$INFRA_ENV_SCRIPT"
+fi
