@@ -19,6 +19,7 @@ final readonly class RotationDesk
         private OrganizationRepository $organizations,
         private PresetRepository $presets,
         private OrderRepository $orders,
+        private OfferRepository $offers,
         private UserRepository $users,
         private TeamAssetRepository $assets,
         private CompanyRepository $companies,
@@ -55,11 +56,12 @@ final readonly class RotationDesk
 
         return [
             'axes' => $axes->toList(),
-            'nodes' => $this->picture->nodes(
+            'nodes' =>             $this->picture->nodes(
                 $axes,
                 $this->presets->findByOrganization($user->getOrganizationId()),
                 $this->orders->findByOrganization($user->getOrganizationId()),
                 $people,
+                $this->offers->findByOrganization($user->getOrganizationId()),
             ),
         ];
     }

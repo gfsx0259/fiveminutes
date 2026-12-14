@@ -9,9 +9,10 @@ final readonly class RotationPicture
     /**
      * @param iterable<Preset> $presets
      * @param iterable<Order> $orders
+     * @param iterable<Offer> $offers
      * @return list<array<string, mixed>>
      */
-    public function nodes(RotationAxes $axes, iterable $presets, iterable $orders, OrderPeople $people): array
+    public function nodes(RotationAxes $axes, iterable $presets, iterable $orders, OrderPeople $people, iterable $offers = []): array
     {
         $ordersByPreset = [];
         foreach ($orders as $order) {
@@ -21,6 +22,7 @@ final readonly class RotationPicture
             }
             $ordersByPreset[$order->getPresetId()][] = $order;
         }
+        $offerIndex = OrderOfferCoverage::index($offers);
 
         $rows = [];
         foreach ($presets as $preset) {
@@ -29,16 +31,17 @@ final readonly class RotationPicture
             }
         }
 
-        return $this->group($axes->axes, $rows, $ordersByPreset, $people);
+        return $this->group($axes->axes, $rows, $ordersByPreset, $people, $offerIndex);
     }
 
     /**
      * @param list<RotationAxis> $axes
      * @param list<Preset> $presets
      * @param array<string, list<Order>> $ordersByPreset
+     * @param array<string, list<Offer>> $offerIndex
      * @return list<array<string, mixed>>
      */
-    private function group(array $axes, array $presets, array $ordersByPreset, OrderPeople $people): array
+    private function group(array $axes, array $presets, array $ordersByPreset, OrderPeople $people, array $offerIndex): array
     {
         $head = $axes[0];
         $rest = array_slice($axes, 1);
@@ -66,9 +69,9 @@ final readonly class RotationPicture
                 'value' => (string) $value,
             ];
             if ($rest === []) {
-                $node['presets'] = $this->leaves($group, $ordersByPreset, $people);
+                $node['presets'] = $this->leaves($group, $ordersByPreset, $people, $offerIndex);
             } else {
-                $node['children'] = $this->group($rest, $group, $ordersByPreset, $people);
+                $node['children'] = $this->group($rest, $group, $ordersByPreset, $people, $offerIndex);
             }
             $nodes[] = $node;
         }
@@ -79,9 +82,10 @@ final readonly class RotationPicture
     /**
      * @param list<Preset> $presets
      * @param array<string, list<Order>> $ordersByPreset
+     * @param array<string, list<Offer>> $offerIndex
      * @return list<array<string, mixed>>
      */
-    private function leaves(array $presets, array $ordersByPreset, OrderPeople $people): array
+    private function leaves(array $presets, array $ordersByPreset, OrderPeople $people, array $offerIndex): array
     {
         usort($presets, static function (Preset $left, Preset $right): int {
             return [
@@ -113,7 +117,7 @@ final readonly class RotationPicture
                 'gender' => $preset->getGender(),
                 'vertical' => $preset->getVertical(),
                 'paymentModel' => $preset->getPaymentModel(),
-                'orders' => $this->orders($ordersByPreset[$preset->getId()] ?? [], $people),
+                'orders' => $this->orders($ordersByPreset[$preset->getId()] ?? [], $people, $offerIndex),
             ];
         }
 
@@ -122,9 +126,10 @@ final readonly class RotationPicture
 
     /**
      * @param list<Order> $orders
+     * @param array<string, list<Offer>> $offerIndex
      * @return list<array<string, mixed>>
      */
-    private function orders(array $orders, OrderPeople $people): array
+    private function orders(array $orders, OrderPeople $people, array $offerIndex): array
     {
         usort($orders, static function (Order $left, Order $right): int {
             return [
@@ -141,10 +146,13 @@ final readonly class RotationPicture
         $rows = [];
         foreach ($orders as $order) {
             $serviceOn = $order->getServiceOn();
+            $coverage = OrderOfferCoverage::forOrder($order, $offerIndex);
             $rows[] = [
                 'id' => $order->getId(),
                 'stock' => $order->isStock(),
                 'serviceOn' => $serviceOn?->format('Y-m-d'),
+                'presetId' => $order->getPresetId(),
+                'geo' => $order->getGeo(),
                 'volume' => $order->getVolume(),
                 'supplied' => $order->getSuppliedCount(),
                 'status' => $order->getStatus()->value,
@@ -152,6 +160,10 @@ final readonly class RotationPicture
                 'timezone' => $order->getTimezone(),
                 'opensAt' => $order->getOpensAt(),
                 'closesAt' => $order->getClosesAt(),
+                'offerApproved' => $coverage['approved'],
+                'offerPending' => $coverage['pending'],
+                'offerVolume' => $coverage['volume'],
+                'offerRemaining' => $coverage['remaining'],
             ];
         }
 

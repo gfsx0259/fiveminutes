@@ -10,7 +10,7 @@
         type="button"
         class="rt-folder"
         :class="`rt-folder--depth-${Math.min(depth, 3)}`"
-        :data-fill="fillLevel(node)"
+        :data-health="folderHealth(node) ?? undefined"
         :aria-expanded="isOpen(node)"
         @click="emitToggle(node)"
       >
@@ -37,10 +37,21 @@
           <strong class="rt-folder__title">{{ rotationValueLabel(node.axis, node.value) }}</strong>
           <small class="rt-folder__axis">{{ rotationAxisLabel(node.axis) }}</small>
         </span>
-        <span class="rt-folder__facts" :title="`${cap(node).supplied} / ${cap(node).volume}`">
-          <span class="rt-folder__fact">
+        <span class="rt-folder__facts">
+          <span class="rt-folder__fact" :title="`${cap(node).supplied} / ${cap(node).volume}`">
             <span class="rt-folder__fact-label">Filled</span>
             <strong>{{ cap(node).supplied }}/{{ cap(node).volume }}</strong>
+          </span>
+          <span
+            class="rt-folder__offers"
+            :data-tone="offersTone(node)"
+            :title="offersTitle(node)"
+          >
+            <span class="rt-folder__fact-label">Offers</span>
+            <strong class="rt-cover">
+              <v-icon :icon="offerCoverIcon(offersTone(node))" size="16" />
+              {{ offersPctLabel(node) }}
+            </strong>
           </span>
           <span class="rt-folder__meter">
             <span class="rt-folder__track" aria-hidden="true">
@@ -69,6 +80,7 @@
             :key="row.order.id"
             class="rt-order"
             :data-state="orderState(row.order)"
+            :data-health="healthOf(row.order) ?? undefined"
           >
             <header class="rt-order__head">
               <CopyableText class="rt-order__id" :text="orderDisplayId(row.order.id)" />
@@ -77,6 +89,13 @@
                 :label="chipLabel(row.order)"
                 :tone="chipTone(row.order)"
                 :title="chipTitle(row.order)"
+              />
+              <StatusChip
+                v-if="healthOf(row.order)"
+                :status="`health-${healthOf(row.order)}`"
+                :label="healthLabel(row.order)"
+                :tone="healthTone(row.order)"
+                :title="healthTitle(row.order)"
               />
               <span class="rt-order__tag" :title="row.presetLabel">{{ row.presetLabel }}</span>
             </header>
@@ -171,11 +190,19 @@ import {
 } from '@/marketOptions'
 import {
   nodeCap,
+  nodeOfferCoverage,
+  nodeOpenSeats,
+  offerCoverIcon,
+  offerCoverPct,
+  offerCoverTone,
+  orderHealth,
   presetRemainder,
   rotationAxisLabel,
   rotationDeliveryChip,
   rotationPartner,
   rotationValueLabel,
+  type OfferCoverTone,
+  type OrderHealth,
   type RotationCap,
   type RotationNode,
   type RotationOrder,
@@ -242,6 +269,57 @@ function chipStatus(order: RotationOrder): string {
   return orderState(order)
 }
 
+function healthOf(order: RotationOrder): OrderHealth | null {
+  return orderHealth(order, now.value)
+}
+
+function healthLabel(order: RotationOrder): string {
+  const health = healthOf(order)
+  if (health === 'red') return 'Attention'
+  if (health === 'yellow') return 'Watch'
+  if (health === 'green') return 'On track'
+  return ''
+}
+
+function healthTone(order: RotationOrder): string {
+  const health = healthOf(order)
+  if (health === 'red') return 'error'
+  if (health === 'yellow') return 'warning'
+  if (health === 'green') return 'success'
+  return 'default'
+}
+
+function healthTitle(order: RotationOrder): string {
+  const health = healthOf(order)
+  if (health === 'red') return 'Under 1 hour to close and fill below 50%'
+  if (health === 'yellow') return 'Live under half full, or under 3 hours left below 70% fill'
+  if (health === 'green') return 'Healthy fill or enough time left in the window'
+  return ''
+}
+
+function folderHealth(node: RotationNode): OrderHealth | null {
+  let worst: OrderHealth | null = null
+  const rank = { red: 3, yellow: 2, green: 1 }
+  const visit = (item: RotationNode): void => {
+    for (const child of item.children ?? []) {
+      visit(child)
+    }
+    for (const preset of item.presets ?? []) {
+      for (const order of preset.orders) {
+        const health = orderHealth(order, now.value)
+        if (health === null) {
+          continue
+        }
+        if (worst === null || rank[health] > rank[worst]) {
+          worst = health
+        }
+      }
+    }
+  }
+  visit(node)
+  return worst
+}
+
 function chipLabel(order: RotationOrder): string {
   const life = orderLifecycle(order)
   if (life === 'paused') return 'Paused'
@@ -284,13 +362,6 @@ function orderPct(order: RotationOrder): number {
   return Math.round(Math.max(0, Math.min(100, (order.supplied / order.volume) * 100)))
 }
 
-function fillLevel(node: RotationNode): 'high' | 'mid' | 'low' {
-  const pct = capPct(node)
-  if (pct >= 70) return 'high'
-  if (pct >= 30) return 'mid'
-  return 'low'
-}
-
 async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<void> {
   acting.value = id
   try {
@@ -330,6 +401,36 @@ function capPct(node: RotationNode): number {
     return 0
   }
   return Math.round(Math.max(0, Math.min(100, (supplied / volume) * 100)))
+}
+
+function offersPct(node: RotationNode): number {
+  return offerCoverPct(nodeOfferCoverage(node).remaining, nodeOpenSeats(node))
+}
+
+function offersTone(node: RotationNode): OfferCoverTone {
+  return offerCoverTone(offersPct(node))
+}
+
+function offersPctLabel(node: RotationNode): string {
+  const open = nodeOpenSeats(node)
+  if (open <= 0 && nodeOfferCoverage(node).approved === 0) {
+    return '—'
+  }
+  return `${offersPct(node)}%`
+}
+
+function offersTitle(node: RotationNode): string {
+  const offers = nodeOfferCoverage(node)
+  const open = nodeOpenSeats(node)
+  const parts = [
+    `Cover ${offersPct(node)}%`,
+    `${offers.approved} approved · ${offers.remaining} seats on offers`,
+    open > 0 ? `${open} open seats on orders` : 'orders filled',
+  ]
+  if (offers.pending > 0) {
+    parts.push(`${offers.pending} pending`)
+  }
+  return parts.join(' · ')
 }
 
 type LeafRow = {
@@ -504,6 +605,35 @@ function leafRows(node: RotationNode): LeafRow[] {
   font-weight: 750;
 }
 
+.rt-folder__offers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 72px;
+}
+
+.rt-cover {
+  align-items: center;
+  display: inline-flex;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+.rt-folder__offers[data-tone='red'] .rt-cover {
+  color: #c42f50;
+}
+
+.rt-folder__offers[data-tone='yellow'] .rt-cover {
+  color: #c9952a;
+}
+
+.rt-folder__offers[data-tone='green'] .rt-cover {
+  color: var(--success-strong, #2f9e6b);
+}
+
 .rt-folder__meter {
   align-items: center;
   display: inline-flex;
@@ -527,15 +657,23 @@ function leafRows(node: RotationNode): LeafRow[] {
   border-radius: inherit;
   display: block;
   height: 100%;
-  transition: width 0.25s ease;
+  transition: width 0.25s ease, background-color 0.25s ease;
 }
 
-.rt-folder[data-fill='high'] .rt-folder__fill {
-  background: var(--success-strong);
+/* Traffic light lives in the fill bar — card stays monochrome. */
+.rt-folder[data-health='red'] .rt-folder__fill,
+.rt-order[data-health='red'] .rt-order__cap-fill {
+  background: #c42f50;
 }
 
-.rt-folder[data-fill='mid'] .rt-folder__fill {
-  background: #e3a21a;
+.rt-folder[data-health='yellow'] .rt-folder__fill,
+.rt-order[data-health='yellow'] .rt-order__cap-fill {
+  background: #c9952a;
+}
+
+.rt-folder[data-health='green'] .rt-folder__fill,
+.rt-order[data-health='green'] .rt-order__cap-fill {
+  background: var(--success-strong, #2f9e6b);
 }
 
 .rt-folder__pct,
@@ -621,7 +759,7 @@ function leafRows(node: RotationNode): LeafRow[] {
 .rt-order__facts {
   display: grid;
   gap: 10px 32px;
-  /* Fill grows for the bar; Window is fixed; Partner truncates instead of spilling into actions. */
+  /* Fill grows; Window fixed; Partner truncates. */
   grid-template-columns: minmax(0, 2fr) max-content minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;

@@ -1,35 +1,59 @@
 <template>
   <div class="rotation-panel">
-    <StatGrid :count="4" :min="150" class="rotation-panel__figures">
+    <StatGrid :count="5" :min="140" class="rotation-panel__figures">
       <StatCard
-        icon="mdi-file-tree-outline"
-        label="Folders"
-        :value="loading ? '—' : String(nodeCount)"
-        :note="loading ? 'loading' : 'in this view'"
-        tone="info"
+        icon="mdi-alert-circle-outline"
+        label="Attention"
+        hint="Under 1 hour to close and fill below 50%. Click to show only these orders."
+        :value="loading ? '—' : String(redCount)"
+        :note="loading ? 'loading' : 'closing soon · low fill'"
+        tone="danger"
+        :pressed="viewFilter === 'red'"
+        :quiet="redCount === 0"
         :loading="loading"
+        @click="toggleView('red')"
       />
       <StatCard
-        icon="mdi-playlist-check"
-        :label="statusFilter === 'active' ? 'Active orders' : 'Orders'"
-        :value="loading ? '—' : String(orderCount)"
-        :note="orderNote"
-        tone="primary"
+        icon="mdi-alert-outline"
+        label="Watch"
+        hint="Live under half full, or under 3 hours left below 70% fill."
+        :value="loading ? '—' : String(yellowCount)"
+        :note="loading ? 'loading' : 'needs a look'"
+        tone="warning"
+        :pressed="viewFilter === 'yellow'"
+        :quiet="yellowCount === 0"
         :loading="loading"
+        @click="toggleView('yellow')"
+      />
+      <StatCard
+        icon="mdi-check-circle-outline"
+        label="On track"
+        hint="Fill at least 70%, or at least 8 hours left, or the window has not opened yet."
+        :value="loading ? '—' : String(greenCount)"
+        :note="loading ? 'loading' : 'healthy runway'"
+        tone="success"
+        :pressed="viewFilter === 'green'"
+        :quiet="greenCount === 0"
+        :loading="loading"
+        @click="toggleView('green')"
       />
       <StatCard
         icon="mdi-broadcast"
         label="Live now"
+        hint="Inside the call-center window right now. Click to show only live orders."
         :value="loading ? '—' : String(liveCount)"
         :note="waitCount ? `${waitCount} waiting` : 'in call-center window'"
         :tone="liveCount ? 'danger' : 'success'"
+        :pressed="viewFilter === 'live'"
+        :quiet="liveCount === 0"
         :loading="loading"
+        @click="toggleView('live')"
       />
       <StatCard
         icon="mdi-chart-timeline-variant"
         label="Fill"
         :value="loading ? '—' : `${fillPct}%`"
-        :note="loading ? 'loading' : `${fillSupplied}/${fillVolume} leads`"
+        :note="loading ? 'loading' : `${orderCount} orders · ${fillSupplied}/${fillVolume}`"
         :tone="fillTone"
         :loading="loading"
       />
@@ -38,7 +62,7 @@
     <UiTableCard title="Rotation" class="rotation-panel__card">
       <template #subtitle>
         <p class="rotation-panel__hint-line">
-          Fill is a hint for the branch. Live means the order is inside its call-center window now.
+          Fill bars are lead pace. Offers cover % is on folders (grain), not on single orders. Click Attention, Watch, On track or Live now to filter.
         </p>
       </template>
       <template v-if="$slots.actions" #actions>
@@ -89,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api'
 import RotationBranch from '@/components/RotationBranch.vue'
 import StatCard from '@/components/ui/StatCard.vue'
@@ -98,8 +122,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import {
+  orderHealth,
   rotationAxisLabel,
   rotationDeliveryChip,
+  type OrderHealth,
   type RotationNode,
   type RotationOrder,
   type RotationPreset,
@@ -108,6 +134,7 @@ import { browserZone, dayIn, shiftDay } from '@/zonedPeriod'
 
 export type RotationDayFilter = 'today' | 'tomorrow'
 export type RotationStatusFilter = 'active' | 'all'
+type ViewFilter = OrderHealth | 'live' | ''
 
 const props = withDefaults(defineProps<{
   dayFilter?: RotationDayFilter
@@ -123,6 +150,8 @@ const loading = ref(true)
 const error = ref('')
 const expanded = reactive<Record<string, boolean>>({})
 const now = ref(Date.now())
+const viewFilter = ref<ViewFilter>('')
+let tick: ReturnType<typeof setInterval> | undefined
 
 const dayIso = computed(() => {
   const today = dayIn(Date.now(), browserZone)
@@ -132,9 +161,21 @@ const dayIso = computed(() => {
   return today
 })
 
-const visibleNodes = computed(() => filterNodes(nodes.value))
+const visibleNodes = computed(() => filterNodes(nodes.value, true))
 
 const emptyHint = computed(() => {
+  if (viewFilter.value === 'red') {
+    return 'No orders need attention in this view.'
+  }
+  if (viewFilter.value === 'yellow') {
+    return 'Nothing on watch in this view.'
+  }
+  if (viewFilter.value === 'green') {
+    return 'No on-track orders in this view.'
+  }
+  if (viewFilter.value === 'live') {
+    return 'No orders are live in their call-center window right now.'
+  }
   const scope = props.statusFilter === 'active' ? 'active day orders' : 'day orders'
   if (props.dayFilter === 'today') {
     return `No ${scope} for today.`
@@ -142,22 +183,17 @@ const emptyHint = computed(() => {
   return `No ${scope} for tomorrow.`
 })
 
-const nodeCount = computed(() => countNodes(visibleNodes.value))
+/** Day + status scope only — badge counts ignore the traffic-light / live filter. */
+const scopedOrders = computed(() => collectOrders(filterNodes(nodes.value, false)))
 
-const visibleOrders = computed(() => {
-  const list: RotationOrder[] = []
-  walk(visibleNodes.value, (node) => {
-    for (const preset of node.presets ?? []) {
-      list.push(...preset.orders)
-    }
-  })
-  return list
-})
+const orderCount = computed(() => scopedOrders.value.length)
 
-const orderCount = computed(() => visibleOrders.value.length)
+const redCount = computed(() => scopedOrders.value.filter((order) => orderHealth(order, now.value) === 'red').length)
+const yellowCount = computed(() => scopedOrders.value.filter((order) => orderHealth(order, now.value) === 'yellow').length)
+const greenCount = computed(() => scopedOrders.value.filter((order) => orderHealth(order, now.value) === 'green').length)
 
 const liveCount = computed(() =>
-  visibleOrders.value.filter((order) => {
+  scopedOrders.value.filter((order) => {
     if ((order.status || 'in_progress') !== 'in_progress') {
       return false
     }
@@ -166,7 +202,7 @@ const liveCount = computed(() =>
 )
 
 const waitCount = computed(() =>
-  visibleOrders.value.filter((order) => {
+  scopedOrders.value.filter((order) => {
     if ((order.status || 'in_progress') !== 'in_progress') {
       return false
     }
@@ -175,11 +211,11 @@ const waitCount = computed(() =>
 )
 
 const fillSupplied = computed(() =>
-  visibleOrders.value.reduce((sum, order) => sum + order.supplied, 0),
+  scopedOrders.value.reduce((sum, order) => sum + order.supplied, 0),
 )
 
 const fillVolume = computed(() =>
-  visibleOrders.value.reduce((sum, order) => sum + order.volume, 0),
+  scopedOrders.value.reduce((sum, order) => sum + order.volume, 0),
 )
 
 const fillPct = computed(() => {
@@ -195,14 +231,11 @@ const fillTone = computed(() => {
   return 'info'
 })
 
-const orderNote = computed(() => {
-  if (loading.value) {
-    return 'loading'
-  }
-  return props.statusFilter === 'active' ? 'active day orders' : 'day orders in view'
-})
+function toggleView(next: Exclude<ViewFilter, ''>): void {
+  viewFilter.value = viewFilter.value === next ? '' : next
+}
 
-function matchesOrder(order: RotationOrder): boolean {
+function matchesScope(order: RotationOrder): boolean {
   if (order.stock) {
     return false
   }
@@ -212,32 +245,56 @@ function matchesOrder(order: RotationOrder): boolean {
   return order.serviceOn === dayIso.value
 }
 
-function filterPreset(preset: RotationPreset): RotationPreset | null {
-  const orders = preset.orders.filter(matchesOrder)
+function matchesView(order: RotationOrder): boolean {
+  if (!matchesScope(order)) {
+    return false
+  }
+  if (!viewFilter.value) {
+    return true
+  }
+  if (viewFilter.value === 'live') {
+    return (order.status || 'in_progress') === 'in_progress'
+      && rotationDeliveryChip(order, now.value) === 'live'
+  }
+  return orderHealth(order, now.value) === viewFilter.value
+}
+
+function filterPreset(preset: RotationPreset, withView: boolean): RotationPreset | null {
+  const orders = preset.orders.filter(withView ? matchesView : matchesScope)
   if (orders.length === 0) {
     return null
   }
   return { ...preset, orders }
 }
 
-function filterNodes(list: RotationNode[]): RotationNode[] {
+function filterNodes(list: RotationNode[], withView: boolean): RotationNode[] {
   const out: RotationNode[] = []
   for (const node of list) {
     if (node.children?.length) {
-      const children = filterNodes(node.children)
+      const children = filterNodes(node.children, withView)
       if (children.length > 0) {
         out.push({ ...node, children, presets: undefined })
       }
       continue
     }
     const presets = (node.presets ?? [])
-      .map(filterPreset)
+      .map((preset) => filterPreset(preset, withView))
       .filter((preset): preset is RotationPreset => preset !== null)
     if (presets.length > 0) {
       out.push({ ...node, children: undefined, presets })
     }
   }
   return out
+}
+
+function collectOrders(list: RotationNode[]): RotationOrder[] {
+  const orders: RotationOrder[] = []
+  walk(list, (node) => {
+    for (const preset of node.presets ?? []) {
+      orders.push(...preset.orders)
+    }
+  })
+  return orders
 }
 
 function nodeKey(node: RotationNode, path: string): string {
@@ -252,12 +309,6 @@ function walk(list: RotationNode[], visit: (node: RotationNode, path: string) =>
       walk(node.children, visit, key)
     }
   }
-}
-
-function countNodes(list: RotationNode[]): number {
-  let n = 0
-  walk(list, () => { n += 1 })
-  return n
 }
 
 function seedExpanded(list: RotationNode[], path = '', depth = 0): void {
@@ -331,10 +382,26 @@ watch(nodes, () => {
 
 watch(visibleNodes, (list) => {
   seedExpanded(list)
+  if (viewFilter.value) {
+    expandAll()
+  }
+})
+
+watch(() => [props.dayFilter, props.statusFilter] as const, () => {
+  viewFilter.value = ''
 })
 
 onMounted(() => {
+  tick = setInterval(() => {
+    now.value = Date.now()
+  }, 30_000)
   void load()
+})
+
+onUnmounted(() => {
+  if (tick) {
+    clearInterval(tick)
+  }
 })
 
 defineExpose({ load })

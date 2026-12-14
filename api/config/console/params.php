@@ -19,6 +19,7 @@ use App\Command\CrmPushCommand;
 use App\Command\SettleLeadsCommand;
 use App\Command\DevOrgCommand;
 use App\Command\DevSeedCommand;
+use App\Command\DevOrdersHealthDemoCommand;
 use App\Command\DevShiftLeadShelfAgeCommand;
 use App\Command\DevStockCommand;
 use App\Command\DevTeamCommand;
@@ -52,6 +53,7 @@ return [
             'queue:failed' => FailedMessagesCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
             'dev:org' => DevOrgCommand::class,
+            'dev:orders-health' => DevOrdersHealthDemoCommand::class,
             'dev:seed' => DevSeedCommand::class,
             'dev:shift-shelf-age' => DevShiftLeadShelfAgeCommand::class,
             'dev:stock' => DevStockCommand::class,
