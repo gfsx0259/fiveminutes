@@ -40,13 +40,16 @@ final readonly class LeadTallies
                     ' . $window->chDay($time) . ' AS day_ms,
                     ifNull(toString(ifNull(order_id, acceptance_id)), \'\') AS order_key,
                     status AS lead_status,
+                    client_deposit AS lead_deposit,
+                    client_rejected AS lead_rejected,
+                    is_delivered AS lead_delivered,
                     count() AS lead_count
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
                AND ' . $guard . '
                AND ' . $time . ' >= :from AND ' . $time . ' < :to
-             GROUP BY party_key, day_ms, order_key, lead_status',
+             GROUP BY party_key, day_ms, order_key, lead_status, lead_deposit, lead_rejected, lead_delivered',
             ['organization_id' => $organizationId, 'from' => $window->fromUtc(), 'to' => $window->toUtc()],
         )->rows();
 
@@ -57,6 +60,9 @@ final readonly class LeadTallies
                 (string) $row['order_key'],
                 (string) $row['lead_status'],
                 (int) $row['lead_count'],
+                (int) $row['lead_deposit'] === 1,
+                (int) $row['lead_rejected'] === 1,
+                (int) $row['lead_delivered'] === 1,
             ),
             $rows,
         ));
@@ -77,19 +83,22 @@ final readonly class LeadTallies
             'company' => 'toString(' . $party . ')',
             default => "''",
         };
-        $order = $dimension === 'model' ? "ifNull(toString(ifNull(order_id, acceptance_id)), '')" : "''";
+        $order = "ifNull(toString(ifNull(order_id, acceptance_id)), '')";
 
         $rows = $this->clickhouse->query(
             'SELECT ' . $key . ' AS group_key,
                     ' . $order . ' AS order_key,
                     status AS lead_status,
+                    client_deposit AS lead_deposit,
+                    client_rejected AS lead_rejected,
+                    is_delivered AS lead_delivered,
                     count() AS lead_count
              FROM leads FINAL
              WHERE organization_id = :organization_id
                AND is_test = 0
                AND ' . $guard . '
                AND ' . $time . ' >= :from AND ' . $time . ' < :to
-             GROUP BY group_key, order_key, lead_status',
+             GROUP BY group_key, order_key, lead_status, lead_deposit, lead_rejected, lead_delivered',
             ['organization_id' => $organizationId, 'from' => $window->fromUtc(), 'to' => $window->toUtc()],
         )->rows();
 
@@ -100,6 +109,9 @@ final readonly class LeadTallies
                 (string) $row['order_key'],
                 (string) $row['lead_status'],
                 (int) $row['lead_count'],
+                (int) $row['lead_deposit'] === 1,
+                (int) $row['lead_rejected'] === 1,
+                (int) $row['lead_delivered'] === 1,
             ),
             $rows,
         ));

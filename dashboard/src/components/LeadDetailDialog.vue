@@ -23,7 +23,7 @@
           <v-alert v-if="lead.status === 'expired'" type="info" variant="tonal" density="compact" class="lead-detail__reason">
             Nobody bought this lead in time, it left the stock.
           </v-alert>
-          <v-alert v-if="lead.status === 'rejected'" type="error" variant="tonal" density="compact" class="lead-detail__reason">
+          <v-alert v-if="lead.clientRejected" type="error" variant="tonal" density="compact" class="lead-detail__reason">
             <strong>Rejected.</strong> {{ lead.rejectReason || 'No reason was given.' }}
           </v-alert>
           <section

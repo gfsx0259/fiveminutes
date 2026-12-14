@@ -73,7 +73,7 @@ import { dollars } from '@/money'
 import { leadDisplayId } from '@/orderDisplay'
 import { momentOf, outcomeView, type Purchase } from '@/purchases'
 import type { CabinetLead } from '@/stores/leads'
-import { buyerNetCents, paidToBuyer } from '@/supply'
+import { buyerNetCents, paidToBuyer, supplyOutcome, type SupplyOutcome } from '@/supply'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { copyTextFromExportCell } from '@/tableCellCopy'
 
@@ -92,13 +92,23 @@ const props = withDefaults(defineProps<{
   loading: false,
 })
 
-const SUPPLY_STATUS: Record<string, { label: string, tone: string }> = {
+const UNSOLD_STATUS: Record<string, { label: string, tone: string }> = {
   new: { label: 'New', tone: 'default' },
   in_stock: { label: 'In stock', tone: 'lavender' },
-  sold: { label: 'Waiting for partner', tone: 'warning' },
-  delivered: { label: 'Paid', tone: 'success' },
-  approved: { label: 'Approved, paid', tone: 'success' },
-  rejected: { label: 'Rejected', tone: 'error' },
+}
+
+const SUPPLY_OUTCOME: Record<Exclude<SupplyOutcome, 'unsold'>, { chip: string, label: string, tone: string }> = {
+  waiting: { chip: 'sold', label: 'Waiting for partner', tone: 'warning' },
+  paid: { chip: 'delivered', label: 'Paid', tone: 'success' },
+  approved: { chip: 'approved', label: 'Approved, paid', tone: 'success' },
+  rejected: { chip: 'rejected', label: 'Rejected', tone: 'error' },
+}
+
+function supplyView(lead: CabinetLead): { chip: string, label: string, tone: string } {
+  const outcome = supplyOutcome(lead)
+  if (outcome !== 'unsold') return SUPPLY_OUTCOME[outcome]
+  const status = lead.status ?? ''
+  return { chip: status, ...(UNSOLD_STATUS[status] ?? { label: status || '—', tone: 'default' }) }
 }
 
 const headers = computed(() => prepareTableHeaders(
@@ -168,7 +178,7 @@ const rows = computed((): RecentLeadRow[] => {
       .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
       .slice(0, 7)
       .map((lead) => {
-        const view = SUPPLY_STATUS[lead.status ?? ''] ?? { label: lead.status ?? '—', tone: 'default' }
+        const view = supplyView(lead)
         return {
           uuid: lead.uuid,
           at: Date.parse(lead.createdAt),
@@ -177,8 +187,8 @@ const rows = computed((): RecentLeadRow[] => {
           trafficSource: lead.trafficSource,
           model: props.models.get(lead.presetId ?? '') ?? '',
           cost: buyerNetCents(lead, props.markup) / 100,
-          paid: paidToBuyer(lead.status ?? ''),
-          status: lead.status ?? '',
+          paid: paidToBuyer(lead),
+          status: view.chip,
           label: view.label,
           tone: view.tone,
         }

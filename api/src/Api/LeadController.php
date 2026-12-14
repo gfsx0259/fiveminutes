@@ -7,6 +7,7 @@ namespace App\Api;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Api\Form\LeadListForm;
 use App\Api\Form\LeadRejectForm;
 use App\Context\Lead\Intake;
 use App\Context\Lead\LeadConversionDesk;
@@ -118,7 +119,7 @@ final readonly class LeadController
         return $this->responses->createResponse($result);
     }
 
-    public function index(): ResponseInterface
+    public function index(LeadListForm $form): ResponseInterface
     {
         try {
             $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
@@ -126,6 +127,10 @@ final readonly class LeadController
             return $this->responses->createResponse(['error' => 'No session'], 401);
         } catch (NoAccountException $exception) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
+        }
+
+        if ($form->paged()) {
+            return $this->responses->createResponse($this->journal->pageForSeat($seat, $form->query(), $form->partner(), $form->affiliate()));
         }
 
         return $this->responses->createResponse([

@@ -246,18 +246,20 @@
     <UiTableCard :title="pageTitle">
       <template #actions>
         <TableCardToolbar
-          :refresh-loading="leadStore.loading"
-          :export-disabled="filtered.length === 0 || !session.can('reports.export')"
-          @refresh="leadStore.load()"
+          :refresh-loading="listLoading"
+          :export-disabled="total === 0 || !session.can('reports.export')"
+          @refresh="reloadList()"
           @export="exportCsv"
         />
       </template>
       <UiDataTable
-        v-model:page="page"
-        v-model:items-per-page="itemsPerPage"
+        v-model:sort-by="sortBy"
+        :page="1"
+        :items-per-page="itemsPerPage"
         :headers="headers"
         :items="filtered"
-        :loading="leadStore.loading"
+        :custom-key-sort="serverOrder"
+        :loading="listLoading"
         :items-per-page-options="[100, 200, 500]"
         item-value="uuid"
         hover
@@ -469,7 +471,7 @@
           <UiTablePagination
             :page="page"
             :page-count="pageCount"
-            :items-length="filtered.length"
+            :items-length="total"
             :items-per-page="itemsPerPage"
             :items-per-page-options="[100, 200, 500]"
             @update:page="page = $event"
@@ -530,8 +532,6 @@ import {
 } from '@/marketOptions'
 import {
   leadDisplayId,
-  matchesLeadDisplayId,
-  matchesOrderDisplayId,
   orderDisplayId,
 } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
@@ -547,12 +547,13 @@ import {
   shouldDeferTableShareAssist,
   zoneFromLink,
 } from '@/tableViewShare'
-import { HIDDEN_CONTACT, useLeadStore, type CabinetLead } from '@/stores/leads'
+import { HIDDEN_CONTACT, useLeadStore, type CabinetLead, type LeadListQuery } from '@/stores/leads'
 import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 
 const EXPIRED_HINT = 'Nobody bought this lead in time, it left the stock'
+const EXPORT_PAGE = 2000
 
 type LeadTableRow = CabinetLead & { vertical: string }
 
@@ -567,10 +568,10 @@ const compactTableActions = useCompactTableActions()
 const pageReady = ref(false)
 const { tableListLayoutClass } = useTableListLayout()
 
-const leadLoadError = computed(() => leadStore.error)
+const listError = ref('')
 useLoadErrorToast(
-  leadLoadError,
-  () => { void leadStore.load() },
+  listError,
+  () => { void reloadList() },
 )
 const pageTitle = computed(() => (session.payload?.user?.role === 'admin' ? 'Leads' : 'My leads'))
 const filterLeadId = ref('')
@@ -785,30 +786,21 @@ const presetLead = ref<CabinetLead | null>(null)
 
 const isAdmin = computed(() => session.payload?.user?.role === 'admin')
 const leadScope = ref<'all' | 'review'>('all')
-const reviewCount = computed(() => leadsForTable.value.filter((lead) => lead.status === 'in_stock' && !lead.presetId).length)
+const reviewCount = ref(0)
 const scopeItems = computed(() => [
   { title: 'All leads', value: 'all' },
   { title: reviewCount.value > 0 ? `Review · ${reviewCount.value}` : 'Review', value: 'review' },
 ])
 watch(leadScope, () => {
-  page.value = 1
+  restartList()
 })
 
 const verticalItems = computed(() => verticals.map((v) => ({ title: v.title, value: v.value })))
 
-function emailItems(pick: (lead: CabinetLead) => string | undefined | null): { title: string, value: string }[] {
-  const seen = new Set<string>()
-  for (const lead of leadStore.leads) {
-    const email = pick(lead)
-    if (email) {
-      seen.add(email)
-    }
-  }
-  return [...seen].sort((left, right) => left.localeCompare(right)).map((email) => ({ title: email, value: email }))
-}
-
-const partnerFilterItems = computed(() => emailItems((lead) => lead.sellerEmail))
-const affiliateFilterItems = computed(() => emailItems((lead) => lead.buyerEmail))
+const partnerEmails = ref<string[]>([])
+const affiliateEmails = ref<string[]>([])
+const partnerFilterItems = computed(() => partnerEmails.value.map((email) => ({ title: email, value: email })))
+const affiliateFilterItems = computed(() => affiliateEmails.value.map((email) => ({ title: email, value: email })))
 
 const headers = computed(() => {
   const rows: { title: string; key: string; sortable?: boolean; width?: number; align?: 'start' | 'center' | 'end' }[] = [
@@ -908,94 +900,89 @@ function resolveLeadVertical(
   return lead.vertical
 }
 
-const leadsForTable = computed((): LeadTableRow[] => {
+const pageLeads = ref<CabinetLead[]>([])
+const total = ref(0)
+const listLoading = ref(false)
+const sortBy = ref<{ key: string, order?: boolean | 'asc' | 'desc' }[]>([])
+let listRequest = 0
+
+function tableRows(leads: CabinetLead[]): LeadTableRow[] {
   const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
   const orderById = new Map(market.orders.map((order) => [order.id, order]))
-  return leadStore.leads.map((lead) => ({
+  return leads.map((lead) => ({
     ...lead,
     vertical: resolveLeadVertical(lead, orderById, presetVertical),
   }))
-})
-
-function contains(value: string, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (q === '') {
-    return true
-  }
-  return value.toLowerCase().includes(q)
 }
 
-/** The purchase moment decides the day, the same as in the statistics. */
-function inPeriod(lead: CabinetLead): boolean {
-  if (period.value === null) {
-    return true
+const filtered = computed((): LeadTableRow[] => tableRows(pageLeads.value))
+
+const serverOrder = computed(() => Object.fromEntries(headers.value.map((header) => [header.key, () => 0])))
+
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / itemsPerPage.value)))
+
+function listQuery(pageNumber: number, perPage: number): LeadListQuery {
+  const range = period.value === null ? null : zonedRange(period.value, Date.now(), zone.value)
+  const sort = sortBy.value[0]
+  return {
+    page: pageNumber,
+    perPage,
+    from: range?.from,
+    to: range?.to,
+    review: isAdmin.value && leadScope.value === 'review',
+    lead: filterLeadId.value,
+    order: routeOrderFilter.value,
+    verticals: filterVerticals.value,
+    countries: filterCountries.value,
+    traffics: filterTraffics.value,
+    statuses: filterStatuses.value,
+    phone: filterPhone.value,
+    name: filterName.value,
+    email: filterEmail.value,
+    clientStatus: filterClientStatus.value,
+    deposit: filterDeposit.value,
+    partner: filterPartner.value,
+    affiliate: filterAffiliate.value,
+    sort: sort?.key,
+    direction: sort ? (sort.order === 'desc' ? 'desc' : 'asc') : undefined,
   }
-  const range = zonedRange(period.value, Date.now(), zone.value)
-  const at = Date.parse(lead.soldAt ?? lead.createdAt)
-  return at >= range.from && at < range.to
 }
 
-const filtered = computed(() => leadsForTable.value.filter((lead) => {
-  if (isAdmin.value && leadScope.value === 'review' && !(lead.status === 'in_stock' && !lead.presetId)) {
-    return false
-  }
-  if (routeOrderFilter.value !== '') {
-    if (!lead.orderId || !matchesOrderDisplayId(lead.orderId, routeOrderFilter.value)) {
-      return false
+async function reloadList(): Promise<void> {
+  const request = ++listRequest
+  listLoading.value = true
+  listError.value = ''
+  try {
+    const result = await leadStore.loadPage(listQuery(page.value, itemsPerPage.value))
+    if (request !== listRequest) {
+      return
+    }
+    pageLeads.value = result.leads
+    total.value = result.total
+    reviewCount.value = result.reviewCount ?? 0
+    partnerEmails.value = result.partners ?? []
+    affiliateEmails.value = result.affiliates ?? []
+    if (page.value > pageCount.value) {
+      page.value = pageCount.value
+    }
+  } catch (error) {
+    if (request === listRequest) {
+      listError.value = error instanceof Error ? error.message : 'Failed to load leads'
+    }
+  } finally {
+    if (request === listRequest) {
+      listLoading.value = false
     }
   }
-  if (!matchesLeadDisplayId(lead.uuid, filterLeadId.value)) {
-    return false
-  }
-  if (filterVerticals.value.length > 0 && !filterVerticals.value.includes(lead.vertical)) {
-    return false
-  }
-  if (filterCountries.value.length > 0 && !filterCountries.value.includes(lead.country)) {
-    return false
-  }
-  if (filterTraffics.value.length > 0 && !filterTraffics.value.includes(lead.trafficSource)) {
-    return false
-  }
-  if (filterStatuses.value.length > 0 && !filterStatuses.value.includes(lead.status ?? '')) {
-    return false
-  }
-  if (!contains(lead.phone, filterPhone.value)) {
-    return false
-  }
-  if (!contains(`${lead.firstName} ${lead.lastName}`.trim(), filterName.value)) {
-    return false
-  }
-  if (!contains(lead.email, filterEmail.value)) {
-    return false
-  }
-  if (!contains(lead.clientStatus ?? '', filterClientStatus.value)) {
-    return false
-  }
-  if (filterPartner.value && lead.sellerEmail !== filterPartner.value) {
-    return false
-  }
-  if (filterAffiliate.value && lead.buyerEmail !== filterAffiliate.value) {
-    return false
-  }
-  if (filterDeposit.value === 'yes' && !lead.clientDeposit) {
-    return false
-  }
-  if (filterDeposit.value === 'no' && lead.clientDeposit) {
-    return false
-  }
-  if (!inPeriod(lead)) {
-    return false
-  }
-  return true
-}))
+}
 
-const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / itemsPerPage.value)))
-
-watch(filtered, () => {
-  if (page.value > pageCount.value) {
-    page.value = pageCount.value
+function restartList(): void {
+  if (page.value !== 1) {
+    page.value = 1
+    return
   }
-})
+  void reloadList()
+}
 
 function resetFilters(): void {
   filterLeadId.value = ''
@@ -1073,7 +1060,7 @@ function openCreatePreset(lead: CabinetLead): void {
 function onPresetCreated(result: { id?: string, stamped?: number }): void {
   const stamped = result.stamped ?? 0
   showToast(stamped > 0 ? `Preset created · ${stamped} leads stamped` : 'Preset created')
-  void leadStore.load()
+  void reloadList()
   void market.loadPresets()
 }
 
@@ -1101,7 +1088,7 @@ async function approveLeadRow(item: CabinetLead): Promise<void> {
   try {
     await apiPost<{ lead: CabinetLead }>(`/leads/${item.uuid}/approve`, {})
     showToast('Lead approved')
-    void leadStore.load()
+    void reloadList()
     void session.load()
   } catch (error) {
     showErrorToast(error instanceof Error ? error.message : 'The lead was not approved')
@@ -1123,7 +1110,7 @@ async function requestLeadAgain(item: CabinetLead): Promise<void> {
   try {
     await requestAgain(item.uuid)
     showToast('The lead is waiting for your decision again')
-    void leadStore.load()
+    void reloadList()
   } catch (error) {
     showErrorToast(error instanceof Error ? error.message : 'The lead was not requested again')
   } finally {
@@ -1152,18 +1139,31 @@ async function openLead(item: CabinetLead, options?: { reject?: boolean }): Prom
 
 function onLeadConverted(lead: CabinetLead): void {
   detailLead.value = lead
-  void leadStore.load()
+  void reloadList()
   void session.load()
 }
 
 async function exportCsv(): Promise<void> {
-  if (!(await allowExport('leads', filtered.value.length))) {
+  if (!(await allowExport('leads', total.value))) {
+    return
+  }
+  const rows: LeadTableRow[] = []
+  try {
+    for (let pageNumber = 1; (pageNumber - 1) * EXPORT_PAGE < total.value; pageNumber++) {
+      const result = await leadStore.loadPage(listQuery(pageNumber, EXPORT_PAGE))
+      rows.push(...tableRows(result.leads))
+      if (result.leads.length < EXPORT_PAGE) {
+        break
+      }
+    }
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'Leads were not exported')
     return
   }
   const header = isAdmin.value
     ? ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Affiliate', 'Partner', 'Day inject', 'Status']
     : ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Status']
-  downloadCsv('leads.csv', [header, ...filtered.value.map(csvRow)])
+  downloadCsv('leads.csv', [header, ...rows.map(csvRow)])
 }
 
 function csvRow(lead: LeadTableRow): string[] {
@@ -1196,8 +1196,26 @@ async function loadMarketContext(): Promise<void> {
   await Promise.all([market.loadPresets(), market.loadOrders()])
 }
 
+watch([filterVerticals, filterCountries, filterTraffics, filterStatuses, filterDeposit, filterPartner, filterAffiliate, period, zone, routeOrderFilter], () => {
+  restartList()
+}, { deep: true })
+
+let textTimer: ReturnType<typeof setTimeout> | undefined
+watch([filterLeadId, filterPhone, filterName, filterEmail, filterClientStatus], () => {
+  clearTimeout(textTimer)
+  textTimer = setTimeout(restartList, 300)
+})
+
+watch(page, () => {
+  void reloadList()
+})
+
+watch([itemsPerPage, sortBy], () => {
+  restartList()
+}, { deep: true })
+
 onMounted(() => {
-  void leadStore.load()
+  void reloadList()
   void loadMarketContext()
 })
 </script>

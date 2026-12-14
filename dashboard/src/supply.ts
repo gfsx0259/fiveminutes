@@ -12,16 +12,18 @@ export interface SupplyTotals {
   approvalRate: number
 }
 
-export function isSoldStatus(status: string): boolean {
-  return status === 'sold'
+export type SupplyOutcome = 'unsold' | 'waiting' | 'paid' | 'approved' | 'rejected'
+
+export function supplyOutcome(lead: CabinetLead): SupplyOutcome {
+  if (lead.status !== 'sold') return 'unsold'
+  if (lead.clientRejected) return 'rejected'
+  if (lead.clientDeposit) return 'approved'
+  return lead.paid ? 'paid' : 'waiting'
 }
 
-export function countsTowardMoney(status: string): boolean {
-  return status === 'sold' || status === 'approved' || status === 'rejected' || status === 'delivered'
-}
-
-export function paidToBuyer(status: string): boolean {
-  return status === 'delivered' || status === 'approved'
+export function paidToBuyer(lead: CabinetLead): boolean {
+  const outcome = supplyOutcome(lead)
+  return outcome === 'paid' || outcome === 'approved'
 }
 
 export function platformFeeCents(catalogCents: number, markupPercent: number, feeCents?: number): number {
@@ -49,12 +51,12 @@ export function supplyTotalsOf(leads: CabinetLead[], markupPercent: number): Sup
   let waiting = 0
   let waitingCents = 0
   for (const lead of leads) {
-    const status = lead.status ?? ''
-    if (countsTowardMoney(status)) sold += 1
-    if (paidToBuyer(status)) earnedCents += buyerNetCents(lead, markupPercent)
-    if (status === 'approved') approved += 1
-    if (status === 'rejected') rejected += 1
-    if (isSoldStatus(status)) {
+    const outcome = supplyOutcome(lead)
+    if (outcome !== 'unsold') sold += 1
+    if (paidToBuyer(lead)) earnedCents += buyerNetCents(lead, markupPercent)
+    if (outcome === 'approved') approved += 1
+    if (outcome === 'rejected') rejected += 1
+    if (outcome === 'waiting') {
       waiting += 1
       waitingCents += buyerNetCents(lead, markupPercent)
     }

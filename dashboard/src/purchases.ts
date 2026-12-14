@@ -111,7 +111,7 @@ export function purchasesOf(
       at: Date.parse(lead.soldAt ?? lead.createdAt),
       model: lead.orderId ? models.get(lead.orderId) ?? '' : '',
       cost: (lead.partnerPriceCents ?? lead.priceCents) / 100,
-      outcome: outcomeOf(lead.status ?? ''),
+      outcome: outcomeOf(lead, lead.orderId ? models.get(lead.orderId) ?? '' : ''),
       teamId: orderById.get(lead.orderId ?? '')?.teamId ?? null,
       team: '',
       openedBy: orderById.get(lead.orderId ?? '')?.openedBy ?? '',
@@ -119,10 +119,10 @@ export function purchasesOf(
     .sort((left, right) => left.at - right.at)
 }
 
-export function outcomeOf(status: string): Outcome {
-  if (status === 'approved' || status === 'rejected' || status === 'delivered') {
-    return status
-  }
+export function outcomeOf(lead: CabinetLead, model: string): Outcome {
+  if (lead.clientRejected) return 'rejected'
+  if (lead.clientDeposit) return 'approved'
+  if (model === 'cpl' && lead.isDelivered) return 'delivered'
   return 'pending'
 }
 
