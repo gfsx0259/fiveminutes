@@ -19,23 +19,28 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import UiActionMenu from '@/components/ui/UiActionMenu.vue'
+import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 
 const props = withDefaults(defineProps<{
   refreshLoading?: boolean
   exportDisabled?: boolean
   hideRefresh?: boolean
+  /** Extra More-menu rows before Export (e.g. column toggles). */
+  extraItems?: UiActionMenuItem[]
 }>(), {
   hideRefresh: false,
+  extraItems: () => [],
 })
 
 const emit = defineEmits<{
   refresh: []
   export: []
+  select: [id: string]
 }>()
 
 const menuItems = computed(() => [
+  ...props.extraItems,
   {
     id: 'export',
     title: 'Export',
@@ -47,6 +52,8 @@ const menuItems = computed(() => [
 function onMenuSelect(id: string): void {
   if (id === 'export') {
     emit('export')
+    return
   }
+  emit('select', id)
 }
 </script>

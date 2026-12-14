@@ -176,7 +176,9 @@
         <TableCardToolbar
           hide-refresh
           :export-disabled="filteredOrders.length === 0 || !session.can('reports.export')"
+          :extra-items="ordersMoreExtra"
           @export="exportCsv"
+          @select="onOrdersMoreSelect"
         />
       </template>
       <UiDataTable
@@ -251,12 +253,6 @@
         <template v-if="isAdmin" #item.liveInjectNextDueAt="{ item }">
           <span v-if="!item.stock && item.liveInjectNextDueAt" class="order-live-due">{{ stamp(item.liveInjectNextDueAt) }}</span>
           <span v-else class="text-medium-emphasis">—</span>
-        </template>
-        <template #item.priceCents="{ item }">
-          {{ dollars(item.priceCents / 100) }}
-        </template>
-        <template #item.partnerPriceCents="{ item }">
-          {{ dollars(item.partnerPriceCents / 100) }}
         </template>
         <template #item.status="{ item }">
           <div class="order-status">
@@ -543,6 +539,30 @@ async function onMoved(): Promise<void> {
 }
 const canManageOrders = computed(() => session.can('orders.manage'))
 const isAdmin = computed(() => session.payload?.user?.role === 'admin')
+const SHOW_LIVE_COLS_KEY = 'orders.showLiveColumns'
+const showLiveColumns = ref(false)
+try {
+  showLiveColumns.value = localStorage.getItem(SHOW_LIVE_COLS_KEY) === '1'
+} catch {
+  /* ignore */
+}
+const ordersMoreExtra = computed(() => {
+  if (!isAdmin.value) return []
+  return [{
+    id: 'toggle-live-columns',
+    title: showLiveColumns.value ? 'Hide live columns' : 'Show live columns',
+    icon: showLiveColumns.value ? 'mdi-eye-off-outline' : 'mdi-eye-outline',
+  }]
+})
+function onOrdersMoreSelect(id: string): void {
+  if (id !== 'toggle-live-columns') return
+  showLiveColumns.value = !showLiveColumns.value
+  try {
+    localStorage.setItem(SHOW_LIVE_COLS_KEY, showLiveColumns.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
 const compactTableActions = useCompactTableActions()
 const open = ref(false)
 const acting = ref('')
@@ -917,10 +937,6 @@ function orderExportCell(key: string, item: OrderTableRow): string {
       return !item.stock && item.liveInjectScheduled ? String(item.liveInjectScheduled) : '—'
     case 'liveInjectNextDueAt':
       return !item.stock && item.liveInjectNextDueAt ? stamp(item.liveInjectNextDueAt) : '—'
-    case 'priceCents':
-      return dollars(item.priceCents / 100)
-    case 'partnerPriceCents':
-      return dollars(item.partnerPriceCents / 100)
     case 'status':
       return item.status
     case 'teamId':
@@ -962,8 +978,6 @@ const orderColumnMins: Record<string, number> = {
   orderCostCents: 108,
   liveInjectScheduled: 108,
   liveInjectNextDueAt: 140,
-  priceCents: 108,
-  partnerPriceCents: 116,
   status: 100,
   orderActions: 88,
   teamId: 140,
@@ -985,7 +999,7 @@ const headers = computed(() => {
       { title: '', key: 'orderActions', sortable: false, align: 'end' as const },
     ], actionMins)
   }
-  const adminCols = isAdmin.value
+  const adminCols = isAdmin.value && showLiveColumns.value
     ? [
       { title: 'Live scheduled', key: 'liveInjectScheduled', align: 'center' as const },
       { title: 'Next live sale', key: 'liveInjectNextDueAt', align: 'center' as const },
@@ -997,8 +1011,6 @@ const headers = computed(() => {
     ...partnerCol,
     ...partnerLeadColumns.slice(1),
     ...adminCols,
-    { title: 'Catalog price', key: 'priceCents', align: 'end' as const },
-    { title: 'Partner pays', key: 'partnerPriceCents', align: 'end' as const },
     { title: 'Status', key: 'status', align: 'center' as const },
     { title: '', key: 'orderActions', sortable: false, align: 'end' as const },
   ], actionMins)

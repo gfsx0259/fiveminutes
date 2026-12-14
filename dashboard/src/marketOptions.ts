@@ -7,7 +7,7 @@ export const trafficSources = [
 export const genders = [
   { title: 'Male', value: 'm' },
   { title: 'Female', value: 'f' },
-  { title: '*', value: 'all' },
+  { title: 'Any gender', value: 'all' },
 ]
 
 export const paymentModels = [
@@ -65,7 +65,7 @@ export function trafficLabel(value: string): string {
 }
 
 export function genderLabel(value: string): string {
-  if (!value) return '—'
+  if (!value || value === '*') return 'Any gender'
   return genders.find((item) => item.value === value)?.title ?? value
 }
 

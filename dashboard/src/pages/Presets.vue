@@ -85,6 +85,7 @@
     <FormDialog
       v-model="editOpen"
       title="Edit preset"
+      icon="mdi-pencil-outline"
       :hint="editHint"
       submit-label="Save"
       :error="editError"
@@ -223,16 +224,25 @@
           <ModelTag :model="item.paymentModel" />
         </template>
         <template #item.cr="{ item }">
-          {{ item.cr }}%
+          <StatusChip status="cr" :label="`${item.cr}%`" :tone="crTone(item.cr)" />
         </template>
         <template #item.basePriceCents="{ item }">
           <span class="presets-price">
-            {{ dollars(item.basePriceCents / 100) }}
+            <b>{{ dollars(item.basePriceCents / 100) }}</b>
             <span v-if="item.archived" class="presets-archived">Archived</span>
           </span>
         </template>
         <template v-if="isAdmin" #item.actions="{ item }">
           <div class="preset-row-actions">
+            <button
+              type="button"
+              class="preset-row-actions__btn"
+              :aria-label="`Edit price and CR for preset ${item.country}`"
+              title="Edit price and CR"
+              @click="showEdit(item)"
+            >
+              <v-icon icon="mdi-pencil-outline" size="18" />
+            </button>
             <v-menu location="bottom end" content-class="preset-row-menu">
               <template #activator="{ props: menuProps }">
                 <button
@@ -250,10 +260,6 @@
                 </button>
               </template>
               <div class="preset-row-menu__list">
-                <button type="button" @click="showEdit(item)">
-                  <v-icon icon="mdi-pencil-outline" size="16" />
-                  Edit price and CR
-                </button>
                 <button type="button" @click="toggleArchive(item)">
                   <v-icon :icon="item.archived ? 'mdi-archive-arrow-up-outline' : 'mdi-archive-outline'" size="16" />
                   {{ item.archived ? 'Restore' : 'Archive' }}
@@ -301,6 +307,7 @@ import CountryFlag from '@/components/CountryFlag.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
+import StatusChip from '@/components/StatusChip.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
@@ -351,7 +358,7 @@ const country = ref<string | null>(null)
 const trafficSource = ref<string | null>(null)
 const age = ref('')
 const gender = ref<string | null>('all')
-const vertical = ref<string | null>('gambling')
+const vertical = ref<string | null>(null)
 const paymentModel = ref<string | null>('cpl')
 const cr = ref('20')
 const basePrice = ref('40')
@@ -425,9 +432,9 @@ const headers = computed(() => {
     { title: 'Vertical', key: 'vertical' },
     { title: 'Country', key: 'country' },
     { title: 'Traffic', key: 'trafficSource' },
+    { title: 'Model', key: 'paymentModel' },
     { title: 'Age', key: 'age' },
     { title: 'Gender', key: 'gender' },
-    { title: 'Model', key: 'paymentModel' },
     { title: 'Declared CR', key: 'cr' },
     { title: 'Price', key: 'basePriceCents' },
   ]
@@ -443,7 +450,7 @@ const headers = computed(() => {
     paymentModel: 100,
     cr: 112,
     basePriceCents: 148,
-    actions: 72,
+    actions: 88,
   })
 })
 
@@ -454,6 +461,12 @@ function resetFilters(): void {
   filterPaymentModel.value = null
   filterArchived.value = 'active'
   page.value = 1
+}
+
+function crTone(cr: number): string {
+  if (cr < 10) return 'error'
+  if (cr < 15) return 'warning'
+  return 'success'
 }
 
 function exportCsv(): void {
@@ -491,7 +504,7 @@ function show(): void {
   trafficSource.value = null
   age.value = ''
   gender.value = 'all'
-  vertical.value = 'gambling'
+  vertical.value = null
   paymentModel.value = 'cpl'
   cr.value = '20'
   basePrice.value = '40'
