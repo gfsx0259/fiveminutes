@@ -587,7 +587,7 @@ const depositFilterItems = [
 const statusFilterItems = [
   { title: 'In stock', value: 'in_stock' },
   { title: 'Sold', value: 'sold' },
-  { title: 'Removed', value: 'removed' },
+  { title: 'Expired', value: 'expired' },
 ]
 
 const advancedFiltersCount = computed(() => {
@@ -827,7 +827,8 @@ const statusLabels: Record<string, string> = {
   new: 'New',
   sold: 'Sold',
   in_stock: 'In stock',
-  removed: 'Removed',
+  expired: 'Expired',
+  removed: 'Expired',
 }
 
 

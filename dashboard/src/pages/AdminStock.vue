@@ -24,7 +24,7 @@
           tone="success"
           :value="dollars(totals.valueCents / 100)"
           note="At today's zone prices"
-          hint="What partners would pay for every lead on sale right now. Live leads and lots off sale are not counted."
+          hint="What partners would pay for every visible lead right now. Live leads and hidden lots are not counted."
           :dense="mobile"
         />
         <StatCard
@@ -41,11 +41,11 @@
         />
         <StatCard
           icon="mdi-eye-off-outline"
-          label="Off sale"
+          label="Hidden"
           tone="info"
           :value="totals.offLeads.toLocaleString('en-US')"
-          :note="totals.offLots ? `In ${countText(totals.offLots, 'lot', 'lots')}` : 'Every lot is on sale'"
-          hint="Leads in lots you took off sale. Partners do not see them until you put them back."
+          :note="totals.offLots ? `In ${countText(totals.offLots, 'lot', 'lots')}` : 'Every lot is visible'"
+          hint="Leads in lots you hid from partners. They stay off Buy Stock until you show them again."
           :pressed="sale === 'off'"
           :quiet="totals.offLeads === 0"
           :dense="mobile"
@@ -99,7 +99,7 @@
             <UiSelect v-model="model" :items="modelItems" placeholder="Any model" empty-label="Any model" clearable />
           </UiLabeledField>
           <UiLabeledField label="Sale">
-            <UiSelect v-model="sale" :items="saleItems" placeholder="On and off sale" empty-label="On and off sale" clearable />
+            <UiSelect v-model="sale" :items="saleItems" placeholder="Visible and hidden" empty-label="Visible and hidden" clearable />
           </UiLabeledField>
           <UiLabeledField label="Age">
             <UiSelect v-model="age" :items="ageItems" placeholder="Any age" empty-label="Any age" clearable />
@@ -113,8 +113,8 @@
         <span class="admin-stock__bulk-text"><b>{{ countText(selectedStats.length, 'lot', 'lots') }}</b> · {{ countText(selectedLeads, 'lead', 'leads') }} selected</span>
         <div class="admin-stock__bulk-actions">
           <UiButton variant="ghost" @click="selected = []">Clear</UiButton>
-          <UiButton v-if="selectedStats.some((item) => !item.lot.onSale)" variant="outline" icon="mdi-storefront-outline" @click="setSale(selectedStats, true)">Put on sale</UiButton>
-          <UiButton v-if="selectedStats.some((item) => item.lot.onSale)" variant="outline" icon="mdi-eye-off-outline" @click="setSale(selectedStats, false)">Take off sale</UiButton>
+          <UiButton v-if="selectedStats.some((item) => !item.lot.onSale)" variant="outline" icon="mdi-storefront-outline" @click="setSale(selectedStats, true)">Show to partners</UiButton>
+          <UiButton v-if="selectedStats.some((item) => item.lot.onSale)" variant="outline" icon="mdi-eye-off-outline" @click="setSale(selectedStats, false)">Hide from partners</UiButton>
           <UiButton icon="mdi-delete-clock-outline" @click="expireLots = selectedStats">Remove old leads</UiButton>
         </div>
       </div>
@@ -311,14 +311,14 @@ const supplierItems = computed(() => [...new Set(stocked.value.map((item) => ite
   .sort((left, right) => left.title.localeCompare(right.title)))
 const verticalItems = computed(() => [...new Set(stocked.value.map((item) => item.lot.vertical))].sort().map((name) => ({ title: name, value: name })))
 const modelItems = [{ title: 'CPL', value: 'CPL' }, { title: 'CPA', value: 'CPA' }]
-const saleItems = [{ title: 'On sale', value: 'on' }, { title: 'Off sale', value: 'off' }]
+const saleItems = [{ title: 'Visible', value: 'on' }, { title: 'Hidden', value: 'off' }]
 const ageItems = computed(() => segments.value.map((segment) => ({ title: segment.id === LEAVING ? `Leaving within ${minutesText(LEAVING_WINDOW_MINUTES)}` : segment.title, value: segment.id })))
 
 const menuCount = computed(() => countries.value.length + (supplier.value ? 1 : 0) + (vertical.value ? 1 : 0) + (model.value ? 1 : 0) + (sale.value ? 1 : 0) + (age.value ? 1 : 0))
 
 const chips = computed(() => [
   ...(age.value ? [{ key: 'age', label: ageItems.value.find((item) => item.value === age.value)?.title ?? 'Age' }] : []),
-  ...(sale.value ? [{ key: 'sale', label: sale.value === 'on' ? 'On sale' : 'Off sale' }] : []),
+  ...(sale.value ? [{ key: 'sale', label: sale.value === 'on' ? 'Visible' : 'Hidden' }] : []),
   ...countries.value.map((code) => ({ key: `country:${code}`, label: countryName(code) })),
   ...(supplier.value ? [{ key: 'supplier', label: supplierNames.value[supplier.value] ?? 'Supplier' }] : []),
   ...(vertical.value ? [{ key: 'vertical', label: vertical.value }] : []),
@@ -372,7 +372,7 @@ async function setSale(lots: LotStats[], onSale: boolean): Promise<void> {
       }),
     })
     if (!response.ok) {
-      showToast({ title: onSale ? 'Could not put lots on sale' : 'Could not take lots off sale' })
+      showToast({ title: onSale ? 'Could not show lots' : 'Could not hide lots' })
       return
     }
     const ids = new Set(targets.map((item) => item.lot.id))
@@ -380,11 +380,11 @@ async function setSale(lots: LotStats[], onSale: boolean): Promise<void> {
     selected.value = []
     showToast({
       title: onSale
-        ? `Put ${countText(targets.length, 'lot', 'lots')} on sale`
-        : `Took ${countText(targets.length, 'lot', 'lots')} off sale`,
+        ? `Showed ${countText(targets.length, 'lot', 'lots')} to partners`
+        : `Hid ${countText(targets.length, 'lot', 'lots')} from partners`,
     })
   } catch {
-    showToast({ title: onSale ? 'Could not put lots on sale' : 'Could not take lots off sale' })
+    showToast({ title: onSale ? 'Could not show lots' : 'Could not hide lots' })
   }
 }
 

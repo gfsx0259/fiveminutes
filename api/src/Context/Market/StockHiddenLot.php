@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
-use App\Clock;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use DateTimeInterface;
 use InvalidArgumentException;
 
-#[Entity(repository: StockLotSaleRepository::class, table: 'stock_lot_sales')]
-class StockLotSale
+/**
+ * Presence of a row means the lot is hidden from partner stock.
+ */
+#[Entity(repository: StockHiddenLotRepository::class, table: 'stock_hidden_lots')]
+class StockHiddenLot
 {
     #[Column(type: 'string')]
     private readonly string $country;
@@ -19,11 +21,8 @@ class StockLotSale
     #[Column(type: 'string')]
     private readonly string $vertical;
 
-    #[Column(type: 'string', name: 'traffic_source')]
-    private readonly string $trafficSource;
-
-    #[Column(type: 'boolean', name: 'on_sale', typecast: 'bool')]
-    private bool $onSale;
+    #[Column(type: 'string', name: 'payment_model')]
+    private readonly string $paymentModel;
 
     #[Column(type: 'datetime', name: 'updated_at', typecast: 'datetime')]
     private DateTimeInterface $updatedAt;
@@ -37,8 +36,7 @@ class StockLotSale
         private readonly string $buyerId,
         string $country,
         string $vertical,
-        string $trafficSource,
-        bool $onSale,
+        string $paymentModel,
         DateTimeInterface $updatedAt,
     ) {
         $country = strtoupper(trim($country));
@@ -49,14 +47,13 @@ class StockLotSale
         if ($vertical === '' || strlen($vertical) > 64) {
             throw new InvalidArgumentException('Vertical is required');
         }
-        $trafficSource = strtolower(trim($trafficSource));
-        if ($trafficSource === '' || strlen($trafficSource) > 32) {
-            throw new InvalidArgumentException('Traffic source is required');
+        $paymentModel = strtolower(trim($paymentModel));
+        if ($paymentModel === '' || strlen($paymentModel) > 16) {
+            throw new InvalidArgumentException('Payment model is required');
         }
         $this->country = $country;
         $this->vertical = $vertical;
-        $this->trafficSource = $trafficSource;
-        $this->onSale = $onSale;
+        $this->paymentModel = $paymentModel;
         $this->updatedAt = $updatedAt;
     }
 
@@ -85,24 +82,13 @@ class StockLotSale
         return $this->vertical;
     }
 
-    public function getTrafficSource(): string
+    public function getPaymentModel(): string
     {
-        return $this->trafficSource;
-    }
-
-    public function isOnSale(): bool
-    {
-        return $this->onSale;
-    }
-
-    public function setOnSale(bool $onSale, Clock $clock): void
-    {
-        $this->onSale = $onSale;
-        $this->updatedAt = $clock->now();
+        return $this->paymentModel;
     }
 
     public function lotKey(): string
     {
-        return StockLotKey::of($this->buyerId, $this->country, $this->vertical, $this->trafficSource);
+        return StockLotKey::of($this->buyerId, $this->country, $this->vertical, $this->paymentModel);
     }
 }

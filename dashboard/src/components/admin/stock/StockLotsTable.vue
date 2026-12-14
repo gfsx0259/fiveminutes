@@ -6,7 +6,7 @@
           <strong>
             <CountryFlag :code="item.stats.lot.country" :size="14" />
             {{ lotTitle(item.stats.lot) }}
-            <span v-if="!item.stats.lot.onSale" class="lots-off">Off sale</span>
+            <span v-if="!item.stats.lot.onSale" class="lots-off">Hidden</span>
           </strong>
           <small>{{ supplierName(item.stats.lot.buyerId) }} · {{ countText(item.count, 'lead', 'leads') }} · {{ dollars(item.value / 100) }}</small>
           <ZoneBar :slices="item.stats.slices" prices />
@@ -53,7 +53,13 @@
         </span>
       </template>
       <template #item.supplier="{ item }">
-        <span class="lot-supplier"><AccountLink :id="item.stats.lot.buyerId" /></span>
+        <RouterLink
+          v-if="item.stats.lot.buyerId"
+          class="lot-supplier"
+          :to="supplierPath(item.stats.lot.buyerId)"
+          :title="supplierName(item.stats.lot.buyerId)"
+        >{{ supplierName(item.stats.lot.buyerId) }}</RouterLink>
+        <span v-else class="lot-supplier lot-muted">—</span>
       </template>
       <template #item.count="{ item }">
         <span class="lot-num">
@@ -83,7 +89,7 @@
       <template #item.value="{ item }">
         <span class="lot-num">
           <b :class="{ 'lot-muted': !item.stats.lot.onSale }">{{ dollars(item.value / 100) }}</b>
-          <span v-if="!item.stats.lot.onSale" class="lots-off">Off sale</span>
+          <span v-if="!item.stats.lot.onSale" class="lots-off">Hidden</span>
         </span>
       </template>
       <template #item.actions="{ item }">
@@ -92,8 +98,8 @@
             :icon="item.stats.lot.onSale ? 'mdi-eye-off-outline' : 'mdi-storefront-outline'"
             variant="text"
             size="small"
-            :title="item.stats.lot.onSale ? 'Take off sale' : 'Put on sale'"
-            :aria-label="`${item.stats.lot.onSale ? 'Take off sale' : 'Put on sale'} ${lotTitle(item.stats.lot)}`"
+            :title="item.stats.lot.onSale ? 'Hide from partners' : 'Show to partners'"
+            :aria-label="`${item.stats.lot.onSale ? 'Hide' : 'Show'} ${lotTitle(item.stats.lot)}`"
             @click="emit('sale', [item.stats], !item.stats.lot.onSale)"
           />
           <v-btn
@@ -117,9 +123,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { accountPath } from '@/adminDemo'
-import AccountLink from '@/components/admin/AccountLink.vue'
+import { RouterLink, useRouter } from 'vue-router'
 import CountryFlag from '@/components/CountryFlag.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
@@ -127,7 +131,6 @@ import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiRowList from '@/components/ui/UiRowList.vue'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
 import { prepareTableHeaders } from '@/tableHeaders'
 import { useCompactTableActions, useViewport } from '@/viewport'
 import ZoneBar from './ZoneBar.vue'
@@ -154,7 +157,6 @@ const emit = defineEmits<{
 
 const selected = defineModel<string[]>('selected', { default: () => [] })
 
-const demo = useAdminDemoStore()
 const router = useRouter()
 const { mobile } = useViewport()
 const narrow = useCompactTableActions()
@@ -191,26 +193,27 @@ function rowProps({ item }: { item: LotRow }): Record<string, unknown> {
 }
 
 function supplierName(id: string): string {
-  return props.supplierNames?.[id] ?? demo.account(id)?.name ?? 'Unknown supplier'
+  return props.supplierNames?.[id] || id || 'Unknown supplier'
+}
+
+function supplierPath(id: string): string {
+  return `/companies?account=${encodeURIComponent(id)}&type=affiliate`
 }
 
 function menuOf(stats: LotStats): UiActionMenuItem[] {
   return [
     stats.lot.onSale
-      ? { id: 'off', title: 'Take off sale', icon: 'mdi-eye-off-outline' }
-      : { id: 'on', title: 'Put on sale', icon: 'mdi-storefront-outline' },
+      ? { id: 'off', title: 'Hide from partners', icon: 'mdi-eye-off-outline' }
+      : { id: 'on', title: 'Show to partners', icon: 'mdi-storefront-outline' },
     { id: 'expire', title: 'Remove old leads', icon: 'mdi-delete-clock-outline', disabled: stats.count === 0 },
-    { id: 'supplier', title: 'Open supplier', icon: 'mdi-open-in-new' },
+    { id: 'supplier', title: 'Open supplier', icon: 'mdi-open-in-new', disabled: !stats.lot.buyerId },
   ]
 }
 
 function onMenu(id: string, stats: LotStats): void {
   if (id === 'off' || id === 'on') emit('sale', [stats], id === 'on')
   else if (id === 'expire') emit('expire', [stats])
-  else if (id === 'supplier') {
-    const supplier = demo.account(stats.lot.buyerId)
-    if (supplier) void router.push(accountPath(supplier))
-  }
+  else if (id === 'supplier' && stats.lot.buyerId) void router.push(supplierPath(stats.lot.buyerId))
 }
 </script>
 
@@ -273,8 +276,18 @@ function onMenu(id: string, stats: LotStats): void {
 }
 
 .lot-supplier {
+  color: var(--lm-foreground);
   display: block;
   max-width: 160px;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lot-supplier:hover {
+  color: var(--lm-primary);
+  text-decoration: underline;
 }
 
 .lot-num {

@@ -16,8 +16,11 @@ final class AdminStockSaleForm extends AbstractInput
         #[Required]
         /** @var list<mixed> */
         public readonly array $lot_ids = [],
-        /** False must not go through Required — Yii treats it as empty. */
-        public readonly mixed $on_sale = null,
+        /**
+         * Must be ?bool, not mixed: yiisoft/hydrator drops bool into mixed as null.
+         * Do not put Required on false — Yii treats false as empty.
+         */
+        public readonly ?bool $on_sale = null,
     ) {}
 
     /**
@@ -37,16 +40,10 @@ final class AdminStockSaleForm extends AbstractInput
 
     public function onSale(): bool
     {
-        if (is_bool($this->on_sale)) {
-            return $this->on_sale;
-        }
-        if ($this->on_sale === 1 || $this->on_sale === '1' || $this->on_sale === 'true') {
-            return true;
-        }
-        if ($this->on_sale === 0 || $this->on_sale === '0' || $this->on_sale === 'false') {
-            return false;
+        if ($this->on_sale === null) {
+            throw new InvalidArgumentException('on_sale must be a boolean');
         }
 
-        throw new InvalidArgumentException('on_sale must be a boolean');
+        return $this->on_sale;
     }
 }

@@ -15,7 +15,8 @@ use InvalidArgumentException;
 use Ramsey\Uuid\UuidFactoryInterface;
 
 /**
- * Admin stock overview: one ClickHouse matrix, then PHP pivots into lots.
+ * Admin stock overview: one ClickHouse matrix (by traffic), then PHP pivots into
+ * lots by payment_model (highest-price preset per traffic owns the shelf counts).
  */
 final readonly class AdminStockBoard
 {
@@ -26,7 +27,7 @@ final readonly class AdminStockBoard
         private PresetRepository $presets,
         private OrganizationShelfAge $shelfAge,
         private UserRepository $users,
-        private StockLotSaleRepository $lotSales,
+        private StockHiddenLotRepository $hiddenLots,
         private EntityManagerInterface $entityManager,
         private UuidFactoryInterface $uuids,
         private Clock $clock,
@@ -49,6 +50,7 @@ final readonly class AdminStockBoard
         $policy = $this->shelfAge->forOrganization($organizationId);
         $query = new ShelfAgePolicyQuery($policy);
         $segments = $query->adminSegments(self::LEAVING_WINDOW_MINUTES);
+        $presetByTraffic = $this->presetByTraffic($organizationId);
         $matrix = $this->leads->adminStockMatrix(
             $organizationId,
             $policy,
@@ -56,16 +58,24 @@ final readonly class AdminStockBoard
         );
         $soldByKey = [];
         foreach ($this->leads->adminSoldFromStockMatrix($organizationId, $policy) as $row) {
-            $key = StockLotKey::of(
-                $row['buyer_id'],
+            $paymentModel = $this->paymentModelForTraffic(
+                $presetByTraffic,
                 $row['country'],
                 $row['vertical'],
                 $row['traffic_source'],
             );
+            if ($paymentModel === null) {
+                continue;
+            }
+            $key = StockLotKey::of(
+                $row['buyer_id'],
+                $row['country'],
+                $row['vertical'],
+                $paymentModel,
+            );
             $soldByKey[$key] = ($soldByKey[$key] ?? 0) + $row['sold'];
         }
-        $onSaleByKey = $this->lotSales->onSaleByLotKey($organizationId);
-        $presetByKey = $this->presetIndex($organizationId);
+        $hiddenByKey = $this->hiddenLots->hiddenLotKeys($organizationId);
         $buyers = $this->buyerEmails($organizationId);
 
         /** @var array<string, array<string, mixed>> $lots */
@@ -74,20 +84,22 @@ final readonly class AdminStockBoard
             if ($row['leads'] < 1) {
                 continue;
             }
+            $preset = $presetByTraffic[$this->trafficKey(
+                $row['country'],
+                $row['vertical'],
+                $row['traffic_source'],
+            )] ?? null;
+            if ($preset === null) {
+                continue;
+            }
+            $paymentModel = strtolower($preset->getPaymentModel());
             $key = StockLotKey::of(
                 $row['buyer_id'],
                 $row['country'],
                 $row['vertical'],
-                $row['traffic_source'],
+                $paymentModel,
             );
             if (!isset($lots[$key])) {
-                $preset = $presetByKey[$this->presetKey(
-                    $row['country'],
-                    $row['vertical'],
-                    $row['traffic_source'],
-                )] ?? null;
-                $base = $preset?->getBasePriceCents() ?? 0;
-                $model = $preset?->getPaymentModel() ?? 'CPL';
                 $bucketCounts = [];
                 foreach ($segments as $segment) {
                     $bucketCounts[$segment['id']] = 0;
@@ -98,13 +110,14 @@ final readonly class AdminStockBoard
                     'buyerEmail' => $buyers[$row['buyer_id']] ?? $row['buyer_id'],
                     'country' => strtoupper($row['country']),
                     'vertical' => $row['vertical'],
-                    'trafficSource' => $row['traffic_source'],
-                    'paymentModel' => strtoupper((string) $model),
-                    'basePriceCents' => $base,
-                    'onSale' => $onSaleByKey[$key] ?? true,
+                    'paymentModel' => strtoupper($paymentModel),
+                    'basePriceCents' => $preset->getBasePriceCents(),
+                    'onSale' => !isset($hiddenByKey[$key]),
                     'soldFromStock' => $soldByKey[$key] ?? 0,
                     'buckets' => $bucketCounts,
                 ];
+            } elseif ($preset->getBasePriceCents() > $lots[$key]['basePriceCents']) {
+                $lots[$key]['basePriceCents'] = $preset->getBasePriceCents();
             }
             $bucket = $row['age_bucket'];
             if (!array_key_exists($bucket, $lots[$key]['buckets'])) {
@@ -176,6 +189,8 @@ final readonly class AdminStockBoard
     }
 
     /**
+     * Hide (onSale=false) inserts a row; unhide (onSale=true) deletes it.
+     *
      * @param list<string> $lotIds
      */
     public function setSale(User $admin, array $lotIds, bool $onSale): int
@@ -187,36 +202,33 @@ final readonly class AdminStockBoard
         $changed = 0;
         foreach ($this->uniqueLotIds($lotIds) as $lotId) {
             $key = StockLotKey::parse($lotId);
-            $row = $this->lotSales->findLot(
+            $row = $this->hiddenLots->findLot(
                 $organizationId,
                 $key->buyerId,
                 $key->country,
                 $key->vertical,
-                $key->trafficSource,
+                $key->paymentModel,
             );
-            if ($row === null) {
-                if ($onSale) {
+            if ($onSale) {
+                if ($row === null) {
                     continue;
                 }
-                $row = new StockLotSale(
-                    $this->uuids->uuid4()->toString(),
-                    $organizationId,
-                    $key->buyerId,
-                    $key->country,
-                    $key->vertical,
-                    $key->trafficSource,
-                    false,
-                    $this->clock->now(),
-                );
-                $this->entityManager->persist($row);
+                $this->entityManager->delete($row);
                 $changed += 1;
                 continue;
             }
-            if ($row->isOnSale() === $onSale) {
+            if ($row !== null) {
                 continue;
             }
-            $row->setOnSale($onSale, $this->clock);
-            $this->entityManager->persist($row);
+            $this->entityManager->persist(new StockHiddenLot(
+                $this->uuids->uuid4()->toString(),
+                $organizationId,
+                $key->buyerId,
+                $key->country,
+                $key->vertical,
+                $key->paymentModel,
+                $this->clock->now(),
+            ));
             $changed += 1;
         }
         if ($changed > 0) {
@@ -242,15 +254,24 @@ final readonly class AdminStockBoard
         }
         $olderThanMinutes = $olderThanHours * 60;
         $organizationId = $admin->getOrganizationId();
+        $trafficsByModel = $this->trafficsByPaymentModel($organizationId);
         $removed = 0;
         foreach ($this->uniqueLotIds($lotIds) as $lotId) {
             $key = StockLotKey::parse($lotId);
-            $removed += $this->leads->removeInStockOlderThan(
+            $traffics = $trafficsByModel[$this->modelKey(
+                $key->country,
+                $key->vertical,
+                $key->paymentModel,
+            )] ?? [];
+            if ($traffics === []) {
+                continue;
+            }
+            $removed += $this->leads->expireInStockOlderThan(
                 $organizationId,
                 $key->buyerId,
                 $key->country,
                 $key->vertical,
-                $key->trafficSource,
+                $traffics,
                 $olderThanMinutes,
             );
         }
@@ -259,16 +280,18 @@ final readonly class AdminStockBoard
     }
 
     /**
+     * Highest-price preset per country|vertical|traffic (owns shelf attribution).
+     *
      * @return array<string, Preset>
      */
-    private function presetIndex(string $organizationId): array
+    private function presetByTraffic(string $organizationId): array
     {
         $index = [];
         foreach ($this->presets->findByOrganization($organizationId) as $preset) {
             if (!$preset instanceof Preset) {
                 continue;
             }
-            $key = $this->presetKey(
+            $key = $this->trafficKey(
                 $preset->getCountry(),
                 $preset->getVertical(),
                 $preset->getTrafficSource(),
@@ -280,6 +303,48 @@ final readonly class AdminStockBoard
         }
 
         return $index;
+    }
+
+    /**
+     * @return array<string, list<string>> country|vertical|payment_model => traffic sources
+     */
+    private function trafficsByPaymentModel(string $organizationId): array
+    {
+        $out = [];
+        foreach ($this->presets->findByOrganization($organizationId) as $preset) {
+            if (!$preset instanceof Preset) {
+                continue;
+            }
+            $key = $this->modelKey(
+                $preset->getCountry(),
+                $preset->getVertical(),
+                $preset->getPaymentModel(),
+            );
+            $traffic = strtolower(trim($preset->getTrafficSource()));
+            if ($traffic === '') {
+                continue;
+            }
+            $out[$key] ??= [];
+            if (!in_array($traffic, $out[$key], true)) {
+                $out[$key][] = $traffic;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, Preset> $presetByTraffic
+     */
+    private function paymentModelForTraffic(
+        array $presetByTraffic,
+        string $country,
+        string $vertical,
+        string $traffic,
+    ): ?string {
+        $preset = $presetByTraffic[$this->trafficKey($country, $vertical, $traffic)] ?? null;
+
+        return $preset === null ? null : strtolower($preset->getPaymentModel());
     }
 
     /**
@@ -298,9 +363,14 @@ final readonly class AdminStockBoard
         return $emails;
     }
 
-    private function presetKey(string $country, string $vertical, string $traffic): string
+    private function trafficKey(string $country, string $vertical, string $traffic): string
     {
         return strtolower(trim($country) . '|' . trim($vertical) . '|' . trim($traffic));
+    }
+
+    private function modelKey(string $country, string $vertical, string $paymentModel): string
+    {
+        return strtolower(trim($country) . '|' . trim($vertical) . '|' . trim($paymentModel));
     }
 
     private function zoneAt(ShelfAgePolicy $policy, int $minutes): ShelfAgeZone
