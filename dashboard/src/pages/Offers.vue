@@ -38,6 +38,9 @@
         <UiButton variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
       </template>
       <div class="offers-filters__row" :data-admin="isAdmin ? '1' : '0'">
+        <UiLabeledField label="Offer ID">
+          <UiInput v-model="filterOfferId" class="offers-filter-offer-id" placeholder="OF-… or uuid" />
+        </UiLabeledField>
         <UiLabeledField label="Status">
           <UiSelect
             v-model="filterStatuses"
@@ -116,6 +119,7 @@
         />
       </template>
       <UiDataTable
+        class="offers-table"
         v-model:page="page"
         v-model:items-per-page="itemsPerPage"
         :headers="headers"
@@ -126,6 +130,9 @@
         hover
         fixed-header
       >
+        <template #item.id="{ item }">
+          <span class="offer-id">{{ offerDisplayId(item.id) }}</span>
+        </template>
         <template #item.vertical="{ item }">
           <span class="offer-entity">
             <v-icon :icon="verticalIcon(item.vertical)" :color="verticalColor(item.vertical)" size="18" />
@@ -141,14 +148,18 @@
         <template #item.geo="{ item }">
           <CountryPick :code="item.geo" />
         </template>
-        <template #item.when="{ item }">
-          {{ item.stock ? 'Stock' : item.serviceOn }}
-        </template>
         <template #item.status="{ item }">
           <StatusChip :status="item.status" />
         </template>
         <template #item.supplied="{ item }">
-          {{ item.supplied }} / {{ item.volume }}
+          <StockVolumeBar
+            :value="item.supplied"
+            :max="item.volume"
+            :parent="item.volume"
+          />
+        </template>
+        <template #item.when="{ item }">
+          <span class="offer-when">{{ item.stock ? 'Stock' : (item.serviceOn || '—') }}</span>
         </template>
         <template #item.presetCr="{ item }">
           <StatusChip status="cr" :label="`${item.presetCr}%`" :tone="crTone(item.presetCr)" />
@@ -211,6 +222,7 @@ import FormDialog from '@/components/FormDialog.vue'
 import OfferFormDialog from '@/components/OfferFormDialog.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import { crTone } from '@/crTone'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
@@ -218,6 +230,7 @@ import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
@@ -235,6 +248,7 @@ import {
   verticalLabel,
   verticals,
 } from '@/marketOptions'
+import { matchesOfferDisplayId, offerDisplayId } from '@/orderDisplay'
 import { type PeriodChoice } from '@/purchases'
 import { exportTableCsv, cellToString } from '@/tableCsvExport'
 import { prepareTableHeaders } from '@/tableHeaders'
@@ -257,6 +271,7 @@ const open = ref(false)
 const acting = ref('')
 const actionError = ref('')
 
+const filterOfferId = ref('')
 const filterStatuses = ref<string[]>([])
 const filterVerticals = ref<string[]>([])
 const filterCountries = ref<string[]>([])
@@ -288,6 +303,7 @@ const buyerItems = computed(() => {
 })
 
 const activeFilterCount = computed(() => countFilledFilters({
+  offerId: filterOfferId.value,
   statuses: filterStatuses.value,
   verticals: filterVerticals.value,
   countries: filterCountries.value,
@@ -307,6 +323,9 @@ function inPeriod(day: string): boolean {
 }
 
 const filtered = computed(() => market.offers.filter((row) => {
+  if (!matchesOfferDisplayId(row.id, filterOfferId.value)) {
+    return false
+  }
   if (filterStatuses.value.length > 0 && !filterStatuses.value.includes(row.status)) {
     return false
   }
@@ -334,48 +353,57 @@ watch(filtered, () => {
 })
 
 watch(
-  [filterStatuses, filterVerticals, filterCountries, filterBuyer, period, zone],
+  [filterOfferId, filterStatuses, filterVerticals, filterCountries, filterBuyer, period, zone],
   () => {
     page.value = 1
   },
 )
 
 const headers = computed(() => {
-  const rows: { title: string; key: string; sortable?: boolean; align?: 'start' | 'center' | 'end'; width?: number }[] = [
-    { title: 'Vertical', key: 'vertical' },
-    { title: 'Traffic', key: 'trafficSource' },
-    { title: 'Geo', key: 'geo' },
-    { title: 'Date', key: 'when', width: 108 },
-    { title: 'Status', key: 'status', width: 112 },
-    { title: 'Supplied', key: 'supplied', align: 'end', width: 100 },
-    { title: 'Preset CR', key: 'presetCr', align: 'center', width: 112 },
+  // Fixed layout + % widths so columns share the row (no giant Affiliate gap).
+  const rows: {
+    title: string
+    key: string
+    sortable?: boolean
+    align?: 'start' | 'center' | 'end'
+    width?: string | number
+  }[] = [
+    { title: 'Offer ID', key: 'id', sortable: false, width: '9%' },
+    { title: 'Vertical', key: 'vertical', width: '11%' },
+    { title: 'Traffic', key: 'trafficSource', width: '11%' },
+    { title: 'Geo', key: 'geo', width: '7%' },
+    { title: 'Status', key: 'status', width: '9%' },
+    { title: 'Date', key: 'when', width: '9%' },
+    { title: 'Supplied', key: 'supplied', align: 'center', width: '12%' },
+    { title: 'Preset CR', key: 'presetCr', align: 'center', width: '8%' },
   ]
   if (isAdmin.value) {
     rows.push(
-      { title: 'Affiliate CR', key: 'buyerCr', align: 'center', width: 112 },
-      { title: 'Affiliate', key: 'buyerEmail' },
+      { title: 'Affiliate CR', key: 'buyerCr', align: 'center', width: '8%' },
+      { title: 'Affiliate', key: 'buyerEmail', width: '12%' },
     )
   }
-  // Same sizing as Leads (minWidths only, auto layout). Not key `actions`:
-  // sticky pin leaves a hole on this sparse table.
+  // Not key `actions`: sticky pin leaves a hole on this sparse table.
   rows.push(
-    { title: '', key: 'moderate', sortable: false, align: 'end' },
+    { title: '', key: 'moderate', sortable: false, align: 'end', width: isAdmin.value ? '12%' : '18%' },
   )
   return prepareTableHeaders(rows, {
-    vertical: 100,
-    trafficSource: 124,
-    geo: 112,
-    when: 108,
-    status: 112,
-    supplied: 100,
-    presetCr: 112,
-    buyerCr: 112,
-    buyerEmail: 200,
-    moderate: 168,
+    id: 96,
+    vertical: 110,
+    trafficSource: 110,
+    geo: 72,
+    status: 100,
+    when: 96,
+    supplied: 168,
+    presetCr: 88,
+    buyerCr: 96,
+    buyerEmail: 140,
+    moderate: 160,
   })
 })
 
 function resetFilters(): void {
+  filterOfferId.value = ''
   filterStatuses.value = []
   filterVerticals.value = []
   filterCountries.value = []
@@ -391,6 +419,8 @@ function exportCsv(): void {
 
 function offerExportCell(key: string, item: OfferRow): string {
   switch (key) {
+    case 'id':
+      return offerDisplayId(item.id)
     case 'status':
       return item.status
     case 'vertical':
@@ -479,11 +509,22 @@ onMounted(() => {
   align-items: end;
   display: grid;
   gap: 14px 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .offers-filters__row[data-admin='1'] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.offers-filter-offer-id {
+  width: 100%;
+}
+
+.offer-id {
+  color: #5c6078;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .offers-filters__bar {
@@ -522,11 +563,41 @@ onMounted(() => {
   align-items: center;
   display: inline-flex;
   gap: 8px;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .offer-cr-chip {
   display: inline-flex;
+}
+
+.offer-when {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.offers-page :deep(.offers-table .v-table__wrapper > table) {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.offers-page :deep(.offers-table thead th),
+.offers-page :deep(.offers-table tbody td) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.offers-page :deep(.offers-table .account-cell),
+.offers-page :deep(.offers-table .account-cell__text),
+.offers-page :deep(.offers-table .account-cell__text > span) {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 1100px) {

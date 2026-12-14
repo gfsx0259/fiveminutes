@@ -42,10 +42,18 @@ export function presetDisplayId(id: string): string {
   return `PR-${tail}`
 }
 
-/** Partner-facing preset label in Buy leads (OF-…). */
+/** Partner-facing preset label in Buy leads (OF-…); also short offer row id on Offers. */
 export function offerDisplayId(presetId: string): string {
   const tail = presetId.replace(/-/g, '').slice(0, 5).toUpperCase()
   return `OF-${tail}`
+}
+
+/** Client-side filter: short id (OF-…), prefix without OF-, or substring of full uuid. */
+export function matchesOfferDisplayId(offerId: string, query: string): boolean {
+  if (offerId === '') {
+    return query.trim() === ''
+  }
+  return matchesShortId(offerDisplayId(offerId), 'of', offerId, query)
 }
 
 /** Live orders use service day; stock orders use the day the order was opened (createdAt). */
