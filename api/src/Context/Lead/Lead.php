@@ -117,9 +117,9 @@ final readonly class Lead
         return $this->copy(null, null, LeadStatus::InStock, 0, null, $at);
     }
 
-    public function remove(DateTimeImmutable $at): self
+    public function expire(DateTimeImmutable $at): self
     {
-        return $this->copy($this->sellerId, $this->orderId, LeadStatus::Removed, $this->priceCents, $this->soldAt, $at);
+        return $this->copy($this->sellerId, $this->orderId, LeadStatus::Expired, $this->priceCents, $this->soldAt, $at);
     }
 
     public function getUuid(): string

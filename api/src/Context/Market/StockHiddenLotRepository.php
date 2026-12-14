@@ -8,12 +8,12 @@ use App\Infrastructure\Orm\Repository;
 use Doctrine\Common\Collections\Collection;
 
 /**
- * @extends Repository<StockLotSale>
+ * @extends Repository<StockHiddenLot>
  */
-class StockLotSaleRepository extends Repository
+class StockHiddenLotRepository extends Repository
 {
     /**
-     * @return Collection<int, StockLotSale>
+     * @return Collection<int, StockHiddenLot>
      */
     public function findByOrganization(string $organizationId): Collection
     {
@@ -25,37 +25,36 @@ class StockLotSaleRepository extends Repository
         string $buyerId,
         string $country,
         string $vertical,
-        string $trafficSource,
-    ): ?StockLotSale {
+        string $paymentModel,
+    ): ?StockHiddenLot {
         $found = $this->findOne([
             'organizationId' => $organizationId,
             'buyerId' => $buyerId,
             'country' => strtoupper(trim($country)),
             'vertical' => strtolower(trim($vertical)),
-            'trafficSource' => strtolower(trim($trafficSource)),
+            'paymentModel' => strtolower(trim($paymentModel)),
         ]);
 
-        return $found instanceof StockLotSale ? $found : null;
+        return $found instanceof StockHiddenLot ? $found : null;
     }
 
     /**
-     * Off-sale buyer ids for a preset grain (country × vertical × traffic).
+     * Hidden buyer ids for a preset grain (country × vertical × payment_model).
      *
      * @return list<string>
      */
-    public function offSaleBuyerIds(
+    public function hiddenBuyerIds(
         string $organizationId,
         string $country,
         string $vertical,
-        string $trafficSource,
+        string $paymentModel,
     ): array {
-        /** @var list<StockLotSale> $rows */
+        /** @var list<StockHiddenLot> $rows */
         $rows = array_values($this->select()->where([
             'organizationId' => $organizationId,
             'country' => strtoupper(trim($country)),
             'vertical' => strtolower(trim($vertical)),
-            'trafficSource' => strtolower(trim($trafficSource)),
-            'onSale' => false,
+            'paymentModel' => strtolower(trim($paymentModel)),
         ])->fetchAll());
         $ids = [];
         foreach ($rows as $row) {
@@ -66,16 +65,16 @@ class StockLotSaleRepository extends Repository
     }
 
     /**
-     * @return array<string, bool> lotKey => onSale
+     * @return array<string, true> lotKey => hidden
      */
-    public function onSaleByLotKey(string $organizationId): array
+    public function hiddenLotKeys(string $organizationId): array
     {
         $out = [];
         foreach ($this->findByOrganization($organizationId) as $row) {
-            if (!$row instanceof StockLotSale) {
+            if (!$row instanceof StockHiddenLot) {
                 continue;
             }
-            $out[$row->lotKey()] = $row->isOnSale();
+            $out[$row->lotKey()] = true;
         }
 
         return $out;

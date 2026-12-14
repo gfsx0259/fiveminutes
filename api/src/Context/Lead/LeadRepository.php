@@ -10,7 +10,7 @@ use App\Context\Market\PresetMatch;
 use App\Context\Market\ShelfAgePolicy;
 use App\Context\Market\ShelfAgePolicyQuery;
 use App\Context\Market\ShelfAgeZone;
-use App\Context\Market\StockLotSaleRepository;
+use App\Context\Market\StockHiddenLotRepository;
 use App\Context\Market\StockPickPreference;
 use App\Value\AgeBracket;
 use App\Value\MetaMap;
@@ -32,7 +32,7 @@ final readonly class LeadRepository
 
     public function __construct(
         private Client $clickhouse,
-        private StockLotSaleRepository $lotSales,
+        private StockHiddenLotRepository $hiddenLots,
     ) {}
 
     public function add(Lead $lead): void
@@ -413,21 +413,36 @@ final readonly class LeadRepository
     }
 
     /**
-     * Soft-remove in_stock leads for one lot older than the given age (status → removed).
+     * Soft-expire in_stock leads for a lot older than the given age (status → expired).
      * ReplacingMergeTree keeps the row; stock queries only see status = in_stock.
      *
-     * @return int removed lead count
+     * @param list<string> $trafficSources
+     * @return int expired lead count
      */
-    public function removeInStockOlderThan(
+    public function expireInStockOlderThan(
         string $organizationId,
         string $buyerId,
         string $country,
         string $vertical,
-        string $trafficSource,
+        array $trafficSources,
         int $olderThanMinutes,
     ): int {
         if ($olderThanMinutes < 1) {
             throw new InvalidArgumentException('olderThanMinutes must be at least 1');
+        }
+        $traffics = [];
+        foreach ($trafficSources as $traffic) {
+            if (!is_string($traffic)) {
+                continue;
+            }
+            $traffic = strtolower(trim($traffic));
+            if ($traffic !== '') {
+                $traffics[$traffic] = $traffic;
+            }
+        }
+        $traffics = array_values($traffics);
+        if ($traffics === []) {
+            return 0;
         }
         $age = "dateDiff('minute', created_at, now())";
         $verticalExpr = $this->verticalExpr();
@@ -436,16 +451,16 @@ final readonly class LeadRepository
             'buyer_id' => $buyerId,
             'country' => strtoupper(trim($country)),
             'vertical' => strtolower(trim($vertical)),
-            'traffic_source' => strtolower(trim($trafficSource)),
+            'traffic_sources' => $traffics,
             'status' => LeadStatus::InStock->value,
             'older_than' => $olderThanMinutes,
-            'removed_status' => LeadStatus::Removed->value,
+            'expired_status' => LeadStatus::Expired->value,
         ];
         $where = 'organization_id = :organization_id
                AND toString(buyer_id) = :buyer_id
                AND country = :country
                AND ' . $verticalExpr . ' = lower(:vertical)
-               AND ' . $this->trafficClause() . '
+               AND has(:traffic_sources, lower(traffic_source))
                AND status = :status
                AND is_test = 0
                AND ' . $age . ' >= :older_than';
@@ -468,7 +483,7 @@ final readonly class LeadRepository
             SELECT
                 uuid, organization_id, buyer_id, seller_id, order_id,
                 email, phone, first_name, last_name, country, traffic_source, age, gender,
-                ip, vertical, meta, uniq_id, :removed_status, price_cents, created_at, now64(6, \'UTC\'), sold_at,
+                ip, vertical, meta, uniq_id, :expired_status, price_cents, created_at, now64(6, \'UTC\'), sold_at,
                 is_delivered, delivery_error, client_status, client_deposit, client_rejected,
                 preset_id, is_test, team_id
             FROM leads FINAL
@@ -737,15 +752,15 @@ final readonly class LeadRepository
             $sql .= ' AND gender = :lead_gender';
             $params['lead_gender'] = $leadGender;
         }
-        $offSale = $this->lotSales->offSaleBuyerIds(
+        $hidden = $this->hiddenLots->hiddenBuyerIds(
             $organizationId,
             $preset->getCountry(),
             $preset->getVertical(),
-            $preset->getTrafficSource(),
+            $preset->getPaymentModel(),
         );
-        if ($offSale !== []) {
-            $sql .= ' AND NOT has(:off_sale_buyers, toString(buyer_id))';
-            $params['off_sale_buyers'] = $offSale;
+        if ($hidden !== []) {
+            $sql .= ' AND NOT has(:hidden_buyers, toString(buyer_id))';
+            $params['hidden_buyers'] = $hidden;
         }
 
         return ['sql' => $sql, 'params' => $params];

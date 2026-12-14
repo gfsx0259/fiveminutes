@@ -160,9 +160,9 @@ export interface AdminStockLotDto {
   buyerEmail: string
   country: string
   vertical: string
-  trafficSource: string
   paymentModel: string
   basePriceCents: number
+  /** false when a stock_hidden_lots row exists for this lot */
   onSale: boolean
   soldFromStock: number
   count: number
