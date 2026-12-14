@@ -8,10 +8,11 @@ use App\Clock;
 use App\Context\Admin\AdminJournal;
 use App\Context\Admin\EventCategory;
 use App\Context\Admin\EventTarget;
+use App\Context\Postback\PostbackRequest;
+use App\Context\Postback\PostbackSender;
 use App\Context\User\User;
 use App\Context\User\UserRole;
 use Cycle\ORM\EntityManagerInterface;
-use DateTimeImmutable;
 use Doctrine\Common\Collections\Collection;
 use DomainException;
 use InvalidArgumentException;
@@ -22,12 +23,16 @@ use Ramsey\Uuid\UuidFactoryInterface;
  */
 final readonly class CrmAdapterDesk
 {
+    private const int VALUE_LIMIT = 2000;
+
     public function __construct(
         private CrmAdapterRepository $adapters,
         private CrmConnectionRepository $connections,
         private CrmAdapterSchema $schema,
         private CrmRequestBuilder $requests,
         private CrmAnswerReader $answers,
+        private PostbackSender $sender,
+        private CrmMasker $masker,
         private EntityManagerInterface $entityManager,
         private UuidFactoryInterface $uuids,
         private Clock $clock,
@@ -125,25 +130,19 @@ final readonly class CrmAdapterDesk
     }
 
     /**
-     * Shows what the adapter would send for a sample lead and how it would read an answer, without sending anything.
+     * Shows what the adapter would send for a sample lead, without sending anything.
      *
      * @param array<mixed, mixed> $fields
      * @param array<mixed, mixed> $push
      * @param array<mixed, mixed>|null $pull
      * @param array<string, string> $values What a partner would have typed into the fields
-     * @param array{status?: mixed, body?: mixed}|null $answer A CRM answer to read, if the admin pasted one
      * @return array<string, mixed>
      */
-    public function preview(User $admin, array $fields, array $push, ?array $pull, array $values, ?array $answer): array
+    public function preview(User $admin, array $fields, array $push, ?array $pull, array $values): array
     {
         $this->requireAdmin($admin);
-        $clean = $this->schema->check($fields, $push, $pull);
-        $samples = [];
-        foreach ($clean['fields'] as $field) {
-            $samples[$field['key']] = ($values[$field['key']] ?? '') !== '' ? $values[$field['key']] : ($field['default'] === null ? '<' . $field['key'] . '>' : '');
-        }
-        $context = CrmContext::of($clean['fields'], CrmLeadValues::sample(), $samples);
-        $result = ['push' => $this->requests->build($clean['push'], $context)];
+        [$clean, $context, $secrets] = $this->prepared($fields, $push, $pull, $values);
+        $result = ['push' => $this->masker->request($this->requests->build($clean['push'], $context), $secrets)];
         if ($clean['pull'] !== null) {
             $pull = $clean['pull'];
             $format = (string) $pull['date_format'];
@@ -153,14 +152,62 @@ final readonly class CrmAdapterDesk
                 'to' => $now->format($format),
                 'page' => '1',
             ];
-            $result['pull'] = $this->requests->build($pull, $context->withPoll($poll));
-        }
-        if ($answer !== null) {
-            $status = is_numeric($answer['status'] ?? null) ? (int) $answer['status'] : 200;
-            $result['answer'] = $this->answers->read($clean['push']['response'], $status, is_string($answer['body'] ?? null) ? $answer['body'] : '');
+            $result['pull'] = $this->masker->request($this->requests->build($pull, $context->withPoll($poll)), $secrets);
         }
 
         return $result;
+    }
+
+    /**
+     * Sends the sample push with the typed field values (as a partner would) and reads the CRM answer.
+     *
+     * @param array<mixed, mixed> $fields
+     * @param array<mixed, mixed> $push
+     * @param array<mixed, mixed>|null $pull
+     * @param array<string, string> $values
+     * @return array{request: PostbackRequest, status: ?int, body: string, error: string, durationMs: int, answer: ?CrmAnswer}
+     */
+    public function test(User $admin, array $fields, array $push, ?array $pull, array $values): array
+    {
+        $this->requireAdmin($admin);
+        [$clean, $context, $secrets] = $this->prepared($fields, $push, $pull, $values);
+        $request = $this->requests->build($clean['push'], $context);
+        $probe = $this->sender->probe($request);
+        /** @var array<string, mixed> $response */
+        $response = $clean['push']['response'] ?? [];
+        $answer = $probe->code === null ? null : $this->answers->read($response, $probe->code, $probe->body);
+
+        return [
+            'request' => $this->masker->request($request, $secrets),
+            'status' => $probe->code,
+            'body' => $this->masker->text(mb_substr($probe->body, 0, self::VALUE_LIMIT), $secrets),
+            'error' => $this->masker->text($probe->error, $secrets),
+            'durationMs' => $probe->durationMs,
+            'answer' => $answer,
+        ];
+    }
+
+    /**
+     * @param array<mixed, mixed> $fields
+     * @param array<mixed, mixed> $push
+     * @param array<mixed, mixed>|null $pull
+     * @param array<string, string> $values
+     * @return array{0: array{fields: list<array<string, mixed>>, push: array<string, mixed>, pull: ?array<string, mixed>}, 1: CrmContext, 2: list<string>}
+     */
+    private function prepared(array $fields, array $push, ?array $pull, array $values): array
+    {
+        $clean = $this->schema->check($fields, $push, $pull);
+        $samples = [];
+        $secrets = [];
+        foreach ($clean['fields'] as $field) {
+            $typed = is_string($values[$field['key']] ?? null) ? trim($values[$field['key']]) : '';
+            $samples[$field['key']] = $typed !== '' ? $typed : ($field['default'] === null ? '<' . $field['key'] . '>' : '');
+            if ($field['secret'] && $typed !== '') {
+                $secrets[] = $typed;
+            }
+        }
+
+        return [$clean, CrmContext::of($clean['fields'], CrmLeadValues::sample(), $samples), $secrets];
     }
 
     private function target(CrmAdapter $adapter): EventTarget

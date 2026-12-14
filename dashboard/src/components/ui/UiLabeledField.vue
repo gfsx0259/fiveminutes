@@ -1,6 +1,8 @@
 <template>
   <div class="ui-labeled-field">
-    <span class="ui-labeled-field__label">{{ label }}</span>
+    <span class="ui-labeled-field__label">
+      {{ label }}<em v-if="required" class="ui-labeled-field__req" aria-hidden="true">*</em>
+    </span>
     <slot />
   </div>
 </template>
@@ -8,6 +10,7 @@
 <script setup lang="ts">
 defineProps<{
   label: string
+  required?: boolean
 }>()
 </script>
 
@@ -24,6 +27,13 @@ defineProps<{
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
+}
+
+.ui-labeled-field__req {
+  color: #d6393f;
+  font-style: normal;
+  font-weight: 700;
+  margin-left: 2px;
 }
 
 .ui-labeled-field :deep(.ui-select) {

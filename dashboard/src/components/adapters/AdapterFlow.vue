@@ -170,10 +170,12 @@ const unused = computed((): string[] => {
 
 .wire {
   align-self: center;
+  animation: flow 0.9s linear infinite;
   background: repeating-linear-gradient(to right, var(--lm-primary) 0 6px, transparent 6px 10px);
+  background-size: 10px 2px;
   height: 2px;
   margin: 0 4px;
-  opacity: 0.4;
+  opacity: 0.75;
   position: relative;
   width: 26px;
 }
@@ -186,6 +188,10 @@ const unused = computed((): string[] => {
   position: absolute;
   right: -2px;
   top: -3px;
+}
+
+@keyframes flow {
+  to { background-position: 10px 0; }
 }
 
 .read {

@@ -91,6 +91,7 @@ return [
         Route::get('/crm-adapters')->action([CrmAdapterController::class, 'index'])->name('crm-adapters'),
         Route::post('/crm-adapters')->action([CrmAdapterController::class, 'create'])->name('crm-adapter-create'),
         Route::post('/crm-adapters/preview')->action([CrmAdapterController::class, 'preview'])->name('crm-adapter-preview'),
+        Route::post('/crm-adapters/test')->action([CrmAdapterController::class, 'test'])->name('crm-adapter-test'),
         Route::put('/crm-adapters/{id:[0-9a-f-]{36}}')->action([CrmAdapterController::class, 'update'])->name('crm-adapter-update'),
         Route::delete('/crm-adapters/{id:[0-9a-f-]{36}}')->action([CrmAdapterController::class, 'delete'])->name('crm-adapter-delete'),
         Route::get('/crm-connections')->action([CrmConnectionController::class, 'index'])->name('crm-connections'),

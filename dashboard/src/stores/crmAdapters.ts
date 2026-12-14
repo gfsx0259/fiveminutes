@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, apiDelete, apiPost, apiPut } from '@/api'
-import { payload, type CrmAdapter, type CrmCatalog, type CrmDraft, type CrmPreview } from '@/crmAdapters'
+import { payload, type CrmAdapter, type CrmAdapterTestResult, type CrmCatalog, type CrmDraft, type CrmPreview } from '@/crmAdapters'
 
 interface Listing {
   adapters: CrmAdapter[]
@@ -47,16 +47,25 @@ export const useCrmAdapterStore = defineStore('crmAdapters', () => {
     await load()
   }
 
-  async function preview(draft: CrmDraft, values: Record<string, string>, answer: { status: number, body: string } | null): Promise<CrmPreview> {
+  async function preview(draft: CrmDraft, values: Record<string, string>): Promise<CrmPreview> {
     const body = payload(draft)
     return apiPost<CrmPreview>('/crm-adapters/preview', {
       fields: body.fields,
       push_schema: body.push_schema,
       pull_schema: body.pull_schema,
       values,
-      answer,
     })
   }
 
-  return { adapters, catalog, loading, error, load, save, remove, preview }
+  async function test(draft: CrmDraft, values: Record<string, string>): Promise<CrmAdapterTestResult> {
+    const body = payload(draft)
+    return apiPost<CrmAdapterTestResult>('/crm-adapters/test', {
+      fields: body.fields,
+      push_schema: body.push_schema,
+      pull_schema: body.pull_schema,
+      values,
+    })
+  }
+
+  return { adapters, catalog, loading, error, load, save, remove, preview, test }
 })

@@ -12,6 +12,7 @@
       v-model="open"
       title="Create preset"
       hint="One preset = one payment model (CPL or CPA). Create a pair for the same segment if you need both."
+      icon="mdi-shape-outline"
       submit-label="Save"
       :error="formError"
       :loading="busy"
@@ -33,10 +34,34 @@
         </UiSelect>
       </UiField>
       <UiField label="Vertical">
-        <UiSelect v-model="vertical" :items="verticals" placeholder="Vertical" />
+        <UiSelect v-model="vertical" :items="verticals" placeholder="Vertical">
+          <template #value="{ items }">
+            <span v-if="items.length === 0">Vertical</span>
+            <span v-else class="preset-pick">
+              <v-icon :icon="verticalIcon(String(items[0].value))" :color="verticalColor(String(items[0].value))" size="16" />
+              <span>{{ items[0].title }}</span>
+            </span>
+          </template>
+          <template #option="{ item }">
+            <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
+            <span>{{ item.title }}</span>
+          </template>
+        </UiSelect>
       </UiField>
       <UiField label="Traffic source">
-        <UiSelect v-model="trafficSource" :items="trafficSources" placeholder="Traffic source" />
+        <UiSelect v-model="trafficSource" :items="trafficSources" placeholder="Traffic source">
+          <template #value="{ items }">
+            <span v-if="items.length === 0">Traffic source</span>
+            <span v-else class="preset-pick">
+              <v-icon :icon="trafficIcon(String(items[0].value))" :color="trafficColor(String(items[0].value))" size="16" />
+              <span>{{ items[0].title }}</span>
+            </span>
+          </template>
+          <template #option="{ item }">
+            <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="16" />
+            <span>{{ item.title }}</span>
+          </template>
+        </UiSelect>
       </UiField>
       <UiField label="Payment model">
         <UiSelect v-model="paymentModel" :items="paymentModels" placeholder="CPL" />
@@ -633,14 +658,16 @@ onMounted(() => {
   min-width: 0;
 }
 
-.country-pick {
+.country-pick,
+.preset-pick {
   align-items: center;
   display: inline-flex;
   gap: 8px;
   min-width: 0;
 }
 
-.country-pick > span {
+.country-pick > span,
+.preset-pick > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -95,7 +95,7 @@ final readonly class CrmAdapterController
     public function preview(CrmAdapterPreviewForm $form): ResponseInterface
     {
         return $this->respond(function (User $admin) use ($form): array {
-            $preview = $this->desk->preview($admin, $form->fields, $form->push_schema, $form->pull_schema, $form->values, $form->answer);
+            $preview = $this->desk->preview($admin, $form->fields, $form->push_schema, $form->pull_schema, $form->values);
             foreach (['push', 'pull'] as $part) {
                 if (($preview[$part] ?? null) instanceof PostbackRequest) {
                     $preview[$part] = $this->request($preview[$part]);
@@ -103,6 +103,28 @@ final readonly class CrmAdapterController
             }
 
             return $preview;
+        });
+    }
+
+    public function test(CrmAdapterPreviewForm $form): ResponseInterface
+    {
+        return $this->respond(function (User $admin) use ($form): array {
+            $result = $this->desk->test($admin, $form->fields, $form->push_schema, $form->pull_schema, $form->values);
+            $answer = $result['answer'];
+
+            return [
+                'request' => $this->request($result['request']),
+                'status' => $result['status'],
+                'body' => $result['body'],
+                'error' => $result['error'],
+                'durationMs' => $result['durationMs'],
+                'answer' => $answer === null ? null : [
+                    'accepted' => $answer->accepted,
+                    'externalId' => $answer->externalId,
+                    'autologin' => $answer->autologin,
+                    'error' => $answer->error,
+                ],
+            ];
         });
     }
 

@@ -90,7 +90,15 @@ export interface CrmAnswer {
 export interface CrmPreview {
   push: RenderedRequest
   pull?: RenderedRequest
-  answer?: CrmAnswer
+}
+
+export interface CrmAdapterTestResult {
+  request: RenderedRequest
+  status: number | null
+  body: string
+  error: string
+  durationMs: number
+  answer: CrmAnswer | null
 }
 
 const STARTER_PUSH = {
