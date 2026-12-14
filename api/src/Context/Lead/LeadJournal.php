@@ -46,20 +46,89 @@ final readonly class LeadJournal
             UserRole::Admin => $this->leads->findByOrganization($organizationId),
         };
 
-        $emails = $this->emails($organizationId);
         $leadList = [];
         foreach ($leads as $lead) {
             $leadList[] = $lead;
         }
-        $overlay = $user->getRole() === UserRole::Admin
-            ? $this->liveInject->overlayByLeadUuids(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList))
-            : [];
-        $reasons = $this->reasons($leadList);
         $paid = match ($user->getRole()) {
             UserRole::Admin => $this->payouts->ofOrganization($organizationId),
             UserRole::Buyer => $this->payouts->ofOrganization($organizationId, $user->getId()),
             UserRole::Partner => [],
         };
+
+        return $this->rows($seat, $leadList, $this->emails($organizationId), $paid);
+    }
+
+    /**
+     * @return array{leads: list<array<string, mixed>>, total: int, reviewCount?: int, partners?: list<string>, affiliates?: list<string>}
+     */
+    public function pageForSeat(Seat $seat, LeadListQuery $query, string $partnerEmail, string $affiliateEmail): array
+    {
+        $user = $seat->getAccount();
+        $organizationId = $user->getOrganizationId();
+        $emails = $this->emails($organizationId);
+        $scope = $this->scopeOf($seat, $emails, $partnerEmail, $affiliateEmail);
+        $leadList = [];
+        $total = 0;
+        if ($scope !== null && ($seat->can(Permission::LeadsView) || !$query->searchesContacts())) {
+            foreach ($this->leads->listPage($scope, $query) as $lead) {
+                $leadList[] = $lead;
+            }
+            $total = $this->leads->listTotal($scope, $query);
+        }
+        $paid = $user->getRole() === UserRole::Partner
+            ? []
+            : $this->payouts->ofLeads(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList));
+
+        $page = ['leads' => $this->rows($seat, $leadList, $emails, $paid), 'total' => $total];
+        if ($user->getRole() === UserRole::Admin) {
+            $page['reviewCount'] = $this->leads->listTotal(new LeadScope($organizationId), new LeadListQuery(review: true));
+            $page['partners'] = $this->emailsOf($organizationId, UserRole::Partner);
+            $page['affiliates'] = $this->emailsOf($organizationId, UserRole::Buyer);
+        }
+
+        return $page;
+    }
+
+    /**
+     * @param array<string, string> $emails
+     */
+    private function scopeOf(Seat $seat, array $emails, string $partnerEmail, string $affiliateEmail): ?LeadScope
+    {
+        $user = $seat->getAccount();
+        $organizationId = $user->getOrganizationId();
+        if ($user->getRole() === UserRole::Buyer) {
+            return new LeadScope($organizationId, buyerId: $user->getId(), teamIds: $seat->unitId() === null ? null : $this->teamAssets->reachable($seat));
+        }
+        if ($user->getRole() === UserRole::Partner) {
+            $visible = $this->teamOrders->visibleOrderIds($seat);
+
+            return new LeadScope($organizationId, sellerId: $user->getId(), orderIds: $visible === null ? null : array_map('strval', array_keys($visible)));
+        }
+        $ids = array_flip($emails);
+        $sellerId = $partnerEmail === '' ? null : ($ids[$partnerEmail] ?? '');
+        $buyerId = $affiliateEmail === '' ? null : ($ids[$affiliateEmail] ?? '');
+        if ($sellerId === '' || $buyerId === '') {
+            return null;
+        }
+
+        return new LeadScope($organizationId, buyerId: $buyerId, sellerId: $sellerId);
+    }
+
+    /**
+     * @param list<Lead> $leadList
+     * @param array<string, string> $emails
+     * @param array<string, int> $paid
+     * @return list<array<string, mixed>>
+     */
+    private function rows(Seat $seat, array $leadList, array $emails, array $paid): array
+    {
+        $user = $seat->getAccount();
+        $organizationId = $user->getOrganizationId();
+        $overlay = $user->getRole() === UserRole::Admin
+            ? $this->liveInject->overlayByLeadUuids(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList))
+            : [];
+        $reasons = $this->reasons($leadList);
         $pricing = [];
         $rows = [];
         foreach ($leadList as $lead) {
@@ -77,6 +146,22 @@ final readonly class LeadJournal
         }
 
         return $rows;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function emailsOf(string $organizationId, UserRole $role): array
+    {
+        $emails = [];
+        foreach ($this->users->findByOrganization($organizationId) as $member) {
+            if ($member->getRole() === $role) {
+                $emails[] = $member->getEmail();
+            }
+        }
+        sort($emails);
+
+        return $emails;
     }
 
     /**

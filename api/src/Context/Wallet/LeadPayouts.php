@@ -21,6 +21,19 @@ final readonly class LeadPayouts
         );
     }
 
+    /**
+     * @param list<string> $leadUuids
+     * @return array<string, int> cents by lead uuid
+     */
+    public function ofLeads(array $leadUuids): array
+    {
+        if ($leadUuids === []) {
+            return [];
+        }
+
+        return $this->read('lead_uuid IN (' . implode(', ', array_fill(0, count($leadUuids), '?')) . ')', array_values($leadUuids));
+    }
+
     public function ofLead(string $leadUuid): ?int
     {
         return $this->read('lead_uuid = ?', [$leadUuid])[$leadUuid] ?? null;

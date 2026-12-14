@@ -47,6 +47,54 @@ export interface CabinetLead {
 
 export const HIDDEN_CONTACT = 'Hidden'
 
+export interface LeadListQuery {
+  page: number
+  perPage: number
+  from?: number
+  to?: number
+  review?: boolean
+  lead?: string
+  order?: string
+  verticals?: string[]
+  countries?: string[]
+  traffics?: string[]
+  statuses?: string[]
+  phone?: string
+  name?: string
+  email?: string
+  clientStatus?: string
+  deposit?: 'yes' | 'no' | null
+  partner?: string | null
+  affiliate?: string | null
+  sort?: string
+  direction?: 'asc' | 'desc'
+}
+
+export interface LeadListPage {
+  leads: CabinetLead[]
+  total: number
+  reviewCount?: number
+  partners?: string[]
+  affiliates?: string[]
+}
+
+function listParams(query: LeadListQuery): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === '' || value === false) {
+      continue
+    }
+    if (Array.isArray(value)) {
+      if (value.length > 0) {
+        params.set(key, value.join(','))
+      }
+      continue
+    }
+    params.set(key, value === true ? '1' : String(value))
+  }
+  return params.toString()
+}
+
 function withContacts(lead: CabinetLead): CabinetLead {
   return { ...lead, phone: lead.phone ?? '', email: lead.email ?? '' }
 }
@@ -93,5 +141,17 @@ export const useLeadStore = defineStore('leads', () => {
     }
   }
 
-  return { leads, counted, loading, error, load, loadOne }
+  async function loadPage(query: LeadListQuery): Promise<LeadListPage> {
+    const response = await api(`/leads?${listParams(query)}`)
+    if (response.status === 403) {
+      throw new Error('This session does not belong to an organization. The journal opens for an affiliate or a partner of this organization.')
+    }
+    if (!response.ok) {
+      throw new Error(`Failed to load leads: ${response.status}`)
+    }
+    const body = await response.json() as LeadListPage
+    return { ...body, leads: (body.leads ?? []).map(withContacts) }
+  }
+
+  return { leads, counted, loading, error, load, loadOne, loadPage }
 })

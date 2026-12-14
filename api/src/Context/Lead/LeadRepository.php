@@ -27,6 +27,30 @@ final readonly class LeadRepository
 {
     private const int UUID_BATCH = 1000;
 
+    private const array LIST_STATUSES = [
+        'new' => ['new'],
+        'in_stock' => ['in_stock'],
+        'sold' => ['sold', 'delivered', 'approved', 'rejected'],
+        'expired' => ['expired', 'removed'],
+    ];
+
+    private const array LIST_SORT = [
+        'vertical' => 'vertical',
+        'country' => 'country',
+        'trafficSource' => 'traffic_source',
+        'firstName' => 'first_name',
+        'lastName' => 'last_name',
+        'phone' => 'phone',
+        'email' => 'email',
+        'ip' => 'ip',
+        'buyerEmail' => 'buyer_id',
+        'sellerEmail' => 'seller_id',
+        'status' => 'status',
+        'clientStatus' => 'client_status',
+        'clientDeposit' => 'client_deposit',
+        'partnerDelivery' => 'is_delivered',
+    ];
+
     private const string SELECT_COLUMNS = 'uuid, organization_id, buyer_id, seller_id, ifNull(order_id, acceptance_id) AS order_id,
                     email, phone, first_name, last_name, country, traffic_source, age, gender,
                     ip, vertical, aff_sub, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
@@ -153,6 +177,137 @@ final readonly class LeadRepository
             'organization_id = :organization_id',
             ['organization_id' => $organizationId],
         );
+    }
+
+    /**
+     * @return Collection<int, Lead>
+     */
+    public function listPage(LeadScope $scope, LeadListQuery $query): Collection
+    {
+        if ($scope->isEmpty()) {
+            return new ArrayCollection([]);
+        }
+        $parameters = [];
+        $where = $this->listWhere($scope, $query, $parameters);
+        $rows = $this->clickhouse->query(
+            'SELECT ' . self::SELECT_COLUMNS . '
+             FROM leads FINAL
+             WHERE ' . $where . '
+             ORDER BY ' . $this->listOrder($query) . '
+             LIMIT ' . max(1, $query->limit) . ' OFFSET ' . max(0, $query->offset),
+            $parameters,
+        )->rows();
+
+        return new ArrayCollection(array_map($this->lead(...), $rows));
+    }
+
+    public function listTotal(LeadScope $scope, LeadListQuery $query): int
+    {
+        if ($scope->isEmpty()) {
+            return 0;
+        }
+        $parameters = [];
+        $where = $this->listWhere($scope, $query, $parameters);
+        $rows = $this->clickhouse->query(
+            'SELECT count() AS total FROM leads FINAL WHERE ' . $where,
+            $parameters,
+        )->rows();
+
+        return (int) ($rows[0]['total'] ?? 0);
+    }
+
+    /**
+     * @param array<string, string|list<string>> $parameters
+     */
+    private function listWhere(LeadScope $scope, LeadListQuery $query, array &$parameters): string
+    {
+        $parameters['organization_id'] = $scope->organizationId;
+        $where = ['organization_id = :organization_id'];
+        if ($scope->buyerId !== null) {
+            $where[] = 'buyer_id = :buyer_id';
+            $parameters['buyer_id'] = $scope->buyerId;
+        }
+        if ($scope->sellerId !== null) {
+            $where[] = 'seller_id = :seller_id';
+            $parameters['seller_id'] = $scope->sellerId;
+        }
+        if ($scope->teamIds !== null) {
+            $where[] = 'has(:team_ids, toString(team_id))';
+            $parameters['team_ids'] = $scope->teamIds;
+        }
+        if ($scope->orderIds !== null) {
+            $where[] = 'has(:order_ids, toString(order_id))';
+            $parameters['order_ids'] = $scope->orderIds;
+        }
+        if ($query->review) {
+            $where[] = "status = 'in_stock' AND preset_id IS NULL";
+        }
+        if ($query->from !== null) {
+            $where[] = "coalesce(sold_at, created_at) >= toDateTime64(:list_from, 6, 'UTC')";
+            $parameters['list_from'] = $this->format($query->from);
+        }
+        if ($query->to !== null) {
+            $where[] = "coalesce(sold_at, created_at) < toDateTime64(:list_to, 6, 'UTC')";
+            $parameters['list_to'] = $this->format($query->to);
+        }
+        $lists = ['verticals_in' => ['vertical', $query->verticals], 'countries_in' => ['country', $query->countries], 'traffics_in' => ['traffic_source', $query->traffics]];
+        foreach ($lists as $key => [$column, $values]) {
+            if ($values !== []) {
+                $where[] = 'has(:' . $key . ', ' . $column . ')';
+                $parameters[$key] = $values;
+            }
+        }
+        $statuses = [];
+        foreach ($query->statuses as $status) {
+            array_push($statuses, ...(self::LIST_STATUSES[$status] ?? []));
+        }
+        if ($query->statuses !== []) {
+            $where[] = 'has(:statuses_in, status)';
+            $parameters['statuses_in'] = $statuses === [] ? [''] : array_values(array_unique($statuses));
+        }
+        if ($query->deposit !== null) {
+            $where[] = ($query->deposit ? '' : 'NOT ') . "(client_deposit = 1 OR status = 'approved')";
+        }
+        $lead = $this->term($query->leadId, 'ld-');
+        if ($lead !== '') {
+            $where[] = "(positionCaseInsensitive(toString(uuid), :lead_q) > 0 OR positionCaseInsensitive(replaceAll(toString(uuid), '-', ''), :lead_q) > 0)";
+            $parameters['lead_q'] = $lead;
+        }
+        $order = $this->term($query->orderId, 'or-');
+        if ($order !== '') {
+            $where[] = "(positionCaseInsensitive(ifNull(toString(ifNull(order_id, acceptance_id)), ''), :order_q) > 0 OR positionCaseInsensitive(replaceAll(ifNull(toString(ifNull(order_id, acceptance_id)), ''), '-', ''), :order_q) > 0)";
+            $parameters['order_q'] = $order;
+        }
+        $texts = ['phone_q' => ['phone', $query->phone], 'name_q' => ["concat(first_name, ' ', last_name)", $query->name], 'email_q' => ['email', $query->email], 'client_q' => ['client_status', $query->clientStatus]];
+        foreach ($texts as $key => [$column, $value]) {
+            $term = $this->term($value, '');
+            if ($term !== '') {
+                $where[] = 'positionCaseInsensitiveUTF8(' . $column . ', :' . $key . ') > 0';
+                $parameters[$key] = $term;
+            }
+        }
+
+        return implode(' AND ', $where);
+    }
+
+    private function listOrder(LeadListQuery $query): string
+    {
+        $column = self::LIST_SORT[$query->sort] ?? null;
+        if ($column === null) {
+            return 'created_at DESC, uuid';
+        }
+
+        return $column . ($query->descending ? ' DESC' : ' ASC') . ', created_at DESC, uuid';
+    }
+
+    private function term(string $value, string $prefix): string
+    {
+        $term = trim(str_replace(':', '', $value));
+        if ($prefix !== '' && str_starts_with(strtolower($term), $prefix)) {
+            $term = substr($term, strlen($prefix));
+        }
+
+        return $term;
     }
 
     /**
