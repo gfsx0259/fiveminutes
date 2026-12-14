@@ -25,6 +25,8 @@ use Doctrine\Common\Collections\Collection;
 
 final readonly class LeadRepository
 {
+    private const int UUID_BATCH = 1000;
+
     private const string SELECT_COLUMNS = 'uuid, organization_id, buyer_id, seller_id, ifNull(order_id, acceptance_id) AS order_id,
                     email, phone, first_name, last_name, country, traffic_source, age, gender,
                     ip, vertical, aff_sub, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
@@ -608,11 +610,12 @@ final readonly class LeadRepository
      */
     public function findByUuids(array $uuids): Collection
     {
-        if ($uuids === []) {
-            return new ArrayCollection([]);
+        $found = [];
+        foreach (array_chunk(array_values(array_unique($uuids)), self::UUID_BATCH) as $batch) {
+            array_push($found, ...$this->select('has(:uuids, toString(uuid))', ['uuids' => $batch])->toArray());
         }
 
-        return $this->select('has(:uuids, toString(uuid))', ['uuids' => array_values(array_unique($uuids))]);
+        return new ArrayCollection($found);
     }
 
     /**
