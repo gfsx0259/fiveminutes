@@ -167,7 +167,7 @@ final readonly class FundsDesk
             'requests' => array_map(
                 fn (array $row): array => [
                     ...$row,
-                    'account' => isset($accounts[$request->getAccountId()])
+                    'account' => isset($accounts[$row['accountId']])
                         ? ['id' => $row['accountId'], 'email' => $accounts[$row['accountId']]['email'], 'role' => $accounts[$row['accountId']]['role']]
                         : ['id' => $row['accountId'], 'email' => '', 'role' => ''],
                 ],

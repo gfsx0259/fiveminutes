@@ -55,12 +55,9 @@
         The platform keeps this percent of the catalog price on each lead. The partner pays the catalog price, the affiliate gets the catalog price minus the fee.
       </p>
       <div class="settings__markup">
-        <UiField label="Platform fee, %" class="settings__field">
+        <UiField label="Platform fee, %" class="settings__field" :hint="markupExampleHint">
           <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
         </UiField>
-        <p class="settings__markup-note">
-          Example: catalog $1.00 → the partner pays $1.00, the affiliate gets ${{ markupExample }}, the platform keeps ${{ feeExample }}.
-        </p>
       </div>
       <p v-if="markupError" class="settings__error">{{ markupError }}</p>
     </UiTableCard>
@@ -194,16 +191,11 @@ const markupDisplay = computed(() => {
   const n = Number(markupPercent.value)
   return Number.isFinite(n) ? String(n) : '—'
 })
-const feeExample = computed(() => {
+const markupExampleHint = computed(() => {
   const fee = Number(markupPercent.value)
-  return Number.isFinite(fee) ? (fee / 100).toFixed(2) : '0.10'
-})
-const markupExample = computed(() => {
-  const fee = Number(markupPercent.value)
-  if (!Number.isFinite(fee)) {
-    return '1.00'
-  }
-  return (1 * (100 - fee) / 100).toFixed(2)
+  const kept = Number.isFinite(fee) ? (fee / 100).toFixed(2) : '0.10'
+  const affiliate = Number.isFinite(fee) ? ((100 - fee) / 100).toFixed(2) : '1.00'
+  return `Example: catalog $1.00 → the partner pays $1.00, the affiliate gets $${affiliate}, the platform keeps $${kept}.`
 })
 
 const globalStatus = computed(() => {
@@ -585,22 +577,13 @@ onUnmounted(() => {
 }
 
 .settings__markup {
-  align-items: flex-end;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px 18px;
 }
 
 .settings__field {
   flex: 0 0 auto;
   min-width: 11rem;
   width: 11rem;
-}
-
-.settings__markup-note {
-  color: var(--lm-muted);
-  font-size: 13px;
-  margin: 0 0 6px;
 }
 
 .settings__error {

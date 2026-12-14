@@ -1057,7 +1057,12 @@ function leadCanConvert(lead: CabinetLead): boolean {
 }
 
 function canCreatePreset(lead: CabinetLead): boolean {
-  return isAdmin.value && lead.status === 'in_stock' && !lead.presetId && Boolean(lead.vertical)
+  // Review queue only — not on All leads, even if a row still has an empty preset_id.
+  return isAdmin.value
+    && leadScope.value === 'review'
+    && lead.status === 'in_stock'
+    && !lead.presetId
+    && Boolean(lead.vertical)
 }
 
 function openCreatePreset(lead: CabinetLead): void {

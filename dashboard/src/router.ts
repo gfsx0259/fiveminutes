@@ -130,7 +130,7 @@ const ROLE_PAGES: [string, string[]][] = [
   ['/offers', ['admin']],
   ['/settings', ['admin']],
   ['/demands', ['buyer']],
-  ['/integration', ['partner', 'buyer']],
+  ['/integration', ['partner', 'buyer', 'admin']],
   ['/stock', ['partner', 'admin']],
   ['/orders', ['partner', 'admin']],
   ['/reports', ['partner', 'admin']],

@@ -3,7 +3,10 @@
     class="ui-field"
     :class="{ 'ui-field--icon': hasIcon, 'ui-field--error': Boolean(error) }"
   >
-    <span class="ui-field__label">{{ label }}</span>
+    <div class="ui-field__label-row">
+      <span class="ui-field__label">{{ label }}</span>
+      <UiHint v-if="hint" :text="hint" :size="14" />
+    </div>
     <div class="ui-field__control">
       <span v-if="$slots.icon" class="ui-field__icon" aria-hidden="true"><slot name="icon" /></span>
       <v-icon v-else-if="icon" class="ui-field__icon" :icon="icon" size="18" />
@@ -15,9 +18,11 @@
 
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
+import UiHint from '@/components/ui/UiHint.vue'
 
 const props = defineProps<{
   label: string
+  hint?: string
   icon?: string
   error?: string
 }>()
@@ -34,6 +39,13 @@ const hasIcon = computed(() => Boolean(props.icon || slots.icon))
   min-width: 0;
   overflow: visible;
   padding: 2px 1px;
+}
+
+.ui-field__label-row {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
 }
 
 .ui-field__label {

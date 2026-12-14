@@ -2,7 +2,7 @@
   <div class="integration-page" data-inspect="integration.page">
     <div class="page-head">
       <div>
-        <h1>Integration</h1>
+        <h1>{{ heading }}</h1>
         <p>{{ intro }}</p>
       </div>
       <div v-if="!stacked && tab === 'subscribe'" id="integration-actions" />
@@ -55,16 +55,20 @@ type TabId = 'send' | 'subscribe'
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
+const role = computed(() => session.payload?.user?.role)
+const isAdmin = computed(() => role.value === 'admin')
 
 /** A partner has two things here, a CRM and postbacks: both fit one page, so there are no tabs. */
-const stacked = computed(() => session.payload?.user?.role === 'partner' && session.can('leads.manage'))
+const stacked = computed(() => role.value === 'partner' && session.can('leads.manage'))
 
 const tabs = computed(() => {
   const items: { title: string, value: TabId }[] = []
-  if (session.payload?.user?.role === 'buyer' && session.can('integration.manage')) items.push({ title: 'Send lead', value: 'send' })
+  if (role.value === 'buyer' && session.can('integration.manage')) items.push({ title: 'Send lead', value: 'send' })
   if (session.can('leads.manage')) items.push({ title: 'Subscribe', value: 'subscribe' })
   return items
 })
+
+const heading = computed(() => (isAdmin.value ? 'Postbacks' : 'Integration'))
 
 const tab = computed<TabId>({
   get: () => {
@@ -81,7 +85,7 @@ const intro = computed(() => {
   if (stacked.value) {
     return 'Connect external platforms'
   }
-  if (tab.value === 'subscribe') {
+  if (isAdmin.value || tab.value === 'subscribe') {
     return 'Get a call to your tracker or CRM when something happens to a lead.'
   }
   return 'Deliver leads to your offers by API, postback, or CSV. One key covers every offer.'

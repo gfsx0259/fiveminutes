@@ -397,11 +397,11 @@ watch(
 
 const headers = computed(() => {
   const base: { title: string; key: string; sortable?: boolean; align?: 'end'; width?: number }[] = [
+    { title: 'Vertical', key: 'vertical' },
     { title: 'Country', key: 'country' },
     { title: 'Traffic', key: 'trafficSource' },
     { title: 'Age', key: 'age' },
     { title: 'Gender', key: 'gender' },
-    { title: 'Vertical', key: 'vertical' },
     { title: 'Model', key: 'paymentModel' },
     { title: 'Declared CR', key: 'cr' },
     { title: 'Price', key: 'basePriceCents' },
