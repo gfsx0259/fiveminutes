@@ -217,6 +217,31 @@ final readonly class LeadRepository
     }
 
     /**
+     * Uuid list for bulk actions under the same filters as the journal page.
+     *
+     * @return list<string>
+     */
+    public function listUuids(LeadScope $scope, LeadListQuery $query, int $limit): array
+    {
+        if ($scope->isEmpty()) {
+            return [];
+        }
+        $limit = max(1, $limit);
+        $parameters = [];
+        $where = $this->listWhere($scope, $query, $parameters);
+        $rows = $this->clickhouse->query(
+            'SELECT toString(uuid) AS uuid
+             FROM leads FINAL
+             WHERE ' . $where . '
+             ORDER BY ' . $this->listOrder($query) . '
+             LIMIT ' . $limit,
+            $parameters,
+        )->rows();
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['uuid'], $rows));
+    }
+
+    /**
      * @param array<string, string|list<string>> $parameters
      */
     private function listWhere(LeadScope $scope, LeadListQuery $query, array &$parameters): string
@@ -230,6 +255,22 @@ final readonly class LeadRepository
         if ($scope->sellerId !== null) {
             $where[] = 'seller_id = :seller_id';
             $parameters['seller_id'] = $scope->sellerId;
+        }
+        if ($scope->buyerIds !== null) {
+            $where[] = 'has(:buyer_ids, toString(buyer_id))';
+            $parameters['buyer_ids'] = $scope->buyerIds;
+        }
+        if ($scope->sellerIds !== null) {
+            $where[] = 'has(:seller_ids, toString(seller_id))';
+            $parameters['seller_ids'] = $scope->sellerIds;
+        }
+        if ($scope->excludeBuyerIds !== null && $scope->excludeBuyerIds !== []) {
+            $where[] = 'NOT has(:exclude_buyer_ids, toString(buyer_id))';
+            $parameters['exclude_buyer_ids'] = $scope->excludeBuyerIds;
+        }
+        if ($scope->excludeSellerIds !== null && $scope->excludeSellerIds !== []) {
+            $where[] = 'NOT has(:exclude_seller_ids, toString(seller_id))';
+            $parameters['exclude_seller_ids'] = $scope->excludeSellerIds;
         }
         if ($scope->teamIds !== null) {
             $where[] = 'has(:team_ids, toString(team_id))';
@@ -286,8 +327,65 @@ final readonly class LeadRepository
                 $parameters[$key] = $term;
             }
         }
+        foreach ($query->search as $index => $clause) {
+            $part = $this->searchClauseWhere($clause, $index, $parameters);
+            if ($part !== null) {
+                $where[] = $part;
+            }
+        }
 
         return implode(' AND ', $where);
+    }
+
+    /**
+     * @param array<string, string|list<string>> $parameters
+     */
+    private function searchClauseWhere(LeadSearchClause $clause, int $index, array &$parameters): ?string
+    {
+        if (in_array($clause->field, ['partner', 'affiliate'], true)) {
+            return null;
+        }
+        $column = match ($clause->field) {
+            'phone' => 'phone',
+            'email' => 'email',
+            'first_name' => 'first_name',
+            'last_name' => 'last_name',
+            'name' => "concat(first_name, ' ', last_name)",
+            'ip' => 'ip',
+            'traffic_source' => 'traffic_source',
+            'client_status' => 'client_status',
+            default => null,
+        };
+        if ($column === null) {
+            return null;
+        }
+        $key = 'search_' . $index;
+        if ($clause->operator === 'contains') {
+            $term = $this->term($clause->value, '');
+            if ($term === '') {
+                return null;
+            }
+            $parameters[$key] = $term;
+
+            return 'positionCaseInsensitiveUTF8(' . $column . ', :' . $key . ') > 0';
+        }
+        if ($clause->operator === 'prefix') {
+            $term = $this->term($clause->value, '');
+            if ($term === '') {
+                return null;
+            }
+            $parameters[$key] = $term;
+
+            return 'startsWithUTF8(lowerUTF8(' . $column . '), lowerUTF8(:' . $key . '))';
+        }
+        $values = $clause->values();
+        if ($values === []) {
+            return null;
+        }
+        $parameters[$key] = array_map(strtolower(...), $values);
+        $expr = 'has(:' . $key . ', lowerUTF8(toString(' . $column . ')))';
+
+        return $clause->operator === 'not_in' ? 'NOT ' . $expr : $expr;
     }
 
     private function listOrder(LeadListQuery $query): string
@@ -567,6 +665,163 @@ final readonly class LeadRepository
         }
 
         return $out;
+    }
+
+    /**
+     * Soft-expire every in_stock lead at or past the shelf horizon (status → expired).
+     * ReplacingMergeTree keeps the row; stock queries only see status = in_stock.
+     */
+    public function expireInStockPastHorizon(string $organizationId, int $horizonMinutes): int
+    {
+        if ($horizonMinutes < 1) {
+            throw new InvalidArgumentException('horizonMinutes must be at least 1');
+        }
+        $age = "dateDiff('minute', created_at, now())";
+        $params = [
+            'organization_id' => $organizationId,
+            'status' => LeadStatus::InStock->value,
+            'horizon' => $horizonMinutes,
+            'expired_status' => LeadStatus::Expired->value,
+        ];
+        $where = 'organization_id = :organization_id
+               AND status = :status
+               AND is_test = 0
+               AND ' . $age . ' >= :horizon';
+        $rows = $this->clickhouse->query(
+            'SELECT count() AS n FROM leads FINAL WHERE ' . $where,
+            $params,
+        )->rows();
+        $count = (int) ($rows[0]['n'] ?? 0);
+        if ($count < 1) {
+            return 0;
+        }
+        $this->clickhouse->execute(
+            'INSERT INTO leads (
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            )
+            SELECT
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, :expired_status, price_cents, created_at, now64(6, \'UTC\'), sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            FROM leads FINAL
+            WHERE ' . $where,
+            $params,
+        );
+
+        return $count;
+    }
+
+    /**
+     * Which of the given UUIDs are still in_stock and at or past the shelf horizon.
+     *
+     * @param list<string> $uuids
+     * @return list<string>
+     */
+    public function inStockUuidsPastHorizon(string $organizationId, array $uuids, int $horizonMinutes): array
+    {
+        if ($horizonMinutes < 1 || $uuids === []) {
+            return [];
+        }
+        $ids = [];
+        foreach ($uuids as $uuid) {
+            if (!is_string($uuid)) {
+                continue;
+            }
+            $uuid = strtolower(trim($uuid));
+            if ($uuid !== '') {
+                $ids[$uuid] = $uuid;
+            }
+        }
+        $ids = array_values($ids);
+        if ($ids === []) {
+            return [];
+        }
+        $age = "dateDiff('minute', created_at, now())";
+        $rows = $this->clickhouse->query(
+            'SELECT toString(uuid) AS uuid
+             FROM leads FINAL
+             WHERE organization_id = :organization_id
+               AND status = :status
+               AND is_test = 0
+               AND has(:uuids, toString(uuid))
+               AND ' . $age . ' >= :horizon',
+            [
+                'organization_id' => $organizationId,
+                'status' => LeadStatus::InStock->value,
+                'uuids' => $ids,
+                'horizon' => $horizonMinutes,
+            ],
+        )->rows();
+
+        return array_values(array_map(static fn (array $row): string => (string) $row['uuid'], $rows));
+    }
+
+    /**
+     * Soft-expire selected in_stock leads (status → expired).
+     * ReplacingMergeTree keeps the row; stock queries only see status = in_stock.
+     *
+     * @param list<string> $uuids
+     * @return int expired lead count
+     */
+    public function expireInStockByUuids(string $organizationId, array $uuids): int
+    {
+        $ids = [];
+        foreach ($uuids as $uuid) {
+            if (!is_string($uuid)) {
+                continue;
+            }
+            $uuid = strtolower(trim($uuid));
+            if ($uuid !== '') {
+                $ids[$uuid] = $uuid;
+            }
+        }
+        $ids = array_values($ids);
+        if ($ids === []) {
+            return 0;
+        }
+        $params = [
+            'organization_id' => $organizationId,
+            'uuids' => $ids,
+            'status' => LeadStatus::InStock->value,
+            'expired_status' => LeadStatus::Expired->value,
+        ];
+        $where = 'organization_id = :organization_id
+               AND status = :status
+               AND has(:uuids, toString(uuid))';
+        $rows = $this->clickhouse->query(
+            'SELECT count() AS n FROM leads FINAL WHERE ' . $where,
+            $params,
+        )->rows();
+        $count = (int) ($rows[0]['n'] ?? 0);
+        if ($count < 1) {
+            return 0;
+        }
+        $this->clickhouse->execute(
+            'INSERT INTO leads (
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            )
+            SELECT
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, :expired_status, price_cents, created_at, now64(6, \'UTC\'), sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            FROM leads FINAL
+            WHERE ' . $where,
+            $params,
+        );
+
+        return $count;
     }
 
     /**

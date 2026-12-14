@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Api\Form;
 
 use App\Context\Lead\LeadListQuery;
+use App\Context\Lead\LeadSearchClause;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Input\Http\AbstractInput;
@@ -54,6 +55,9 @@ final class LeadListForm extends AbstractInput
         public readonly string $partner = '',
         #[Length(max: 255, greaterThanMaxMessage: 'Affiliate must be 255 characters or fewer')]
         public readonly string $affiliate = '',
+        /** JSON list of {field, op|operator, value} for the universal search row. */
+        #[Length(max: 8000, greaterThanMaxMessage: 'Search is too long')]
+        public readonly string $search = '',
         #[Regex(pattern: '/^[a-zA-Z]*$/', message: 'Sort must be a column name')]
         public readonly string $sort = '',
         #[In(values: ['', 'asc', 'desc'], message: 'Direction must be asc or desc')]
@@ -84,6 +88,7 @@ final class LeadListForm extends AbstractInput
             email: $this->email,
             clientStatus: $this->clientStatus,
             deposit: $this->deposit === '' ? null : $this->deposit === 'yes',
+            search: $this->searchClauses(),
             sort: $this->sort,
             descending: $this->direction === 'desc',
         );
@@ -97,6 +102,24 @@ final class LeadListForm extends AbstractInput
     public function affiliate(): string
     {
         return trim($this->affiliate);
+    }
+
+    /**
+     * @return list<LeadSearchClause>
+     */
+    public function searchClauses(): array
+    {
+        $raw = trim($this->search);
+        if ($raw === '') {
+            return [];
+        }
+        try {
+            $decoded = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return [];
+        }
+
+        return LeadSearchClause::listFrom($decoded);
     }
 
     private function moment(int $milliseconds): ?DateTimeImmutable

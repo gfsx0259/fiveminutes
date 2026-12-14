@@ -75,7 +75,15 @@
 
     <div class="admin-stock__grid">
       <StockSuppliers :rows="quality" :old-from="oldFrom" />
-      <UiCard title="Who could buy the leads leaving soon" subtitle="Partner matching for leaving leads comes next — lots and age already use live stock." />
+      <UiCard title="Who could buy the leads leaving soon" subtitle="Partner matching for leaving leads comes next — lots and age already use live stock.">
+        <UiEmpty
+          icon="mdi-account-multiple-outline"
+          title="No partner matches yet"
+          text="When leads are leaving soon, matching partners for those lots will show up here."
+          compact
+          plain
+        />
+      </UiCard>
     </div>
 
     <UiTableCard :title="`Lots · ${filtered.length.toLocaleString('en-US')}`">

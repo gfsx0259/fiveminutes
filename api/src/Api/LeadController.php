@@ -7,9 +7,11 @@ namespace App\Api;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Api\Form\LeadBulkSelectionForm;
 use App\Api\Form\LeadListForm;
 use App\Api\Form\LeadRejectForm;
 use App\Context\Lead\Intake;
+use App\Context\Lead\LeadBulkDesk;
 use App\Context\Lead\LeadConversionDesk;
 use App\Context\Lead\LeadCsv;
 use App\Context\Lead\LeadJournal;
@@ -35,6 +37,7 @@ final readonly class LeadController
         private Intake $intake,
         private LeadJournal $journal,
         private LeadConversionDesk $conversions,
+        private LeadBulkDesk $bulk,
         private CurrentUser $currentUser,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
@@ -155,6 +158,30 @@ final readonly class LeadController
         }
 
         return $this->responses->createResponse(['lead' => $lead]);
+    }
+
+    public function bulkCancelInject(LeadBulkSelectionForm $form): ResponseInterface
+    {
+        try {
+            $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
+            $result = $this->bulk->cancelInject($seat, $form->selection());
+        } catch (Throwable $exception) {
+            return $this->conversionFailure($exception);
+        }
+
+        return $this->responses->createResponse($result);
+    }
+
+    public function bulkHideStock(LeadBulkSelectionForm $form): ResponseInterface
+    {
+        try {
+            $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
+            $result = $this->bulk->hideFromStock($seat, $form->selection());
+        } catch (Throwable $exception) {
+            return $this->conversionFailure($exception);
+        }
+
+        return $this->responses->createResponse($result);
     }
 
     public function approve(): ResponseInterface

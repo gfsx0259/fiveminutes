@@ -151,23 +151,24 @@
           {{ item.supplied }} / {{ item.volume }}
         </template>
         <template #item.presetCr="{ item }">
-          <span class="offer-cr">{{ item.presetCr }}%</span>
+          <StatusChip status="cr" :label="`${item.presetCr}%`" :tone="crTone(item.presetCr)" />
         </template>
         <template #item.buyerCr="{ item }">
-          <v-tooltip v-if="item.buyerDecided > 0" location="top">
+          <v-tooltip v-if="item.buyerDecided > 0 && item.buyerCr != null" location="top">
             <template #activator="{ props: tip }">
-              <span
-                v-bind="tip"
-                class="offer-cr"
-                :class="buyerCrClass(item)"
-              >{{ item.buyerCr ?? '—' }}%</span>
+              <span v-bind="tip" class="offer-cr-chip">
+                <StatusChip status="cr" :label="`${item.buyerCr}%`" :tone="crTone(item.buyerCr)" />
+              </span>
             </template>
             <span>
               {{ item.buyerApproved }} approved · {{ item.buyerRejected }} rejected · {{ item.buyerWaiting }} waiting
               ({{ item.buyerSold }} sold)
             </span>
           </v-tooltip>
-          <span v-else class="offer-cr offer-cr--empty">—</span>
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
+        <template v-if="isAdmin" #item.buyerEmail="{ item }">
+          <AccountCell :account-id="item.buyerId" :name="item.buyerEmail" icon="mdi-account-outline" />
         </template>
         <template #item.moderate="{ item }">
           <div v-if="isAdmin && item.status === 'pending'" class="order-actions">
@@ -203,12 +204,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AccountCell from '@/components/AccountCell.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import OfferFormDialog from '@/components/OfferFormDialog.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import { crTone } from '@/crTone'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
@@ -338,18 +341,18 @@ watch(
 )
 
 const headers = computed(() => {
-  const rows: { title: string; key: string; sortable?: boolean; align?: 'start' | 'center' | 'end' }[] = [
+  const rows: { title: string; key: string; sortable?: boolean; align?: 'start' | 'center' | 'end'; width?: number }[] = [
     { title: 'Vertical', key: 'vertical' },
     { title: 'Traffic', key: 'trafficSource' },
     { title: 'Geo', key: 'geo' },
-    { title: 'Date', key: 'when' },
-    { title: 'Status', key: 'status' },
-    { title: 'Supplied', key: 'supplied', align: 'end' },
-    { title: 'Preset CR', key: 'presetCr', align: 'end' },
+    { title: 'Date', key: 'when', width: 108 },
+    { title: 'Status', key: 'status', width: 112 },
+    { title: 'Supplied', key: 'supplied', align: 'end', width: 100 },
+    { title: 'Preset CR', key: 'presetCr', align: 'center', width: 112 },
   ]
   if (isAdmin.value) {
     rows.push(
-      { title: 'Affiliate CR', key: 'buyerCr', align: 'end' },
+      { title: 'Affiliate CR', key: 'buyerCr', align: 'center', width: 112 },
       { title: 'Affiliate', key: 'buyerEmail' },
     )
   }
@@ -362,29 +365,15 @@ const headers = computed(() => {
     vertical: 100,
     trafficSource: 124,
     geo: 112,
-    when: 112,
-    status: 100,
+    when: 108,
+    status: 112,
     supplied: 100,
-    presetCr: 100,
-    buyerCr: 100,
-    buyerEmail: 160,
+    presetCr: 112,
+    buyerCr: 112,
+    buyerEmail: 200,
     moderate: 168,
   })
 })
-
-function buyerCrClass(item: OfferRow): string {
-  if (item.buyerCr == null) {
-    return 'offer-cr--empty'
-  }
-  const delta = item.buyerCr - item.presetCr
-  if (delta >= 0) {
-    return 'offer-cr--ok'
-  }
-  if (delta >= -5) {
-    return 'offer-cr--warn'
-  }
-  return 'offer-cr--bad'
-}
 
 function resetFilters(): void {
   filterStatuses.value = []
@@ -536,26 +525,8 @@ onMounted(() => {
   min-width: 0;
 }
 
-.offer-cr {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.offer-cr--empty {
-  color: var(--lm-muted);
-  font-weight: 500;
-}
-
-.offer-cr--ok {
-  color: #0f7a45;
-}
-
-.offer-cr--warn {
-  color: #a15c00;
-}
-
-.offer-cr--bad {
-  color: #b42318;
+.offer-cr-chip {
+  display: inline-flex;
 }
 
 @media (max-width: 1100px) {

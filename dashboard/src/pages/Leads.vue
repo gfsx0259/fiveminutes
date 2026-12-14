@@ -81,36 +81,22 @@
           <UiLabeledField label="Country">
             <CountryMultiSelect v-model="filterCountries" />
           </UiLabeledField>
-          <UiLabeledField label="Traffic source">
+          <UiLabeledField label="Status">
             <UiSelect
-              v-model="filterTraffics"
-              :items="trafficSources"
-              placeholder="All sources"
-              empty-label="All sources"
+              v-model="filterStatuses"
+              :items="statusFilterItems"
+              placeholder="All statuses"
+              empty-label="All statuses"
               multiple
               clearable
-            >
-              <template #value="{ items }">
-                <span v-if="items.length === 0" class="stock-select__placeholder">All sources</span>
-                <span v-else class="stock-select-picks">
-                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
-                    <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="14" />
-                    {{ item.title }}
-                  </span>
-                </span>
-              </template>
-              <template #option="{ item }">
-                <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="16" />
-                <span>{{ item.title }}</span>
-              </template>
-            </UiSelect>
+            />
           </UiLabeledField>
         </div>
       </div>
       <div
         v-show="filterPanelCompact || advancedOpen"
         class="leads-filters__advanced"
-        :class="{ 'leads-filters__advanced--partner': isPartner, 'leads-filters__advanced--admin': isAdmin }"
+        :class="{ 'leads-filters__advanced--partner': isPartner, 'leads-filters__advanced--search': !isPartner }"
       >
         <template v-if="isPartner">
           <UiLabeledField label="Status">
@@ -181,30 +167,13 @@
             </UiSelect>
           </UiLabeledField>
         </template>
-        <template v-else>
-          <UiLabeledField v-if="isAdmin" label="Partner">
-            <UiSelect v-model="filterPartner" :items="partnerFilterItems" placeholder="Any partner" empty-label="Any partner" searchable search-placeholder="Search partner" clearable />
-          </UiLabeledField>
-          <UiLabeledField v-if="isAdmin" label="Affiliate">
-            <UiSelect v-model="filterAffiliate" :items="affiliateFilterItems" placeholder="Any affiliate" empty-label="Any affiliate" searchable search-placeholder="Search affiliate" clearable />
-          </UiLabeledField>
-          <UiLabeledField label="Phone">
-            <UiInput v-model="filterPhone" placeholder="Contains…" />
-          </UiLabeledField>
-          <UiLabeledField label="Email">
-            <UiInput v-model="filterEmail" placeholder="Contains…" />
-          </UiLabeledField>
-          <UiLabeledField label="Status">
-            <UiSelect
-              v-model="filterStatuses"
-              :items="statusFilterItems"
-              placeholder="All statuses"
-              empty-label="All statuses"
-              multiple
-              clearable
-            />
-          </UiLabeledField>
-        </template>
+        <LeadSearch
+          v-else
+          v-model="searchRules"
+          :admin="isAdmin"
+          :partner-choices="partnerChoices"
+          :affiliate-choices="affiliateChoices"
+        />
       </div>
       <div class="leads-filters__bar">
         <PeriodPicker
@@ -224,7 +193,7 @@
             :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
             @click="advancedOpen = !advancedOpen"
           >
-            More filters
+            {{ isPartner ? 'More filters' : 'Universal search' }}
             <span v-if="advancedFiltersCount > 0" class="leads-filters__badge">{{ advancedFiltersCount }}</span>
           </UiButton>
           <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
@@ -252,7 +221,58 @@
           @export="exportCsv"
         />
       </template>
+
+      <div v-if="isAdmin && selectionActive" class="leads-bulk">
+        <span class="leads-bulk__text">
+          <template v-if="selectAllMatching">
+            <b>{{ total.toLocaleString('en-US') }}</b> matching filters
+          </template>
+          <template v-else>
+            <b>{{ selected.length }}</b> selected on this page
+            <button
+              v-if="canSelectAllMatching"
+              type="button"
+              class="leads-bulk__link"
+              @click="selectAllMatching = true"
+            >
+              Select all {{ total.toLocaleString('en-US') }} matching filters
+            </button>
+          </template>
+        </span>
+        <div class="leads-bulk__actions">
+          <UiButton variant="ghost" @click="clearSelection">Clear</UiButton>
+          <UiButton
+            v-if="session.can('reports.export')"
+            variant="outline"
+            icon="mdi-download"
+            :loading="bulkBusy === 'export'"
+            @click="exportSelected"
+          >
+            Export
+          </UiButton>
+          <UiButton
+            v-if="selectAllMatching || selectedScheduledCount > 0"
+            variant="outline"
+            icon="mdi-timer-cancel-outline"
+            :loading="bulkBusy === 'cancel'"
+            @click="bulkCancelInject"
+          >
+            {{ selectAllMatching ? 'Cancel inject' : `Cancel inject (${selectedScheduledCount})` }}
+          </UiButton>
+          <UiButton
+            v-if="selectAllMatching || selectedInStockCount > 0"
+            variant="outline"
+            icon="mdi-eye-off-outline"
+            :loading="bulkBusy === 'hide'"
+            @click="bulkHideStock"
+          >
+            {{ selectAllMatching ? 'Hide from stock' : `Hide from stock (${selectedInStockCount})` }}
+          </UiButton>
+        </div>
+      </div>
+
       <UiDataTable
+        v-model="selectedModel"
         v-model:sort-by="sortBy"
         :page="1"
         :items-per-page="itemsPerPage"
@@ -262,6 +282,7 @@
         :loading="listLoading"
         :items-per-page-options="[100, 200, 500]"
         item-value="uuid"
+        :show-select="isAdmin"
         hover
         fixed-header
         class="lead-table"
@@ -304,19 +325,28 @@
         <template #item.ip="{ item }">
           <span class="lead-ip">{{ item.ip || '—' }}</span>
         </template>
+        <template v-if="isAdmin" #item.buyerEmail="{ item }">
+          <AccountCell :account-id="item.buyerId" :name="item.buyerEmail" icon="mdi-account-outline" />
+        </template>
+        <template v-if="isAdmin" #item.sellerEmail="{ item }">
+          <AccountCell :account-id="item.sellerId" :name="item.sellerEmail" />
+        </template>
         <template #item.liveInject="{ item }">
-          <div v-if="item.liveInjectStatus" class="lead-inject">
-            <StatusChip
-              :status="item.liveInjectStatus"
-              :title="liveInjectHint(item)"
-            />
-            <span
-              v-if="item.liveInjectStatus === 'scheduled' && item.liveInjectDueAt"
-              class="lead-inject__due text-medium-emphasis"
-            >
-              {{ stamp(item.liveInjectDueAt) }}
-            </span>
-          </div>
+          <StatusChip
+            v-if="item.liveInjectStatus"
+            :status="item.liveInjectStatus"
+            :label="liveInjectLabel(item)"
+            :title="liveInjectHint(item)"
+          />
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
+        <template v-if="!isPartner" #item.shelfAge="{ item }">
+          <span
+            v-if="item.status === 'in_stock'"
+            class="lead-age"
+            :style="{ color: shelfAgeTone(item).color }"
+            :title="shelfAgeTone(item).hint"
+          >{{ shelfAgeTone(item).label }}</span>
           <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.status="{ item }">
@@ -495,11 +525,19 @@ import { allowExport } from '@/exports'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiPost } from '@/api'
+import AccountCell from '@/components/AccountCell.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
 import LeadDetailDialog from '@/components/LeadDetailDialog.vue'
+import LeadSearch from '@/components/LeadSearch.vue'
 import ReviewPresetDialog from '@/components/ReviewPresetDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
+import {
+  decodeLeadSearch,
+  encodeLeadSearch,
+  type LeadSearchChoice,
+  type LeadSearchRule,
+} from '@/leadSearch'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
@@ -518,8 +556,16 @@ import { copyTextFromExportCell } from '@/tableCellCopy'
 import { useCompactTableActions, useFilterPanelCollapse } from '@/viewport'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showErrorToast, showToast } from '@/composables/useToast'
+import { confirmAction } from '@/composables/useConfirm'
 import { askAdminApprove, askRequestAgain, canRequestAgain, requestAgain } from '@/leadActions'
 import { downloadCsv } from '@/csv'
+import {
+  DEFAULT_POLICY,
+  minutesText,
+  policyFromApi,
+  segmentsOf,
+  type AgeSegment,
+} from '@/components/admin/stock/stockView'
 import {
   trafficColor,
   trafficIcon,
@@ -592,6 +638,7 @@ const filterClientStatus = ref('')
 const filterDeposit = ref<'yes' | 'no' | null>(null)
 const filterPartner = ref<string | null>(null)
 const filterAffiliate = ref<string | null>(null)
+const searchRules = ref<LeadSearchRule[]>([])
 /** The date a lead was bought on; the last week by default, null is "all time". */
 const period = ref<PeriodChoice | null>(defaultPeriod())
 const periodModel = computed<PeriodChoice>(() => period.value ?? defaultPeriod())
@@ -619,20 +666,7 @@ const advancedFiltersCount = computed(() => {
       + filterVerticals.value.length
       + filterTraffics.value.length
   }
-  let count = filterStatuses.value.length
-  if (filterPartner.value) {
-    count += 1
-  }
-  if (filterAffiliate.value) {
-    count += 1
-  }
-  if (filterPhone.value.trim() !== '') {
-    count += 1
-  }
-  if (filterEmail.value.trim() !== '') {
-    count += 1
-  }
-  return count
+  return searchRules.value.length
 })
 
 const activeFilterCount = computed(() => (
@@ -668,7 +702,7 @@ const leadLine = computed(() => {
   return line
 })
 
-const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'] as const
+const LEADS_FILTER_QUERY_KEYS = ['view', 'order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'fs', 'per', 'tz'] as const
 
 function filterQuery(): Record<string, string> {
   return leadsTableShareToQuery({
@@ -683,6 +717,7 @@ function filterQuery(): Record<string, string> {
     email: filterEmail.value,
     clientStatus: filterClientStatus.value,
     deposit: filterDeposit.value,
+    search: encodeLeadSearch(searchRules.value),
     period: periodToToken(period.value),
     timeZone: zone.value,
   })
@@ -721,6 +756,7 @@ function applyLeadsTableShareLink(): void {
     email: '',
     clientStatus: '',
     deposit: null as 'yes' | 'no' | null,
+    search: '',
     period: '',
     timeZone: '',
   }
@@ -738,9 +774,30 @@ function applyLeadsTableShareLink(): void {
   filterEmail.value = state.email
   filterClientStatus.value = state.clientStatus
   filterDeposit.value = state.deposit
+  searchRules.value = migrateLegacySearch(state)
   period.value = periodFromToken(state.period)
   zone.value = zoneFromLink(state.timeZone)
   page.value = 1
+}
+
+/** Lift legacy phone/email/name/traffic URL filters into universal search chips. */
+function migrateLegacySearch(state: {
+  search: string
+  phone: string
+  email: string
+  name: string
+  traffics: string[]
+}): LeadSearchRule[] {
+  const rules = decodeLeadSearch(state.search)
+  if (rules.length > 0) {
+    return rules
+  }
+  const legacy: LeadSearchRule[] = []
+  if (state.phone.trim()) legacy.push({ field: 'phone', operator: 'contains', value: state.phone.trim() })
+  if (state.email.trim()) legacy.push({ field: 'email', operator: 'contains', value: state.email.trim() })
+  if (state.name.trim()) legacy.push({ field: 'name', operator: 'contains', value: state.name.trim() })
+  if (state.traffics.length > 0) legacy.push({ field: 'traffic_source', operator: 'in', value: state.traffics.join(',') })
+  return legacy
 }
 
 function routeFilterQuery(): Record<string, string> {
@@ -770,10 +827,11 @@ watch(
 )
 
 watch(
-  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterStatuses, filterPhone, filterName, filterEmail, filterClientStatus, filterDeposit, period, zone],
+  [routeOrderFilter, filterLeadId, filterVerticals, filterCountries, filterTraffics, filterStatuses, filterPhone, filterName, filterEmail, filterClientStatus, filterDeposit, searchRules, period, zone],
   () => {
     publishPageQuery()
   },
+  { deep: true },
 )
 const detailOpen = ref(false)
 const detailLead = ref<CabinetLead | null>(null)
@@ -799,8 +857,8 @@ const verticalItems = computed(() => verticals.map((v) => ({ title: v.title, val
 
 const partnerEmails = ref<string[]>([])
 const affiliateEmails = ref<string[]>([])
-const partnerFilterItems = computed(() => partnerEmails.value.map((email) => ({ title: email, value: email })))
-const affiliateFilterItems = computed(() => affiliateEmails.value.map((email) => ({ title: email, value: email })))
+const partnerChoices = computed((): LeadSearchChoice[] => partnerEmails.value.map((email) => ({ title: email, value: email })))
+const affiliateChoices = computed((): LeadSearchChoice[] => affiliateEmails.value.map((email) => ({ title: email, value: email })))
 
 const headers = computed(() => {
   const rows: { title: string; key: string; sortable?: boolean; width?: number; align?: 'start' | 'center' | 'end' }[] = [
@@ -829,6 +887,7 @@ const headers = computed(() => {
     )
   } else {
     rows.push(
+      { title: 'Age', key: 'shelfAge', align: 'center' },
       { title: 'Status', key: 'status', align: 'center' },
     )
   }
@@ -845,16 +904,43 @@ const headers = computed(() => {
     phone: 112,
     email: 200,
     ip: 120,
-    buyerEmail: 160,
-    sellerEmail: 160,
+    buyerEmail: 200,
+    sellerEmail: 200,
     liveInject: 128,
     partnerDelivery: 108,
     clientStatus: 116,
     clientDeposit: 96,
+    shelfAge: 72,
     status: 100,
     actions: compactTableActions.value ? 56 : 168,
   })
 })
+
+const shelfPolicy = computed(() => policyFromApi(session.payload?.user?.organization?.shelfAgePolicy) ?? DEFAULT_POLICY)
+
+const shelfSegments = computed((): AgeSegment[] => segmentsOf(shelfPolicy.value))
+
+function shelfAgeMinutes(item: CabinetLead): number {
+  const created = Date.parse(item.createdAt)
+  if (Number.isNaN(created)) return 0
+  return Math.max(0, Math.floor((Date.now() - created) / 60_000))
+}
+
+function shelfAgeSegment(minutes: number): AgeSegment {
+  const segments = shelfSegments.value
+  const found = segments.find((segment) => minutes >= segment.fromMinutes && minutes < segment.toMinutes)
+  return found ?? segments[segments.length - 1]!
+}
+
+function shelfAgeTone(item: CabinetLead): { label: string, color: string, hint: string } {
+  const minutes = shelfAgeMinutes(item)
+  const segment = shelfAgeSegment(minutes)
+  return {
+    label: minutesText(minutes),
+    color: segment.color,
+    hint: `${segment.title} · leaves stock at ${minutesText(shelfPolicy.value.horizonMinutes)}`,
+  }
+}
 
 const statusLabels: Record<string, string> = {
   new: 'New',
@@ -864,6 +950,20 @@ const statusLabels: Record<string, string> = {
   removed: 'Expired',
 }
 
+
+function clockTime(at: string): string {
+  const moment = new Date(Date.parse(at))
+  if (Number.isNaN(moment.getTime())) return ''
+  return moment.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+}
+
+function liveInjectLabel(item: CabinetLead): string | undefined {
+  if (item.liveInjectStatus === 'scheduled' && item.liveInjectDueAt) {
+    const time = clockTime(item.liveInjectDueAt)
+    return time ? `Scheduled ${time}` : undefined
+  }
+  return undefined
+}
 
 function liveInjectHint(item: CabinetLead): string | undefined {
   if (item.liveInjectStatus === 'published' && item.status === 'in_stock') {
@@ -904,7 +1004,28 @@ const pageLeads = ref<CabinetLead[]>([])
 const total = ref(0)
 const listLoading = ref(false)
 const sortBy = ref<{ key: string, order?: boolean | 'asc' | 'desc' }[]>([])
+const selected = ref<string[]>([])
+/** All leads matching current filters (across pages), not only this page. */
+const selectAllMatching = ref(false)
+const bulkBusy = ref<'' | 'cancel' | 'hide' | 'export'>('')
+const BULK_MAX = 2000
 let listRequest = 0
+
+const filtered = computed((): LeadTableRow[] => tableRows(pageLeads.value))
+
+const selectedModel = computed({
+  get: () => (selectAllMatching.value ? filtered.value.map((lead) => lead.uuid) : selected.value),
+  set: (value: unknown[]) => {
+    const next = value.filter((item): item is string => typeof item === 'string')
+    // Gmail-style: leaving "all matching" on any per-row change — banner drops, keep what's checked on this page.
+    if (selectAllMatching.value) {
+      selectAllMatching.value = false
+      selected.value = next
+      return
+    }
+    selected.value = next
+  },
+})
 
 function tableRows(leads: CabinetLead[]): LeadTableRow[] {
   const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
@@ -915,7 +1036,75 @@ function tableRows(leads: CabinetLead[]): LeadTableRow[] {
   }))
 }
 
-const filtered = computed((): LeadTableRow[] => tableRows(pageLeads.value))
+const selectionActive = computed(() => selectAllMatching.value || selected.value.length > 0)
+
+const canSelectAllMatching = computed(() => (
+  !selectAllMatching.value
+  && filtered.value.length > 0
+  && selected.value.length === filtered.value.length
+  && total.value > selected.value.length
+))
+
+const selectedLeads = computed(() => {
+  const picked = new Set(selected.value)
+  return filtered.value.filter((lead) => picked.has(lead.uuid))
+})
+
+const selectedScheduledCount = computed(
+  () => selectedLeads.value.filter((lead) => lead.liveInjectStatus === 'scheduled').length,
+)
+
+const selectedInStockCount = computed(
+  () => selectedLeads.value.filter((lead) => lead.status === 'in_stock').length,
+)
+
+function clearSelection(): void {
+  selectAllMatching.value = false
+  selected.value = []
+}
+
+async function loadMatchingLeads(): Promise<LeadTableRow[]> {
+  const rows: LeadTableRow[] = []
+  for (let pageNumber = 1; (pageNumber - 1) * EXPORT_PAGE < total.value; pageNumber++) {
+    const result = await leadStore.loadPage(listQuery(pageNumber, EXPORT_PAGE))
+    rows.push(...tableRows(result.leads))
+    if (result.leads.length < EXPORT_PAGE) {
+      break
+    }
+    if (rows.length >= BULK_MAX) {
+      break
+    }
+  }
+  return rows.slice(0, BULK_MAX)
+}
+
+/** Body for bulk POST: page uuids, or matchAll + journal filters (server resolves ids). */
+function bulkSelectionBody(uuids: string[]): Record<string, unknown> {
+  if (!selectAllMatching.value) {
+    return { uuids }
+  }
+  const query = listQuery(1, 0)
+  return {
+    matchAll: true,
+    from: query.from ?? 0,
+    to: query.to ?? 0,
+    review: query.review ? '1' : '',
+    lead: query.lead ?? '',
+    order: query.order ?? '',
+    verticals: (query.verticals ?? []).join(','),
+    countries: (query.countries ?? []).join(','),
+    traffics: (query.traffics ?? []).join(','),
+    statuses: (query.statuses ?? []).join(','),
+    phone: query.phone ?? '',
+    name: query.name ?? '',
+    email: query.email ?? '',
+    clientStatus: query.clientStatus ?? '',
+    deposit: query.deposit ?? '',
+    partner: query.partner ?? '',
+    affiliate: query.affiliate ?? '',
+    search: query.search ?? '',
+  }
+}
 
 const serverOrder = computed(() => Object.fromEntries(headers.value.map((header) => [header.key, () => 0])))
 
@@ -924,6 +1113,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil(total.value / itemsPerPag
 function listQuery(pageNumber: number, perPage: number): LeadListQuery {
   const range = period.value === null ? null : zonedRange(period.value, Date.now(), zone.value)
   const sort = sortBy.value[0]
+  const search = isPartner.value ? '' : encodeLeadSearch(searchRules.value)
   return {
     page: pageNumber,
     perPage,
@@ -934,15 +1124,16 @@ function listQuery(pageNumber: number, perPage: number): LeadListQuery {
     order: routeOrderFilter.value,
     verticals: filterVerticals.value,
     countries: filterCountries.value,
-    traffics: filterTraffics.value,
+    traffics: isPartner.value ? filterTraffics.value : [],
     statuses: filterStatuses.value,
-    phone: filterPhone.value,
-    name: filterName.value,
-    email: filterEmail.value,
+    phone: isPartner.value ? filterPhone.value : '',
+    name: isPartner.value ? filterName.value : '',
+    email: isPartner.value ? filterEmail.value : '',
     clientStatus: filterClientStatus.value,
     deposit: filterDeposit.value,
-    partner: filterPartner.value,
-    affiliate: filterAffiliate.value,
+    partner: null,
+    affiliate: null,
+    search: search || undefined,
     sort: sort?.key,
     direction: sort ? (sort.order === 'desc' ? 'desc' : 'asc') : undefined,
   }
@@ -952,6 +1143,7 @@ async function reloadList(): Promise<void> {
   const request = ++listRequest
   listLoading.value = true
   listError.value = ''
+  clearSelection()
   try {
     const result = await leadStore.loadPage(listQuery(page.value, itemsPerPage.value))
     if (request !== listRequest) {
@@ -973,6 +1165,113 @@ async function reloadList(): Promise<void> {
     if (request === listRequest) {
       listLoading.value = false
     }
+  }
+}
+
+async function exportSelected(): Promise<void> {
+  bulkBusy.value = 'export'
+  try {
+    const rows = selectAllMatching.value
+      ? await loadMatchingLeads()
+      : selectedLeads.value
+    if (rows.length === 0) {
+      return
+    }
+    if (selectAllMatching.value && total.value > BULK_MAX) {
+      showErrorToast(`Export is limited to ${BULK_MAX.toLocaleString('en-US')} leads at once`)
+    }
+    if (!(await allowExport('leads', rows.length))) {
+      return
+    }
+    downloadCsv('leads-selected.csv', [csvHeader(), ...rows.map(csvRow)])
+    clearSelection()
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'Leads were not exported')
+  } finally {
+    bulkBusy.value = ''
+  }
+}
+
+async function bulkCancelInject(): Promise<void> {
+  bulkBusy.value = 'cancel'
+  try {
+    const uuids = selectAllMatching.value
+      ? []
+      : selectedLeads.value.filter((lead) => lead.liveInjectStatus === 'scheduled').map((lead) => lead.uuid)
+    if (!selectAllMatching.value && uuids.length === 0) {
+      showToast('No scheduled inject among the selection')
+      return
+    }
+    if (selectAllMatching.value && total.value > BULK_MAX) {
+      showErrorToast(`Bulk actions are limited to ${BULK_MAX.toLocaleString('en-US')} leads at once`)
+      return
+    }
+    const countLabel = selectAllMatching.value
+      ? `Scheduled inject among ${total.value.toLocaleString('en-US')} matching lead${total.value === 1 ? '' : 's'}`
+      : `${uuids.length} scheduled lead${uuids.length === 1 ? '' : 's'}`
+    if (!(await confirmAction({
+      title: 'Cancel live inject?',
+      text: `${countLabel} will stay in stock and will not be sold into the day order.`,
+      confirmLabel: 'Cancel inject',
+    }))) {
+      return
+    }
+    const result = await apiPost<{ cancelled: number }>('/leads/bulk/cancel-inject', bulkSelectionBody(uuids))
+    if (result.cancelled === 0) {
+      showToast('No scheduled inject among the selection')
+      return
+    }
+    showToast(`Cancelled inject for ${result.cancelled} lead${result.cancelled === 1 ? '' : 's'}`)
+    clearSelection()
+    void reloadList()
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'Could not cancel inject')
+  } finally {
+    bulkBusy.value = ''
+  }
+}
+
+async function bulkHideStock(): Promise<void> {
+  bulkBusy.value = 'hide'
+  try {
+    const uuids = selectAllMatching.value
+      ? []
+      : selectedLeads.value.filter((lead) => lead.status === 'in_stock').map((lead) => lead.uuid)
+    if (!selectAllMatching.value && uuids.length === 0) {
+      showToast('No in-stock leads among the selection')
+      return
+    }
+    if (selectAllMatching.value && total.value > BULK_MAX) {
+      showErrorToast(`Bulk actions are limited to ${BULK_MAX.toLocaleString('en-US')} leads at once`)
+      return
+    }
+    const countLabel = selectAllMatching.value
+      ? `In-stock leads among ${total.value.toLocaleString('en-US')} matching`
+      : `${uuids.length} in-stock lead${uuids.length === 1 ? '' : 's'}`
+    if (!(await confirmAction({
+      title: 'Hide from stock?',
+      text: `${countLabel} will leave the shelf (expired) and any scheduled inject will be cancelled. Partners will not buy them.`,
+      confirmLabel: 'Hide from stock',
+      danger: true,
+    }))) {
+      return
+    }
+    const result = await apiPost<{ hidden: number, cancelledInject: number }>('/leads/bulk/hide-stock', bulkSelectionBody(uuids))
+    if (result.hidden === 0 && result.cancelledInject === 0) {
+      showToast('No in-stock leads among the selection')
+      return
+    }
+    const parts = [`Hid ${result.hidden} lead${result.hidden === 1 ? '' : 's'} from stock`]
+    if (result.cancelledInject > 0) {
+      parts.push(`cancelled ${result.cancelledInject} inject`)
+    }
+    showToast(parts.join(' · '))
+    clearSelection()
+    void reloadList()
+  } catch (error) {
+    showErrorToast(error instanceof Error ? error.message : 'Could not hide leads')
+  } finally {
+    bulkBusy.value = ''
   }
 }
 
@@ -998,6 +1297,7 @@ function resetFilters(): void {
   filterDeposit.value = null
   filterPartner.value = null
   filterAffiliate.value = null
+  searchRules.value = []
   period.value = defaultPeriod()
   zone.value = browserZone
   advancedOpen.value = false
@@ -1160,10 +1460,17 @@ async function exportCsv(): Promise<void> {
     showErrorToast(error instanceof Error ? error.message : 'Leads were not exported')
     return
   }
-  const header = isAdmin.value
-    ? ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Affiliate', 'Partner', 'Day inject', 'Status']
-    : ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Status']
-  downloadCsv('leads.csv', [header, ...rows.map(csvRow)])
+  downloadCsv('leads.csv', [csvHeader(), ...rows.map(csvRow)])
+}
+
+function csvHeader(): string[] {
+  if (isAdmin.value) {
+    return ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Affiliate', 'Partner', 'Day inject', 'Age', 'Status']
+  }
+  if (isPartner.value) {
+    return ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Status']
+  }
+  return ['Lead ID', 'Vertical', 'Country', 'Traffic source', 'First name', 'Last name', 'Phone', 'Email', 'IP', 'Age', 'Status']
 }
 
 function csvRow(lead: LeadTableRow): string[] {
@@ -1185,6 +1492,9 @@ function csvRow(lead: LeadTableRow): string[] {
       : '—'
     row.push(inject)
   }
+  if (!isPartner.value) {
+    row.push(lead.status === 'in_stock' ? shelfAgeTone(lead).label : '')
+  }
   row.push(statusLabel(lead.status ?? ''))
   return row
 }
@@ -1196,7 +1506,7 @@ async function loadMarketContext(): Promise<void> {
   await Promise.all([market.loadPresets(), market.loadOrders()])
 }
 
-watch([filterVerticals, filterCountries, filterTraffics, filterStatuses, filterDeposit, filterPartner, filterAffiliate, period, zone, routeOrderFilter], () => {
+watch([filterVerticals, filterCountries, filterTraffics, filterStatuses, filterDeposit, searchRules, period, zone, routeOrderFilter], () => {
   restartList()
 }, { deep: true })
 
@@ -1309,6 +1619,11 @@ onMounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.leads-filters__advanced.leads-filters__advanced--search {
+  display: block;
+  grid-template-columns: none;
+}
+
 .lead-order-filter-input {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -1343,15 +1658,68 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.lead-inject {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+.leads-bulk {
+  align-items: center;
+  background: #f6f4ff;
+  border: 1px solid var(--lm-border);
+  border-radius: 12px;
+  display: flex;
+  gap: 10px;
+  margin: 0 0 12px;
+  min-height: 52px;
+  padding: 6px 8px 6px 14px;
 }
 
-.lead-inject__due {
-  font-size: 0.75rem;
+.leads-bulk__text {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.leads-bulk__link {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--lm-primary-deep, #3512bc);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.leads-bulk__link:hover {
+  color: #24108a;
+}
+
+.leads-bulk__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .leads-bulk {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 10px 12px;
+  }
+}
+
+.lead-age {
+  display: inline-block;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .lead-entity {

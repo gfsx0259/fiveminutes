@@ -309,6 +309,7 @@ import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import FormDialog from '@/components/FormDialog.vue'
+import { crTone } from '@/crTone'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -461,12 +462,6 @@ function resetFilters(): void {
   filterPaymentModel.value = null
   filterArchived.value = 'active'
   page.value = 1
-}
-
-function crTone(cr: number): string {
-  if (cr < 10) return 'error'
-  if (cr < 15) return 'warning'
-  return 'success'
 }
 
 function exportCsv(): void {

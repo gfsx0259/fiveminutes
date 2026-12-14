@@ -66,6 +66,8 @@ export interface LeadListQuery {
   deposit?: 'yes' | 'no' | null
   partner?: string | null
   affiliate?: string | null
+  /** JSON list of universal search rules. */
+  search?: string
   sort?: string
   direction?: 'asc' | 'desc'
 }

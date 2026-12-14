@@ -13,6 +13,7 @@ final readonly class LeadListQuery
      * @param list<string> $countries
      * @param list<string> $traffics
      * @param list<string> $statuses
+     * @param list<LeadSearchClause> $search
      */
     public function __construct(
         public int $offset = 0,
@@ -31,12 +32,22 @@ final readonly class LeadListQuery
         public string $email = '',
         public string $clientStatus = '',
         public ?bool $deposit = null,
+        public array $search = [],
         public string $sort = '',
         public bool $descending = false,
     ) {}
 
     public function searchesContacts(): bool
     {
-        return trim($this->phone) !== '' || trim($this->name) !== '' || trim($this->email) !== '';
+        if (trim($this->phone) !== '' || trim($this->name) !== '' || trim($this->email) !== '') {
+            return true;
+        }
+        foreach ($this->search as $clause) {
+            if (in_array($clause->field, ['phone', 'email', 'first_name', 'last_name', 'name'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

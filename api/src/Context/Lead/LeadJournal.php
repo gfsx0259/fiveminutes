@@ -67,7 +67,7 @@ final readonly class LeadJournal
         $user = $seat->getAccount();
         $organizationId = $user->getOrganizationId();
         $emails = $this->emails($organizationId);
-        $scope = $this->scopeOf($seat, $emails, $partnerEmail, $affiliateEmail);
+        $scope = $this->scopeWithSearch($seat, $emails, $partnerEmail, $affiliateEmail, $query->search);
         $leadList = [];
         $total = 0;
         if ($scope !== null && ($seat->can(Permission::LeadsView) || !$query->searchesContacts())) {
@@ -113,6 +113,75 @@ final readonly class LeadJournal
         }
 
         return new LeadScope($organizationId, buyerId: $buyerId, sellerId: $sellerId);
+    }
+
+    /**
+     * Same scope as the journal list page (partner/affiliate filters + universal search).
+     */
+    public function scopeForFilters(Seat $seat, LeadListQuery $query, string $partnerEmail, string $affiliateEmail): ?LeadScope
+    {
+        $organizationId = $seat->getAccount()->getOrganizationId();
+
+        return $this->scopeWithSearch($seat, $this->emails($organizationId), $partnerEmail, $affiliateEmail, $query->search);
+    }
+
+    /**
+     * Resolve partner/affiliate emails from universal search into scope id lists.
+     *
+     * @param array<string, string> $emails
+     * @param list<LeadSearchClause> $search
+     */
+    public function scopeWithSearch(Seat $seat, array $emails, string $partnerEmail, string $affiliateEmail, array $search): ?LeadScope
+    {
+        $base = $this->scopeOf($seat, $emails, $partnerEmail, $affiliateEmail);
+        if ($base === null || $seat->getAccount()->getRole() !== UserRole::Admin) {
+            return $base;
+        }
+        $ids = array_flip($emails);
+        $sellerIds = null;
+        $buyerIds = null;
+        $excludeSellerIds = null;
+        $excludeBuyerIds = null;
+        foreach ($search as $clause) {
+            if ($clause->field !== 'partner' && $clause->field !== 'affiliate') {
+                continue;
+            }
+            $resolved = [];
+            foreach ($clause->values() as $email) {
+                $id = $ids[$email] ?? null;
+                if (is_string($id) && $id !== '') {
+                    $resolved[] = $id;
+                }
+            }
+            if ($resolved === [] && in_array($clause->operator, ['in', 'not_in'], true)) {
+                return new LeadScope($base->organizationId, buyerIds: [], sellerIds: []);
+            }
+            if ($clause->field === 'partner') {
+                if ($clause->operator === 'not_in') {
+                    $excludeSellerIds = array_values(array_unique([...($excludeSellerIds ?? []), ...$resolved]));
+                } else {
+                    $sellerIds = array_values(array_unique([...($sellerIds ?? []), ...$resolved]));
+                }
+            } else {
+                if ($clause->operator === 'not_in') {
+                    $excludeBuyerIds = array_values(array_unique([...($excludeBuyerIds ?? []), ...$resolved]));
+                } else {
+                    $buyerIds = array_values(array_unique([...($buyerIds ?? []), ...$resolved]));
+                }
+            }
+        }
+
+        return new LeadScope(
+            $base->organizationId,
+            buyerId: $base->buyerId,
+            sellerId: $base->sellerId,
+            teamIds: $base->teamIds,
+            orderIds: $base->orderIds,
+            buyerIds: $buyerIds,
+            sellerIds: $sellerIds,
+            excludeBuyerIds: $excludeBuyerIds,
+            excludeSellerIds: $excludeSellerIds,
+        );
     }
 
     /**

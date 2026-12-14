@@ -1,6 +1,13 @@
 <template>
   <UiCard title="Supplier quality" :subtitle="`Share of a supplier's leads in stock older than ${minutesText(oldFrom)}. The higher the share, the more of their traffic nobody buys.`" class="stock-quality">
-    <p v-if="rows.length === 0" class="stock-quality__empty">No leads in stock.</p>
+    <UiEmpty
+      v-if="rows.length === 0"
+      icon="mdi-medal-outline"
+      title="No leads in stock"
+      text="Supplier quality shows up once leads sit on the shelf."
+      compact
+      plain
+    />
     <ul v-else class="stock-quality__list">
       <li v-for="row in visible" :key="row.id" class="stock-quality__row" :data-level="levelOf(row.share)">
         <AccountLink :id="row.id" class="stock-quality__name" />
@@ -20,6 +27,7 @@
 import { computed, ref } from 'vue'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { minutesText, shareText, type SupplierQuality } from './stockView'
 
 const LIMIT = 6
@@ -90,12 +98,6 @@ function levelOf(share: number): 'good' | 'mid' | 'bad' {
   font-size: 12px;
   text-align: right;
   white-space: nowrap;
-}
-
-.stock-quality__empty {
-  color: var(--lm-muted);
-  font-size: 13px;
-  margin: 0;
 }
 
 .stock-quality__more {

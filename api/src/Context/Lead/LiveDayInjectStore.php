@@ -95,6 +95,42 @@ final readonly class LiveDayInjectStore
     }
 
     /**
+     * @param list<string> $leadUuids
+     */
+    public function cancelScheduledForLeadUuids(string $organizationId, array $leadUuids): int
+    {
+        $uuids = [];
+        foreach ($leadUuids as $uuid) {
+            if (!is_string($uuid)) {
+                continue;
+            }
+            $uuid = strtolower(trim($uuid));
+            if ($uuid !== '') {
+                $uuids[$uuid] = $uuid;
+            }
+        }
+        $uuids = array_values($uuids);
+        if ($uuids === []) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($uuids), '?'));
+
+        return $this->db->database()->execute(
+            "UPDATE live_day_inject_items
+             SET status = ?
+             WHERE organization_id = ?
+               AND status = ?
+               AND lead_uuid IN ({$placeholders})",
+            [
+                LiveDayInjectStatus::Cancelled->value,
+                $organizationId,
+                LiveDayInjectStatus::Scheduled->value,
+                ...$uuids,
+            ],
+        );
+    }
+
+    /**
      * @return list<array{id: int, organization_id: string, order_id: string, lead_uuid: string}>
      */
     public function claimDue(int $limit): array

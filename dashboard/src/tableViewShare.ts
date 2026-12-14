@@ -271,6 +271,8 @@ export type LeadsTableShareState = {
   email: string
   clientStatus: string
   deposit: 'yes' | 'no' | null
+  /** JSON universal search rules. */
+  search: string
   /** The date filter as a link token, see periodToToken. */
   period: string
   timeZone: string
@@ -289,6 +291,7 @@ export function leadsTableShareToQuery(state: LeadsTableShareState): Record<stri
   put(out, 'fem', state.email.trim() || undefined)
   put(out, 'fcs', state.clientStatus.trim() || undefined)
   put(out, 'fdp', state.deposit ?? undefined)
+  put(out, 'fs', state.search.trim() || undefined)
   put(out, 'per', periodForLink(state.period))
   put(out, 'tz', zoneForLink(state.timeZone))
   return out
@@ -298,7 +301,7 @@ export function applyLeadsTableShareFromQuery(
   query: Record<string, unknown>,
   target: LeadsTableShareState,
 ): boolean {
-  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'per', 'tz'])) {
+  if (!isTableViewShareQuery(query) && !queryLists(query, ['order', 'lid', 'fv', 'fc', 'ft', 'fst', 'fph', 'fnm', 'fem', 'fcs', 'fdp', 'fs', 'per', 'tz'])) {
     return false
   }
   target.orderFilter = readString(query.order)
@@ -306,13 +309,14 @@ export function applyLeadsTableShareFromQuery(
   target.verticals = splitList(query.fv)
   target.countries = splitList(query.fc)
   target.traffics = splitList(query.ft)
-  target.statuses = splitList(query.fst).filter((value) => value === 'new' || value === 'in_stock' || value === 'sold')
+  target.statuses = splitList(query.fst).filter((value) => value === 'new' || value === 'in_stock' || value === 'sold' || value === 'expired')
   target.phone = readString(query.fph)
   target.name = readString(query.fnm)
   target.email = readString(query.fem)
   target.clientStatus = readString(query.fcs)
   const dep = readString(query.fdp)
   target.deposit = dep === 'yes' || dep === 'no' ? dep : null
+  target.search = readString(query.fs)
   target.period = readString(query.per)
   target.timeZone = readString(query.tz)
   return true
@@ -331,6 +335,7 @@ export const LEADS_TABLE_SHARE_QUERY_KEYS = [
   'fem',
   'fcs',
   'fdp',
+  'fs',
   'per',
   'tz',
 ] as const

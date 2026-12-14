@@ -76,6 +76,8 @@ return [
         Route::post('/funds/{id:[0-9a-f-]{36}}/paid')->action([FundsController::class, 'paid'])->name('funds-paid'),
         Route::post('/funds/{id:[0-9a-f-]{36}}/reject')->action([FundsController::class, 'reject'])->name('funds-reject'),
         Route::get('/leads')->action([LeadController::class, 'index'])->name('leads'),
+        Route::post('/leads/bulk/cancel-inject')->action([LeadController::class, 'bulkCancelInject'])->name('leads-bulk-cancel-inject'),
+        Route::post('/leads/bulk/hide-stock')->action([LeadController::class, 'bulkHideStock'])->name('leads-bulk-hide-stock'),
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
         Route::post('/leads/{uuid}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),

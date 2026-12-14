@@ -36,6 +36,10 @@ services:
       - ofelia.job-exec.orders-sync.command=php yii cron:orders:sync
       - ofelia.job-exec.orders-sync.user=appuser
       - ofelia.job-exec.orders-sync.no-overlap=true
+      - ofelia.job-exec.leads-expire-stock.schedule=@hourly
+      - ofelia.job-exec.leads-expire-stock.command=php yii cron:leads:expire-stock
+      - ofelia.job-exec.leads-expire-stock.user=appuser
+      - ofelia.job-exec.leads-expire-stock.no-overlap=true
       - traefik.http.routers.rider-api.priority=10
       - traefik.http.routers.rider-api.middlewares=rider-api-general
       - traefik.http.middlewares.rider-api-general.ratelimit.average=100
