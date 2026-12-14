@@ -47,22 +47,21 @@ import FormDialog from '@/components/FormDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { dollars } from '@/money'
-import { useAdminDemoStore } from '@/stores/adminDemo'
-import { countText, LEAVING, lotTitle, minutesText, removalOf, type AgeSegment, type LotStats } from './stockView'
+import { countText, LEAVING, lotTitle, minutesText, removalFromStats, type AgeSegment, type LotStats } from './stockView'
 
 const props = defineProps<{
   lots: LotStats[]
   segments: AgeSegment[]
   horizonMinutes: number
   now: number
+  supplierNames?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
   close: []
-  done: [removed: number]
+  done: [removed: number, olderThanHours: number]
 }>()
 
-const demo = useAdminDemoStore()
 const leavingFrom = computed(() => props.segments.find((segment) => segment.id === LEAVING)?.fromMinutes ?? props.horizonMinutes - 360)
 const hours = ref(String(Math.round(leavingFrom.value / 60)))
 const error = ref('')
@@ -88,7 +87,7 @@ const perLot = computed(() => props.lots
     id: item.lot.id,
     title: lotTitle(item.lot),
     total: item.count,
-    ...(olderThan.value === null ? { count: 0, valueCents: 0 } : removalOf(item.lot, props.segments, olderThan.value, props.now)),
+    ...(olderThan.value === null ? { count: 0, valueCents: 0 } : removalFromStats(item, olderThan.value, props.now)),
   }))
   .filter((line) => line.count > 0)
   .sort((left, right) => right.count - left.count))
@@ -98,7 +97,8 @@ const removal = computed(() => perLot.value.reduce((sum, line) => ({ count: sum.
 const hint = computed(() => {
   if (props.lots.length === 1) {
     const item = props.lots[0]
-    return `${lotTitle(item.lot)} from ${demo.account(item.lot.buyerId)?.name ?? 'the supplier'} · ${countText(item.count, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
+    const supplier = props.supplierNames?.[item.lot.buyerId] ?? 'the supplier'
+    return `${lotTitle(item.lot)} from ${supplier} · ${countText(item.count, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
   }
   return `${countText(props.lots.length, 'lot', 'lots')} · ${countText(total.value, 'lead', 'leads')}. Leads leave stock by themselves at ${minutesText(props.horizonMinutes)}; this removes them now.`
 })
@@ -124,9 +124,7 @@ function submit(): void {
     error.value = 'No leads are that old. Pick fewer hours.'
     return
   }
-  let removed = 0
-  for (const item of props.lots) removed += demo.expireLot(item.lot.id, value)
-  emit('done', removed)
+  emit('done', removal.value.count, value)
 }
 </script>
 

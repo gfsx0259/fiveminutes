@@ -18,7 +18,10 @@ use App\Command\DevSeedCommand;
 use App\Command\DevShiftLeadShelfAgeCommand;
 use App\Command\DevStockCommand;
 use App\Command\DevTeamCommand;
+use App\Command\OfferDayCloseCommand;
+use App\Command\OrderDayCloseCommand;
 use App\Command\TeamBudgetAlertsCommand;
+use App\Command\WipePipelineCommand;
 
 return [
     'yiisoft/yii-console' => [
@@ -34,12 +37,15 @@ return [
             'postback:dispatch' => PostbackDispatchCommand::class,
             'postback:deliver' => PostbackDeliverCommand::class,
             'live-day:inject' => LiveDayInjectCommand::class,
+            'cron:offers:sync' => OfferDayCloseCommand::class,
+            'cron:orders:sync' => OrderDayCloseCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
             'dev:org' => DevOrgCommand::class,
             'dev:seed' => DevSeedCommand::class,
             'dev:shift-shelf-age' => DevShiftLeadShelfAgeCommand::class,
             'dev:stock' => DevStockCommand::class,
             'dev:team' => DevTeamCommand::class,
+            'dev:wipe-pipeline' => WipePipelineCommand::class,
         ],
     ],
 ];

@@ -33,6 +33,7 @@ final readonly class Lead
     private bool $deliveryError;
     private string $clientStatus;
     private bool $clientDeposit;
+    private bool $clientRejected;
     private ?string $presetId;
     /** @var array<string, string> */
     private array $meta;
@@ -65,6 +66,7 @@ final readonly class Lead
         bool $deliveryError = false,
         string $clientStatus = '',
         bool $clientDeposit = false,
+        bool $clientRejected = false,
         ?string $presetId = null,
         array $meta = [],
         bool $isTest = false,
@@ -98,6 +100,7 @@ final readonly class Lead
         $this->deliveryError = $deliveryError;
         $this->clientStatus = trim($clientStatus);
         $this->clientDeposit = $clientDeposit;
+        $this->clientRejected = $clientRejected;
         $this->presetId = $this->optionalId($presetId);
         $this->meta = MetaMap::from($meta)->pairs();
         $this->isTest = $isTest;
@@ -112,6 +115,11 @@ final readonly class Lead
     public function hold(DateTimeImmutable $at): self
     {
         return $this->copy(null, null, LeadStatus::InStock, 0, null, $at);
+    }
+
+    public function remove(DateTimeImmutable $at): self
+    {
+        return $this->copy($this->sellerId, $this->orderId, LeadStatus::Removed, $this->priceCents, $this->soldAt, $at);
     }
 
     public function getUuid(): string
@@ -239,6 +247,11 @@ final readonly class Lead
         return $this->clientDeposit;
     }
 
+    public function isClientRejected(): bool
+    {
+        return $this->clientRejected;
+    }
+
     public function withStatus(LeadStatus $status, Clock $clock): self
     {
         return new self(
@@ -267,6 +280,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $this->isTest,
@@ -302,6 +316,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $this->isTest,
@@ -343,9 +358,11 @@ final readonly class Lead
             $this->deliveryError,
             $clientStatus !== '' ? $clientStatus : $this->clientStatus,
             $this->clientDeposit || $clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $this->isTest,
+            $this->teamId,
         );
     }
 
@@ -382,6 +399,81 @@ final readonly class Lead
             $deliveryError,
             $clientStatus,
             $clientDeposit,
+            $this->clientRejected,
+            $this->presetId,
+            $this->meta,
+            $this->isTest,
+            $this->teamId,
+        );
+    }
+
+    /** Mark partner/CRM push outcome without changing placement status. */
+    public function withDelivered(bool $delivered, bool $deliveryError, Clock $clock): self
+    {
+        return new self(
+            $this->uuid,
+            $this->organizationId,
+            $this->buyerId,
+            $this->sellerId,
+            $this->orderId,
+            $this->email,
+            $this->phone,
+            $this->firstName,
+            $this->lastName,
+            $this->country,
+            $this->trafficSource,
+            $this->age,
+            $this->gender,
+            $this->ip,
+            $this->vertical,
+            $this->uniqId,
+            $this->getStatus(),
+            $this->priceCents,
+            $this->createdAt,
+            $clock->now(),
+            $this->soldAt,
+            $delivered || $this->isDelivered,
+            $deliveryError,
+            $this->clientStatus,
+            $this->clientDeposit,
+            $this->clientRejected,
+            $this->presetId,
+            $this->meta,
+            $this->isTest,
+            $this->teamId,
+        );
+    }
+
+    /** Partner rejected the lead; placement stays sold. */
+    public function withClientRejected(bool $rejected, Clock $clock): self
+    {
+        return new self(
+            $this->uuid,
+            $this->organizationId,
+            $this->buyerId,
+            $this->sellerId,
+            $this->orderId,
+            $this->email,
+            $this->phone,
+            $this->firstName,
+            $this->lastName,
+            $this->country,
+            $this->trafficSource,
+            $this->age,
+            $this->gender,
+            $this->ip,
+            $this->vertical,
+            $this->uniqId,
+            $this->getStatus(),
+            $this->priceCents,
+            $this->createdAt,
+            $clock->now(),
+            $this->soldAt,
+            $this->isDelivered,
+            $this->deliveryError,
+            $this->clientStatus,
+            $this->clientDeposit,
+            $this->clientRejected || $rejected,
             $this->presetId,
             $this->meta,
             $this->isTest,
@@ -417,6 +509,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $presetId,
             $this->meta,
             $this->isTest,
@@ -455,6 +548,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $meta,
             $this->isTest,
@@ -496,6 +590,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $this->isTest,
@@ -534,6 +629,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $isTest,
@@ -574,6 +670,7 @@ final readonly class Lead
             $this->deliveryError,
             $this->clientStatus,
             $this->clientDeposit,
+            $this->clientRejected,
             $this->presetId,
             $this->meta,
             $this->isTest,

@@ -141,6 +141,7 @@ final readonly class LeadJournal
             'deliveryError' => $lead->hasDeliveryError(),
             'clientStatus' => $lead->getClientStatus(),
             'clientDeposit' => $lead->hasClientDeposit(),
+            'clientRejected' => $lead->isClientRejected(),
         ];
 
         $pricing = $this->markup->forOrganization($viewer->getOrganizationId());

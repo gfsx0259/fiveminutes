@@ -6,7 +6,6 @@ namespace App\Context\Wallet;
 
 use App\Clock;
 use App\Context\Lead\Lead;
-use App\Context\Lead\LeadStatus;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\PaymentModel;
 use App\Context\Organization\OrganizationRepository;
@@ -151,8 +150,8 @@ final readonly class SettlementDesk
     public function settleStockLead(Lead $sold, PaymentModel $model): Lead
     {
         if ($model === PaymentModel::Cpl) {
-            $delivered = $sold->withStatus(LeadStatus::Delivered, $this->clock);
-            $this->settleCplDelivered($delivered);
+            $this->settleCplDelivered($sold);
+            $delivered = $sold->withDelivered(true, false, $this->clock);
 
             return $delivered;
         }

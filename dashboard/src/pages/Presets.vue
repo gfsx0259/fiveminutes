@@ -208,7 +208,13 @@
           </div>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">No presets yet</div>
+          <TableFilterEmpty
+            noun="presets"
+            unit="preset"
+            :filtered="activeFilterCount > 0"
+            empty-icon="mdi-tune-variant"
+            @reset="resetFilters"
+          />
         </template>
         <template #bottom>
           <UiTablePagination
@@ -236,6 +242,7 @@ import CountryPick from '@/components/CountryPick.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiField from '@/components/ui/UiField.vue'

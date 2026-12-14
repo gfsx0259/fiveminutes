@@ -11,7 +11,7 @@
       />
       <StatCard
         icon="mdi-playlist-check"
-        label="Active orders"
+        :label="statusFilter === 'active' ? 'Active orders' : 'Orders'"
         :value="loading ? '—' : String(orderCount)"
         :note="orderNote"
         tone="primary"
@@ -106,12 +106,15 @@ import {
 } from '@/rotation'
 import { browserZone, dayIn, shiftDay } from '@/zonedPeriod'
 
-export type RotationDayFilter = 'all' | 'today' | 'tomorrow'
+export type RotationDayFilter = 'today' | 'tomorrow'
+export type RotationStatusFilter = 'active' | 'all'
 
 const props = withDefaults(defineProps<{
   dayFilter?: RotationDayFilter
+  statusFilter?: RotationStatusFilter
 }>(), {
-  dayFilter: 'all',
+  dayFilter: 'today',
+  statusFilter: 'active',
 })
 
 const axes = ref<string[]>(['vertical', 'country', 'payment_model'])
@@ -132,13 +135,11 @@ const dayIso = computed(() => {
 const visibleNodes = computed(() => filterNodes(nodes.value))
 
 const emptyHint = computed(() => {
-  if (props.dayFilter === 'all') {
-    return 'No day orders with active presets yet.'
-  }
+  const scope = props.statusFilter === 'active' ? 'active day orders' : 'day orders'
   if (props.dayFilter === 'today') {
-    return 'No active day orders for today.'
+    return `No ${scope} for today.`
   }
-  return 'No active day orders for tomorrow.'
+  return `No ${scope} for tomorrow.`
 })
 
 const nodeCount = computed(() => countNodes(visibleNodes.value))
@@ -156,11 +157,21 @@ const visibleOrders = computed(() => {
 const orderCount = computed(() => visibleOrders.value.length)
 
 const liveCount = computed(() =>
-  visibleOrders.value.filter((order) => rotationDeliveryChip(order, now.value) === 'live').length,
+  visibleOrders.value.filter((order) => {
+    if ((order.status || 'in_progress') !== 'in_progress') {
+      return false
+    }
+    return rotationDeliveryChip(order, now.value) === 'live'
+  }).length,
 )
 
 const waitCount = computed(() =>
-  visibleOrders.value.filter((order) => rotationDeliveryChip(order, now.value) === 'wait').length,
+  visibleOrders.value.filter((order) => {
+    if ((order.status || 'in_progress') !== 'in_progress') {
+      return false
+    }
+    return rotationDeliveryChip(order, now.value) === 'wait'
+  }).length,
 )
 
 const fillSupplied = computed(() =>
@@ -184,14 +195,19 @@ const fillTone = computed(() => {
   return 'info'
 })
 
-const orderNote = computed(() => (loading.value ? 'loading' : 'day orders'))
+const orderNote = computed(() => {
+  if (loading.value) {
+    return 'loading'
+  }
+  return props.statusFilter === 'active' ? 'active day orders' : 'day orders in view'
+})
 
 function matchesOrder(order: RotationOrder): boolean {
   if (order.stock) {
     return false
   }
-  if (props.dayFilter === 'all') {
-    return true
+  if (props.statusFilter === 'active' && (order.status || 'in_progress') !== 'in_progress') {
+    return false
   }
   return order.serviceOn === dayIso.value
 }
@@ -334,7 +350,7 @@ defineExpose({ load })
 }
 
 .rotation-panel__card :deep(.ui-table-card__head) {
-  margin-bottom: 6px;
+  margin-bottom: 16px;
 }
 
 .rotation-panel__bar {
@@ -422,7 +438,21 @@ defineExpose({ load })
 }
 
 @media (max-width: 700px) {
+  .rotation-panel__bar {
+    justify-content: center;
+  }
+
+  .rotation-panel__meta {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .rotation-panel__axes {
+    justify-content: center;
+  }
+
   .rotation-panel__actions {
+    justify-content: center;
     margin-left: 0;
     width: 100%;
   }

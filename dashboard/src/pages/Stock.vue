@@ -289,6 +289,17 @@
           </v-menu>
         </div>
       </template>
+      <template #no-data>
+        <TableFilterEmpty
+          :noun="viewTab === 'stock' ? 'stock lots' : 'presets'"
+          :unit="viewTab === 'stock' ? 'lot' : 'preset'"
+          :filtered="activeFilterCount > 0"
+          empty-icon="mdi-package-variant"
+          :empty-title="viewTab === 'stock' ? 'No stock yet' : 'No presets yet'"
+          :empty-text="viewTab === 'stock' ? 'Leads on the warehouse shelf show up here for instant buy.' : 'Presets you can schedule as a day order show up here.'"
+          @reset="resetFilters"
+        />
+      </template>
       <template #bottom>
         <UiTablePagination
           :page="page"
@@ -342,6 +353,7 @@ import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import StockVolumeBar from '@/components/StockVolumeBar.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'

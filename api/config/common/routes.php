@@ -119,5 +119,9 @@ return [
         Route::post('/offers')->action([MarketController::class, 'openOffer'])->name('offer-create'),
         Route::post('/offers/{id}/approve')->action([MarketController::class, 'approveOffer'])->name('offer-approve'),
         Route::post('/offers/{id}/reject')->action([MarketController::class, 'rejectOffer'])->name('offer-reject'),
+        Route::get('/approvals/caps')->action([MarketController::class, 'approvalCaps'])->name('approvals-caps'),
+        Route::get('/admin/stock')->action([MarketController::class, 'adminStock'])->name('admin-stock'),
+        Route::post('/admin/stock/sale')->action([MarketController::class, 'adminStockSale'])->name('admin-stock-sale'),
+        Route::post('/admin/stock/remove-old')->action([MarketController::class, 'adminStockRemoveOld'])->name('admin-stock-remove-old'),
     ),
 ];

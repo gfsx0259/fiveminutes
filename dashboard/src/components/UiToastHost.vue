@@ -18,8 +18,30 @@
       />
       <div class="ui-toast" :class="{ 'ui-toast--rich': hasLines }">
         <p class="ui-toast__title">{{ content.title }}</p>
-        <p v-for="(line, index) in content.lines" :key="index" class="ui-toast__line">
-          {{ line }}
+        <p
+          v-for="(line, index) in content.lines"
+          :key="index"
+          class="ui-toast__line"
+          :class="{ 'ui-toast__line--parts': isPartsLine(line) }"
+        >
+          <template v-if="typeof line === 'string'">{{ line }}</template>
+          <template v-else>
+            <span
+              v-for="(part, partIndex) in line.parts"
+              :key="partIndex"
+              class="ui-toast__part"
+            >
+              <span v-if="partIndex > 0" class="ui-toast__dot" aria-hidden="true">·</span>
+              <CountryFlag v-if="part.flag" :code="part.flag" :size="14" />
+              <v-icon
+                v-else-if="part.icon"
+                :icon="part.icon"
+                :color="part.iconColor"
+                size="14"
+              />
+              <span>{{ part.text }}</span>
+            </span>
+          </template>
         </p>
       </div>
     </div>
@@ -44,7 +66,12 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { useToastState } from '@/composables/useToast'
+import CountryFlag from '@/components/CountryFlag.vue'
+import { useToastState, type ToastLine } from '@/composables/useToast'
+
+function isPartsLine(line: ToastLine): line is Exclude<ToastLine, string> {
+  return typeof line !== 'string'
+}
 
 const REFRESH_COUNTDOWN_START = 5
 
@@ -156,6 +183,25 @@ onUnmounted(() => {
 
 .ui-toast__line + .ui-toast__line {
   margin-top: 2px;
+}
+
+.ui-toast__line--parts {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+}
+
+.ui-toast__part {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ui-toast__dot {
+  color: rgb(255 255 255 / 55%);
+  margin-inline: 6px;
 }
 
 .ui-toast-snackbar__body--rich .ui-toast-snackbar__icon {

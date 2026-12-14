@@ -153,6 +153,68 @@ export function lotStats(lot: DemoStockLot, segments: AgeSegment[], now: number)
   return { lot, count: lot.addedAt.length, slices, leaving, live, valueCents, leavingValueCents }
 }
 
+/** Live admin stock row from GET /admin/stock (pre-aggregated slices). */
+export interface AdminStockLotDto {
+  id: string
+  buyerId: string
+  buyerEmail: string
+  country: string
+  vertical: string
+  trafficSource: string
+  paymentModel: string
+  basePriceCents: number
+  onSale: boolean
+  soldFromStock: number
+  count: number
+  leaving: number
+  live: number
+  valueCents: number
+  leavingValueCents: number
+  slices: Array<{
+    id: string
+    count: number
+    discountPercent: number
+    onShelf: boolean
+    priceCents: number
+    valueCents: number
+  }>
+}
+
+export function lotStatsFromApi(lot: AdminStockLotDto, segments: AgeSegment[]): LotStats {
+  const model = (lot.paymentModel.toUpperCase() === 'CPA' ? 'CPA' : 'CPL') as Model
+  const demoLot: DemoStockLot = {
+    id: lot.id,
+    vertical: lot.vertical,
+    country: lot.country,
+    model,
+    buyerId: lot.buyerId,
+    addedAt: [],
+    basePriceCents: lot.basePriceCents,
+    priceCents: lot.basePriceCents,
+    onSale: lot.onSale,
+    soldFromStock: lot.soldFromStock,
+  }
+  const byId = new Map(lot.slices.map((slice) => [slice.id, slice]))
+  const slices = segments.map((segment) => {
+    const row = byId.get(segment.id)
+    return {
+      segment,
+      count: row?.count ?? 0,
+      priceCents: row?.priceCents ?? zonePriceCents(lot.basePriceCents, segment.discountPercent),
+      valueCents: row?.valueCents ?? 0,
+    }
+  })
+  return {
+    lot: demoLot,
+    count: lot.count,
+    slices,
+    leaving: lot.leaving,
+    live: lot.live,
+    valueCents: lot.valueCents,
+    leavingValueCents: lot.leavingValueCents,
+  }
+}
+
 export function minutesText(minutes: number): string {
   if (minutes < 60) return `${Math.max(1, Math.round(minutes))}\u00a0min`
   const hours = minutes / 60
@@ -218,6 +280,28 @@ export function removalOf(lot: DemoStockLot, segments: AgeSegment[], olderThanMi
   return { count, valueCents }
 }
 
+/** Removal preview for live lots (bucket slices) or demo lots (addedAt). */
+export function removalFromStats(item: LotStats, olderThanMinutes: number, now: number): { count: number, valueCents: number } {
+  if (item.lot.addedAt.length > 0) {
+    return removalOf(item.lot, item.slices.map((slice) => slice.segment), olderThanMinutes, now)
+  }
+  let count = 0
+  let valueCents = 0
+  for (const slice of item.slices) {
+    const from = slice.segment.fromMinutes
+    const to = slice.segment.toMinutes
+    if (to <= olderThanMinutes) continue
+    const span = Math.max(1, to - from)
+    const n = from >= olderThanMinutes
+      ? slice.count
+      : Math.round(slice.count * ((to - olderThanMinutes) / span))
+    if (n < 1) continue
+    count += n
+    if (slice.segment.onShelf) valueCents += n * slice.priceCents
+  }
+  return { count, valueCents }
+}
+
 export function oldFromMinutes(policy: StockPolicy): number {
   return policy.zones.at(-1)?.fromMinutes ?? LEAVING_WINDOW_MINUTES
 }
@@ -236,7 +320,13 @@ export function supplierQuality(stats: LotStats[], oldFrom: number, now: number)
     const row = rows.get(item.lot.buyerId) ?? { id: item.lot.buyerId, total: 0, old: 0, share: 0, lots: 0 }
     row.total += item.count
     row.lots += 1
-    row.old += item.lot.addedAt.filter((at) => (now - at) / 60_000 >= oldFrom).length
+    if (item.lot.addedAt.length > 0) {
+      row.old += item.lot.addedAt.filter((at) => (now - at) / 60_000 >= oldFrom).length
+    } else {
+      row.old += item.slices
+        .filter((slice) => slice.segment.fromMinutes >= oldFrom)
+        .reduce((sum, slice) => sum + slice.count, 0)
+    }
     rows.set(item.lot.buyerId, row)
   }
   return [...rows.values()]

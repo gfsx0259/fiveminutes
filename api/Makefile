@@ -1,8 +1,15 @@
-.PHONY: up
+.PHONY: up wipe-pipeline
 .DEFAULT_GOAL := up
 
 USER_ID := $(shell if [ "$$(id -u)" = 0 ]; then echo 1000; else id -u; fi)
 GROUP_ID := $(shell if [ "$$(id -g)" = 0 ]; then echo 1000; else id -g; fi)
+
+# Clears leads/orders/offers/settlements for one org (default chase.io). Requires confirm.
+# Also truncates tracking-dummy leads when that container is up.
+wipe-pipeline:
+	docker compose exec -T api php yii dev:wipe-pipeline --apex=$(or $(APEX),chase.io) --confirm
+	-docker exec -i tracking-dummy-pgtracking-1 \
+		psql -U tracking -d tracking -c 'TRUNCATE TABLE leads RESTART IDENTITY'
 
 up:
 	test -f .env || cp .env.example .env

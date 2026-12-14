@@ -10,6 +10,7 @@ use App\Context\Market\PresetMatch;
 use App\Context\Market\ShelfAgePolicy;
 use App\Context\Market\ShelfAgePolicyQuery;
 use App\Context\Market\ShelfAgeZone;
+use App\Context\Market\StockLotSaleRepository;
 use App\Context\Market\StockPickPreference;
 use App\Value\AgeBracket;
 use App\Value\MetaMap;
@@ -27,9 +28,12 @@ final readonly class LeadRepository
     private const string SELECT_COLUMNS = 'uuid, organization_id, buyer_id, seller_id, ifNull(order_id, acceptance_id) AS order_id,
                     email, phone, first_name, last_name, country, traffic_source, age, gender,
                     ip, vertical, aff_sub, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
-                    is_delivered, delivery_error, client_status, client_deposit, preset_id, is_test, team_id';
+                    is_delivered, delivery_error, client_status, client_deposit, client_rejected, preset_id, is_test, team_id';
 
-    public function __construct(private Client $clickhouse) {}
+    public function __construct(
+        private Client $clickhouse,
+        private StockLotSaleRepository $lotSales,
+    ) {}
 
     public function add(Lead $lead): void
     {
@@ -61,6 +65,7 @@ final readonly class LeadRepository
             'delivery_error' => $lead->hasDeliveryError() ? 1 : 0,
             'client_status' => $lead->getClientStatus(),
             'client_deposit' => $lead->hasClientDeposit() ? 1 : 0,
+            'client_rejected' => $lead->isClientRejected() ? 1 : 0,
             'is_test' => $lead->isTest() ? 1 : 0,
             'team_id' => $lead->getTeamId(),
         ]]);
@@ -298,6 +303,183 @@ final readonly class LeadRepository
     }
 
     /**
+     * One org-wide matrix for admin stock: lot key × age bucket → lead count.
+     * Lot key = buyer × country × vertical × traffic. Age buckets follow
+     * ShelfAgePolicyQuery::adminSegments (zones + leaving).
+     *
+     * @return list<array{
+     *   buyer_id: string,
+     *   country: string,
+     *   vertical: string,
+     *   traffic_source: string,
+     *   age_bucket: string,
+     *   leads: int
+     * }>
+     */
+    public function adminStockMatrix(
+        string $organizationId,
+        ShelfAgePolicy $policy,
+        int $leavingWindowMinutes = 360,
+    ): array {
+        $query = new ShelfAgePolicyQuery($policy);
+        $bucket = $query->adminBucketExpression($leavingWindowMinutes);
+        $vertical = $this->verticalExpr();
+        $rows = $this->clickhouse->query(
+            'SELECT
+                toString(buyer_id) AS buyer_id,
+                country,
+                ' . $vertical . ' AS vertical,
+                lower(traffic_source) AS traffic_source,
+                ' . $bucket . ' AS age_bucket,
+                count() AS leads
+             FROM leads FINAL
+             WHERE organization_id = :organization_id
+               AND status = :status
+               AND is_test = 0
+               AND ' . $query->ageMinutesExpression() . ' < :horizon
+             GROUP BY buyer_id, country, vertical, traffic_source, age_bucket
+             ORDER BY country, vertical, traffic_source, buyer_id, age_bucket',
+            [
+                'organization_id' => $organizationId,
+                'status' => LeadStatus::InStock->value,
+                'horizon' => $policy->horizonMinutes,
+            ],
+        )->rows();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'buyer_id' => (string) ($row['buyer_id'] ?? ''),
+                'country' => (string) ($row['country'] ?? ''),
+                'vertical' => (string) ($row['vertical'] ?? ''),
+                'traffic_source' => (string) ($row['traffic_source'] ?? ''),
+                'age_bucket' => (string) ($row['age_bucket'] ?? ''),
+                'leads' => (int) ($row['leads'] ?? 0),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Sold counts for the same lot grain (buyer × country × vertical × traffic).
+     * Separate from in_stock matrix — KPI for placements that left the shelf.
+     *
+     * @return list<array{
+     *   buyer_id: string,
+     *   country: string,
+     *   vertical: string,
+     *   traffic_source: string,
+     *   sold: int
+     * }>
+     */
+    public function adminSoldFromStockMatrix(string $organizationId, ShelfAgePolicy $policy): array
+    {
+        $liveEnd = $policy->liveZone()->endMinutes ?? 0;
+        $vertical = $this->verticalExpr();
+        $rows = $this->clickhouse->query(
+            'SELECT
+                toString(buyer_id) AS buyer_id,
+                country,
+                ' . $vertical . ' AS vertical,
+                lower(traffic_source) AS traffic_source,
+                count() AS sold
+             FROM leads FINAL
+             WHERE organization_id = :organization_id
+               AND status = :status
+               AND is_test = 0
+               AND sold_at IS NOT NULL
+               AND dateDiff(\'minute\', created_at, sold_at) >= :live_end
+             GROUP BY buyer_id, country, vertical, traffic_source',
+            [
+                'organization_id' => $organizationId,
+                'status' => LeadStatus::Sold->value,
+                'live_end' => $liveEnd,
+            ],
+        )->rows();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'buyer_id' => (string) ($row['buyer_id'] ?? ''),
+                'country' => (string) ($row['country'] ?? ''),
+                'vertical' => (string) ($row['vertical'] ?? ''),
+                'traffic_source' => (string) ($row['traffic_source'] ?? ''),
+                'sold' => (int) ($row['sold'] ?? 0),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Soft-remove in_stock leads for one lot older than the given age (status → removed).
+     * ReplacingMergeTree keeps the row; stock queries only see status = in_stock.
+     *
+     * @return int removed lead count
+     */
+    public function removeInStockOlderThan(
+        string $organizationId,
+        string $buyerId,
+        string $country,
+        string $vertical,
+        string $trafficSource,
+        int $olderThanMinutes,
+    ): int {
+        if ($olderThanMinutes < 1) {
+            throw new InvalidArgumentException('olderThanMinutes must be at least 1');
+        }
+        $age = "dateDiff('minute', created_at, now())";
+        $verticalExpr = $this->verticalExpr();
+        $params = [
+            'organization_id' => $organizationId,
+            'buyer_id' => $buyerId,
+            'country' => strtoupper(trim($country)),
+            'vertical' => strtolower(trim($vertical)),
+            'traffic_source' => strtolower(trim($trafficSource)),
+            'status' => LeadStatus::InStock->value,
+            'older_than' => $olderThanMinutes,
+            'removed_status' => LeadStatus::Removed->value,
+        ];
+        $where = 'organization_id = :organization_id
+               AND toString(buyer_id) = :buyer_id
+               AND country = :country
+               AND ' . $verticalExpr . ' = lower(:vertical)
+               AND ' . $this->trafficClause() . '
+               AND status = :status
+               AND is_test = 0
+               AND ' . $age . ' >= :older_than';
+        $rows = $this->clickhouse->query(
+            'SELECT count() AS n FROM leads FINAL WHERE ' . $where,
+            $params,
+        )->rows();
+        $count = (int) ($rows[0]['n'] ?? 0);
+        if ($count < 1) {
+            return 0;
+        }
+        $this->clickhouse->execute(
+            'INSERT INTO leads (
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, status, price_cents, created_at, updated_at, sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            )
+            SELECT
+                uuid, organization_id, buyer_id, seller_id, order_id,
+                email, phone, first_name, last_name, country, traffic_source, age, gender,
+                ip, vertical, meta, uniq_id, :removed_status, price_cents, created_at, now64(6, \'UTC\'), sold_at,
+                is_delivered, delivery_error, client_status, client_deposit, client_rejected,
+                preset_id, is_test, team_id
+            FROM leads FINAL
+            WHERE ' . $where,
+            $params,
+        );
+
+        return $count;
+    }
+
+    /**
      * Sellable shelf mix (live zone excluded).
      *
      * @return array{fresh: int, good: int, expired: int}
@@ -424,6 +606,8 @@ final readonly class LeadRepository
      */
     private function lead(array $row): Lead
     {
+        $rawStatus = (string) $row['status'];
+
         return (new Lead(
             (string) $row['uuid'],
             (string) $row['organization_id'],
@@ -441,15 +625,16 @@ final readonly class LeadRepository
             (string) $row['ip'],
             $this->verticalOf($row),
             (string) $row['uniq_id'],
-            LeadStatus::from((string) $row['status']),
+            LeadStatus::fromStored($rawStatus),
             (int) $row['price_cents'],
             new DateTimeImmutable((string) $row['created_at']),
             new DateTimeImmutable((string) $row['updated_at']),
             $this->instant($row['sold_at'] ?? null),
-            $this->bool($row['is_delivered'] ?? 0),
+            $this->bool($row['is_delivered'] ?? 0) || $rawStatus === 'delivered',
             $this->bool($row['delivery_error'] ?? 0),
             (string) ($row['client_status'] ?? ''),
-            $this->bool($row['client_deposit'] ?? 0),
+            $this->bool($row['client_deposit'] ?? 0) || $rawStatus === 'approved',
+            $this->bool($row['client_rejected'] ?? 0) || $rawStatus === 'rejected',
         ))->withPreset($this->nullable($row['preset_id'] ?? null))->withMeta(MetaMap::from($row['meta'] ?? [])->pairs())->withTest($this->bool($row['is_test'] ?? 0))->withTeam($this->nullable($row['team_id'] ?? null));
     }
 
@@ -523,7 +708,7 @@ final readonly class LeadRepository
     }
 
     /**
-     * @return array{sql: string, params: array<string, int|string>}
+     * @return array{sql: string, params: array<string, int|string|list<string>>}
      */
     private function stockMatch(string $organizationId, Preset $preset, ?string $leadGender = null): array
     {
@@ -552,12 +737,22 @@ final readonly class LeadRepository
             $sql .= ' AND gender = :lead_gender';
             $params['lead_gender'] = $leadGender;
         }
+        $offSale = $this->lotSales->offSaleBuyerIds(
+            $organizationId,
+            $preset->getCountry(),
+            $preset->getVertical(),
+            $preset->getTrafficSource(),
+        );
+        if ($offSale !== []) {
+            $sql .= ' AND NOT has(:off_sale_buyers, toString(buyer_id))';
+            $params['off_sale_buyers'] = $offSale;
+        }
 
         return ['sql' => $sql, 'params' => $params];
     }
 
     /**
-     * @return array{sql: string, params: array<string, int|string>}
+     * @return array{sql: string, params: array<string, int|string|list<string>>}
      */
     private function sellableStockMatch(
         string $organizationId,

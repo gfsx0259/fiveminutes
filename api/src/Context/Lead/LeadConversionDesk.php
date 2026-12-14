@@ -31,58 +31,49 @@ final readonly class LeadConversionDesk
     public function approve(User $actor, string $uuid): Lead
     {
         $lead = $this->ownedLead($actor, $uuid);
-        $this->requireCpaSold($lead);
+        $this->requireConvertible($lead);
 
-        return $this->settleApproved($lead, $actor->getId());
+        return $this->settleDeposit($lead, $actor->getId());
     }
 
     /**
      * The CRM reported a label, a deposit, or both.
      *
-     * A lead that is already approved, or already has a deposit, is left alone: later polls do not
-     * change the label and do not pay again. A deposit on a sold CPA lead approves it. Any other
-     * deposit is only remembered. Returns null when nothing was written.
+     * Already-converted leads (deposit or reject) are left alone. A deposit on a sold lead sets
+     * client_deposit and keeps status sold; only CPA publishes a settlement payout. Status-only
+     * CRM updates are stored without changing placement. Returns null when nothing was written.
      */
     public function applyCrm(string $uuid, string $status, bool $deposit): ?Lead
     {
         $lead = $this->leads->findByUuid($uuid);
-        if ($lead === null || $this->crmClosed($lead)) {
+        if ($lead === null || $this->isConverted($lead)) {
             return null;
         }
         $status = trim($status);
         $nextStatus = $status !== '' ? $status : $lead->getClientStatus();
         $nextDeposit = $deposit || $lead->hasClientDeposit();
-        if ($nextStatus === $lead->getClientStatus() && $nextDeposit === $lead->hasClientDeposit()) {
-            return null;
-        }
+        $reportUnchanged = $nextStatus === $lead->getClientStatus() && $nextDeposit === $lead->hasClientDeposit();
         $reported = $lead->withClientReport($nextStatus, $nextDeposit, $this->clock);
         $sellerId = $lead->getSellerId();
-        if (!$deposit || $sellerId === null) {
-            $this->leads->add($reported);
-            $this->entityManager->run();
-
-            return $reported;
+        if ($nextDeposit && $sellerId !== null && $lead->getStatus() === LeadStatus::Sold) {
+            return $this->settleDeposit($reported, $sellerId);
         }
-        try {
-            $this->requireCpaSold($lead);
-        } catch (DomainException) {
-            $this->leads->add($reported);
-            $this->entityManager->run();
-
-            return $reported;
+        if ($reportUnchanged) {
+            return null;
         }
+        $this->leads->add($reported);
+        $this->entityManager->run();
 
-        return $this->settleApproved($reported, $sellerId);
+        return $reported;
     }
 
     /**
-     * The CRM of the seller reported a deposit. Same as the seller approving the lead, except nobody pressed the button.
-     * A lead that is no longer sold, or is not CPA, is left alone: returns null.
+     * The CRM of the seller reported a deposit. Same as approving the lead, except nobody pressed the button.
      */
     public function approveFromCrm(string $uuid): ?Lead
     {
         $lead = $this->applyCrm($uuid, '', true);
-        if ($lead === null || $lead->getStatus() !== LeadStatus::Approved) {
+        if ($lead === null || !$lead->hasClientDeposit()) {
             return null;
         }
 
@@ -96,12 +87,12 @@ final readonly class LeadConversionDesk
             throw new InvalidArgumentException('Reject reason is required');
         }
         $lead = $this->ownedLead($actor, $uuid);
-        $this->requireCpaSold($lead);
-        $updated = $lead->withStatus(LeadStatus::Rejected, $this->clock);
+        $this->requireConvertible($lead);
+        $updated = $lead->withClientRejected(true, $this->clock);
         $this->leads->add($updated);
         $this->entityManager->persist(new LeadConversionNote(
             $uuid,
-            LeadStatus::Rejected->value,
+            'rejected',
             $reason,
             $actor->getId(),
             $this->clock->now(),
@@ -112,17 +103,20 @@ final readonly class LeadConversionDesk
         return $updated;
     }
 
-    private function settleApproved(Lead $lead, string $actorId): Lead
+    private function settleDeposit(Lead $lead, string $actorId): Lead
     {
-        $updated = $lead->withStatus(LeadStatus::Approved, $this->clock);
+        $updated = $lead;
         if (!$updated->hasClientDeposit()) {
             $updated = $updated->withClientReport('', true, $this->clock);
         }
-        $this->settlements->publishApproved($updated);
+        // CPA pays on deposit; CPL already paid on its settlement event.
+        if ($this->paymentModel($lead) === PaymentModel::Cpa) {
+            $this->settlements->publishApproved($updated);
+        }
         $this->leads->add($updated);
         $this->entityManager->persist(new LeadConversionNote(
             $lead->getUuid(),
-            LeadStatus::Approved->value,
+            'approved',
             '',
             $actorId,
             $this->clock->now(),
@@ -152,26 +146,38 @@ final readonly class LeadConversionDesk
         throw new DomainException('You cannot change this lead');
     }
 
-    private function crmClosed(Lead $lead): bool
-    {
-        return $lead->getStatus() === LeadStatus::Approved || $lead->hasClientDeposit();
-    }
-
-    private function requireCpaSold(Lead $lead): void
+    private function requireConvertible(Lead $lead): void
     {
         if ($lead->getStatus() !== LeadStatus::Sold) {
             throw new DomainException('Lead must be sold before conversion');
         }
+        if ($this->isConverted($lead)) {
+            throw new DomainException('Lead conversion was already recorded');
+        }
+        if ($lead->getOrderId() === null) {
+            throw new DomainException('Lead has no order');
+        }
+        if ($this->orders->findById($lead->getOrderId()) === null) {
+            throw new OrderMissingException('Order was not found');
+        }
+    }
+
+    private function isConverted(Lead $lead): bool
+    {
+        return $lead->hasClientDeposit() || $lead->isClientRejected();
+    }
+
+    private function paymentModel(Lead $lead): ?PaymentModel
+    {
         $orderId = $lead->getOrderId();
         if ($orderId === null) {
-            throw new DomainException('Lead has no order');
+            return null;
         }
         $order = $this->orders->findById($orderId);
         if ($order === null) {
-            throw new OrderMissingException('Order was not found');
+            return null;
         }
-        if (PaymentModel::from($order->getPaymentModel()) !== PaymentModel::Cpa) {
-            throw new DomainException('Conversion is only for CPA leads');
-        }
+
+        return PaymentModel::from($order->getPaymentModel());
     }
 }

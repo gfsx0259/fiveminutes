@@ -4,8 +4,23 @@ export function utcToday(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
+export function utcTomorrow(): string {
+  const day = new Date(`${utcToday()}T00:00:00.000Z`)
+  day.setUTCDate(day.getUTCDate() + 1)
+  return day.toISOString().slice(0, 10)
+}
+
 export function isExpired(serviceOn: string | null): boolean {
   return serviceOn !== null && serviceOn.slice(0, 10) < utcToday()
+}
+
+/** Table / details label for a day demand (UTC), or Stock when there is no service day. */
+export function serviceDayLabel(serviceOn: string | null): string {
+  if (serviceOn === null || serviceOn === '') return 'Stock'
+  const day = serviceOn.slice(0, 10)
+  if (day === utcToday()) return 'Today'
+  if (day === utcTomorrow()) return 'Tomorrow'
+  return day
 }
 
 export function capKey(presetId: string, serviceOn: string | null): string {

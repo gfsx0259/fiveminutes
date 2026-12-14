@@ -68,15 +68,15 @@
             v-for="row in leafRows(node)"
             :key="row.order.id"
             class="rt-order"
-            :data-state="deliveryChip(row.order)"
+            :data-state="orderState(row.order)"
           >
             <header class="rt-order__head">
               <CopyableText class="rt-order__id" :text="orderDisplayId(row.order.id)" />
               <StatusChip
-                :status="deliveryChip(row.order)"
-                :label="deliveryLabel(row.order)"
-                :tone="deliveryTone(row.order)"
-                :title="deliveryTitle(row.order)"
+                :status="chipStatus(row.order)"
+                :label="chipLabel(row.order)"
+                :tone="chipTone(row.order)"
+                :title="chipTitle(row.order)"
               />
               <span class="rt-order__tag" :title="row.presetLabel">{{ row.presetLabel }}</span>
             </header>
@@ -148,7 +148,7 @@
             </div>
           </li>
         </ul>
-        <p v-else-if="node.presets?.length" class="rt-orders__empty">No active orders</p>
+        <p v-else-if="node.presets?.length" class="rt-orders__empty">No orders in this view</p>
       </div>
     </li>
   </ul>
@@ -176,7 +176,6 @@ import {
   rotationDeliveryChip,
   rotationValueLabel,
   type RotationCap,
-  type RotationDeliveryChip,
   type RotationNode,
   type RotationOrder,
   type RotationPreset,
@@ -226,26 +225,47 @@ const actionToasts: Record<'pause' | 'resume' | 'finish', string> = {
   finish: 'Order finished',
 }
 
-function deliveryChip(order: RotationOrder): RotationDeliveryChip {
+function orderLifecycle(order: RotationOrder): string {
+  return order.status || 'in_progress'
+}
+
+function orderState(order: RotationOrder): string {
+  const life = orderLifecycle(order)
+  if (life === 'paused' || life === 'finished') {
+    return life
+  }
   return rotationDeliveryChip(order, now.value)
 }
 
-function deliveryLabel(order: RotationOrder): string {
-  const chip = deliveryChip(order)
+function chipStatus(order: RotationOrder): string {
+  return orderState(order)
+}
+
+function chipLabel(order: RotationOrder): string {
+  const life = orderLifecycle(order)
+  if (life === 'paused') return 'Paused'
+  if (life === 'finished') return 'Finished'
+  const chip = rotationDeliveryChip(order, now.value)
   if (chip === 'live') return 'Live'
   if (chip === 'wait') return 'Wait'
   return 'Stock'
 }
 
-function deliveryTone(order: RotationOrder): string {
-  const chip = deliveryChip(order)
+function chipTone(order: RotationOrder): string {
+  const life = orderLifecycle(order)
+  if (life === 'paused') return 'warning'
+  if (life === 'finished') return 'success'
+  const chip = rotationDeliveryChip(order, now.value)
   if (chip === 'live') return 'error'
   if (chip === 'wait') return 'lavender'
   return 'default'
 }
 
-function deliveryTitle(order: RotationOrder): string {
-  const chip = deliveryChip(order)
+function chipTitle(order: RotationOrder): string {
+  const life = orderLifecycle(order)
+  if (life === 'paused') return 'Paused — not accepting leads'
+  if (life === 'finished') return 'Finished'
+  const chip = rotationDeliveryChip(order, now.value)
   if (chip === 'live') return 'Accepting leads in the call-center window'
   if (chip === 'wait') return 'Scheduled, outside the call-center window'
   return 'Stock order'
@@ -531,6 +551,8 @@ function leafRows(node: RotationNode): LeafRow[] {
 }
 
 .rt-orders {
+  container-name: rt-orders;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -540,14 +562,24 @@ function leafRows(node: RotationNode): LeafRow[] {
 }
 
 .rt-order {
+  align-items: center;
   background: #fff;
   border: 1px solid var(--lm-border);
   border-radius: 12px;
   box-shadow: none;
   display: grid;
-  gap: 12px 18px;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto;
+  gap: 12px 28px;
+  /* Head hugs content; facts take the leftover; actions stay compact. */
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  min-width: 0;
   padding: 14px 16px;
+}
+
+.rt-order[data-state='paused'],
+.rt-order[data-state='finished'] {
+  background: #fbfafd;
+  border-color: #e8e5f4;
+  opacity: 0.92;
 }
 
 .rt-order__head {
@@ -555,6 +587,7 @@ function leafRows(node: RotationNode): LeafRow[] {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 10px;
+  max-width: 22rem;
   min-width: 0;
 }
 
@@ -581,9 +614,11 @@ function leafRows(node: RotationNode): LeafRow[] {
 
 .rt-order__facts {
   display: grid;
-  gap: 10px 28px;
-  grid-template-columns: minmax(160px, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: 10px 32px;
+  /* Fill grows for the bar; Window is fixed; Partner truncates instead of spilling into actions. */
+  grid-template-columns: minmax(0, 2fr) max-content minmax(0, 1fr);
   min-width: 0;
+  overflow: hidden;
 }
 
 .rt-order__fact {
@@ -600,14 +635,18 @@ function leafRows(node: RotationNode): LeafRow[] {
 }
 
 .rt-order__fact--fill {
-  min-width: 140px;
-  padding-right: 8px;
+  min-width: 0;
+}
+
+.rt-order__fact--partner {
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .rt-order__cap {
   align-items: center;
   display: inline-flex;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   width: 100%;
 }
@@ -615,6 +654,11 @@ function leafRows(node: RotationNode): LeafRow[] {
 .rt-order__cap strong {
   flex: 0 0 auto;
   line-height: 1.2;
+}
+
+.rt-order__cap-track {
+  flex: 1 1 140px;
+  min-width: 96px;
 }
 
 .rt-order__window {
@@ -626,6 +670,7 @@ function leafRows(node: RotationNode): LeafRow[] {
   font-size: 13px;
   font-weight: 600;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -634,12 +679,17 @@ function leafRows(node: RotationNode): LeafRow[] {
 a.rt-order__partner {
   align-items: center;
   color: var(--lm-foreground);
-  display: inline-flex;
+  display: flex;
   gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   text-decoration: none;
+  width: 100%;
 }
 
 a.rt-order__partner > span {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -655,9 +705,11 @@ a.rt-order__partner:focus-visible {
 .rt-order__actions {
   align-items: center;
   display: inline-flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
+  margin-left: 4px;
 }
 
 .rt-order__actions :deep(.rt-order__btn.ui-btn) {
@@ -670,6 +722,27 @@ a.rt-order__partner:focus-visible {
   color: var(--lm-muted);
   font-size: 13px;
   margin: 4px 0 0;
+}
+
+/* Card width, not viewport: nested tree leaves are narrower than the page. */
+@container rt-orders (max-width: 760px) {
+  .rt-order {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-order__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rt-order__actions {
+    justify-content: flex-start;
+  }
+}
+
+@container rt-orders (max-width: 420px) {
+  .rt-order__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 980px) {

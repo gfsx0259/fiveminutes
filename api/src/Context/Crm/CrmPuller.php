@@ -6,7 +6,6 @@ namespace App\Context\Crm;
 
 use App\Clock;
 use App\Context\Lead\LeadConversionDesk;
-use App\Context\Lead\LeadStatus;
 use App\Context\Postback\PostbackProbe;
 use App\Context\Postback\PostbackRequest;
 use App\Context\Postback\PostbackSender;
@@ -127,7 +126,7 @@ final readonly class CrmPuller
                 $error = 'Lead ' . $leadUuid . ' was not updated: ' . $exception->getMessage();
                 continue;
             }
-            if ($lead === null || !$report['deposit'] || $lead->getStatus() !== LeadStatus::Approved) {
+            if ($lead === null || !$report['deposit'] || !$lead->hasClientDeposit()) {
                 continue;
             }
             ++$approved;

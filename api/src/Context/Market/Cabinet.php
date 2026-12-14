@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Market;
 
+use App\Clock;
 use App\Context\User\User;
 use App\Context\Lead\ConversionStats;
 use App\Context\Lead\ConversionStatsRepository;
@@ -24,6 +25,8 @@ final readonly class Cabinet
         private OrderCost $orderCost,
         private LiveDayInjectStore $liveInject,
         private ConversionStatsRepository $conversionStats,
+        private CapRiskScorer $capRisk,
+        private Clock $clock,
     ) {}
 
     /**
@@ -208,6 +211,187 @@ final readonly class Cabinet
     }
 
     /**
+     * Pending offers enriched for the Approvals Caps tab (admin only).
+     *
+     * @return array{summary: array<string, mixed>, items: list<array<string, mixed>>}
+     */
+    public function approvalCaps(User $admin): array
+    {
+        if ($admin->getRole() !== UserRole::Admin) {
+            throw new DomainException('Only an admin can review cap approvals');
+        }
+
+        $now = $this->clock->now();
+        $organizationId = $admin->getOrganizationId();
+        $presets = $this->presetIndex($organizationId);
+        $members = $this->members($organizationId);
+        $pending = $this->offers->findPendingByOrganization($organizationId);
+
+        $buyerIds = [];
+        foreach ($pending as $offer) {
+            $buyerIds[] = $offer->getBuyerId();
+        }
+        $buyerIds = array_values(array_unique($buyerIds));
+
+        /** @var array<string, list<Offer>> past finished offers by buyer × vertical × geo × traffic */
+        $historyBySegment = [];
+        foreach ($this->offers->findFinishedByBuyers($organizationId, $buyerIds) as $offer) {
+            $historyPreset = $presets[$offer->getPresetId()] ?? null;
+            $segmentKey = $this->conversionStats->key(
+                $offer->getBuyerId(),
+                $historyPreset?->getVertical() ?? '',
+                $offer->getGeo(),
+                $historyPreset?->getTrafficSource() ?? '',
+            );
+            $historyBySegment[$segmentKey][] = $offer;
+        }
+        $buyerStats = $this->conversionStats->forBuyers($organizationId, $buyerIds);
+
+        $weekAgo = $now->modify('-7 days');
+        $approvedThisWeek = $this->offers->countCreatedSince(
+            $organizationId,
+            $weekAgo,
+            [OfferStatus::Approved->value, OfferStatus::Finished->value],
+        );
+        $rejectedThisWeek = $this->offers->countCreatedSince(
+            $organizationId,
+            $weekAgo,
+            [OfferStatus::Rejected->value],
+        );
+
+        $items = [];
+        $riskTotal = 0;
+        $highRisk = 0;
+        $oldestWaitingMs = null;
+        foreach ($pending as $offer) {
+            $preset = $presets[$offer->getPresetId()] ?? null;
+            $buyer = $members[$offer->getBuyerId()] ?? null;
+            $vertical = $preset?->getVertical() ?? '';
+            $trafficSource = $preset?->getTrafficSource() ?? '';
+            $geo = $offer->getGeo();
+            $statsKey = $this->conversionStats->key($offer->getBuyerId(), $vertical, $geo, $trafficSource);
+            $stats = $buyerStats[$statsKey] ?? ConversionStats::empty();
+            $presetCr = $preset?->getCr() ?? 0;
+            $buyerCr = $stats->crPercent();
+            $past = $this->pastCapsForBuyer($historyBySegment[$statsKey] ?? [], $offer->getId());
+            $risk = $this->capRisk->score(
+                $now,
+                $buyer?->getCreatedAt() ?? $offer->getCreatedAt(),
+                $offer->getVolume(),
+                $presetCr,
+                $buyerCr,
+                array_map(
+                    static fn (array $row): array => [
+                        'volume' => $row['volume'],
+                        'supplied' => $row['supplied'],
+                    ],
+                    $past,
+                ),
+            );
+            $waitingMs = max(0, (int) (($now->getTimestamp() - $offer->getCreatedAt()->getTimestamp()) * 1000));
+            $riskTotal += $risk['score'];
+            if ($risk['level'] === 'high') {
+                $highRisk++;
+            }
+            if ($oldestWaitingMs === null || $waitingMs > $oldestWaitingMs) {
+                $oldestWaitingMs = $waitingMs;
+            }
+            $filled = 0;
+            foreach ($past as $row) {
+                if ($row['volume'] > 0 && $row['supplied'] >= (int) ceil($row['volume'] * 0.9)) {
+                    $filled++;
+                }
+            }
+            $serviceOn = $offer->getServiceOn();
+            $items[] = [
+                'id' => $offer->getId(),
+                'volume' => $offer->getVolume(),
+                'stock' => $offer->isStock(),
+                'serviceOn' => $serviceOn?->format('Y-m-d'),
+                'geo' => $geo,
+                'vertical' => $vertical,
+                'trafficSource' => $trafficSource,
+                'paymentModel' => $preset?->getPaymentModel() ?? '',
+                'priceCents' => $preset?->getBasePriceCents() ?? 0,
+                'presetCr' => $presetCr,
+                'buyerCr' => $buyerCr,
+                'buyerSold' => $stats->sold,
+                'buyerApproved' => $stats->approved,
+                'buyerRejected' => $stats->rejected,
+                'buyerWaiting' => $stats->waiting,
+                'buyerDecided' => $stats->decided(),
+                'createdAt' => $offer->getCreatedAt()->format(DATE_ATOM),
+                'waitingMs' => $waitingMs,
+                'buyer' => [
+                    'id' => $offer->getBuyerId(),
+                    'email' => $buyer?->getEmail() ?? '',
+                    'createdAt' => ($buyer?->getCreatedAt() ?? $offer->getCreatedAt())->format(DATE_ATOM),
+                ],
+                'pastCaps' => $past,
+                'fulfilment' => [
+                    'done' => $filled,
+                    'total' => count($past),
+                ],
+                'risk' => $risk,
+            ];
+        }
+
+        $waiting = count($items);
+
+        return [
+            'summary' => [
+                'waiting' => $waiting,
+                'averageRisk' => $waiting > 0 ? (int) round($riskTotal / $waiting) : null,
+                'approvedThisWeek' => $approvedThisWeek,
+                'rejectedThisWeek' => $rejectedThisWeek,
+                'oldestWaitingMs' => $oldestWaitingMs,
+                'highRisk' => $highRisk,
+            ],
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Finished offers in the same buyer × vertical × geo × traffic segment (same key as buyer CR).
+     *
+     * @param list<Offer> $offers
+     * @return list<array{id: string, day: string|null, volume: int, supplied: int, fill: float}>
+     */
+    private function pastCapsForBuyer(array $offers, string $excludeId): array
+    {
+        $ranked = [];
+        foreach ($offers as $offer) {
+            if ($offer->getId() === $excludeId) {
+                continue;
+            }
+            $serviceOn = $offer->getServiceOn();
+            $ranked[] = [
+                'sort' => $serviceOn?->getTimestamp() ?? $offer->getCreatedAt()->getTimestamp(),
+                'offer' => $offer,
+            ];
+        }
+        usort($ranked, static fn (array $left, array $right): int => $left['sort'] <=> $right['sort']);
+        $ranked = array_slice($ranked, -10);
+        $rows = [];
+        foreach ($ranked as $entry) {
+            /** @var Offer $offer */
+            $offer = $entry['offer'];
+            $serviceOn = $offer->getServiceOn();
+            $volume = $offer->getVolume();
+            $supplied = $offer->getSuppliedCount();
+            $rows[] = [
+                'id' => $offer->getId(),
+                'day' => $serviceOn?->format('Y-m-d'),
+                'volume' => $volume,
+                'supplied' => $supplied,
+                'fill' => $volume > 0 ? min(1.0, $supplied / $volume) : 0.0,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
      * @return array<string, Preset>
      */
     private function presetIndex(string $organizationId): array
@@ -231,5 +415,18 @@ final readonly class Cabinet
         }
 
         return $emails;
+    }
+
+    /**
+     * @return array<string, User>
+     */
+    private function members(string $organizationId): array
+    {
+        $index = [];
+        foreach ($this->users->findByOrganization($organizationId) as $member) {
+            $index[$member->getId()] = $member;
+        }
+
+        return $index;
     }
 }

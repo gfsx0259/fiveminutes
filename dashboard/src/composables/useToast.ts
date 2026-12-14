@@ -7,9 +7,18 @@ export type ToastAction = {
   run: () => void
 }
 
+export type ToastLinePart = {
+  text: string
+  icon?: string
+  iconColor?: string
+  flag?: string
+}
+
+export type ToastLine = string | { parts: ToastLinePart[] }
+
 export type ToastContent = {
   title: string
-  lines?: string[]
+  lines?: ToastLine[]
   tone?: ToastTone
   action?: ToastAction
 }

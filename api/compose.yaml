@@ -19,6 +19,15 @@ services:
       - traefik.http.routers.rider-api.entrypoints=https
       - traefik.http.services.rider-api.loadbalancer.server.port=80
       - traefik.docker.network=dev-leadmarket-network
+      - ofelia.enabled=true
+      - ofelia.job-exec.offers-sync.schedule=@hourly
+      - ofelia.job-exec.offers-sync.command=php yii cron:offers:sync
+      - ofelia.job-exec.offers-sync.user=appuser
+      - ofelia.job-exec.offers-sync.no-overlap=true
+      - ofelia.job-exec.orders-sync.schedule=@hourly
+      - ofelia.job-exec.orders-sync.command=php yii cron:orders:sync
+      - ofelia.job-exec.orders-sync.user=appuser
+      - ofelia.job-exec.orders-sync.no-overlap=true
     environment:
       - PHP_IDE_CONFIG=serverName=rider-api
     env_file:
@@ -210,6 +219,20 @@ services:
       - "8025:8025"
     networks:
       - dev-leadmarket-network
+
+  ofelia:
+    image: mcuadros/ofelia:latest
+    command: daemon --docker
+    hostname: rider-ofelia
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      - ofelia.enabled=false
+    depends_on:
+      - api
 
   balance:
     image: rider-api-api

@@ -152,6 +152,25 @@ class Offer
         $this->updatedAt = $at;
     }
 
+    /**
+     * Day-end close: pending applications die as rejected; approved day caps finish
+     * even if volume was not fully supplied. Stock offers never expire this way.
+     */
+    public function expire(DateTimeInterface $at): void
+    {
+        if ($this->stock) {
+            throw new DomainException('Stock offers do not expire by day');
+        }
+        if ($this->status === OfferStatus::Pending->value) {
+            $this->status = OfferStatus::Rejected->value;
+        } elseif ($this->status === OfferStatus::Approved->value) {
+            $this->status = OfferStatus::Finished->value;
+        } else {
+            throw new DomainException('Offer cannot expire from this status');
+        }
+        $this->updatedAt = $at;
+    }
+
     public function trySupply(DateTimeInterface $at): bool
     {
         if (!$this->hasRoom()) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Api\Form\AdminStockRemoveForm;
+use App\Api\Form\AdminStockSaleForm;
 use App\Api\Form\OfferForm;
 use App\Api\Form\OrderForm;
 use App\Api\Form\PresetForm;
@@ -11,6 +13,7 @@ use App\Api\Form\StockQuoteForm;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
+use App\Context\Market\AdminStockBoard;
 use App\Context\Market\Cabinet;
 use App\Context\Market\OfferDesk;
 use App\Context\Market\OfferMissingException;
@@ -27,6 +30,8 @@ use App\Context\Team\TeamDemands;
 use App\Context\Team\TeamOrders;
 use App\Context\Team\TeamUnitMissingException;
 use App\Context\User\User;
+use App\Context\User\UserRepository;
+use App\Context\User\UserRole;
 use DomainException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -44,9 +49,11 @@ final readonly class MarketController
         private OfferDesk $offers,
         private Cabinet $cabinet,
         private Warehouse $warehouse,
+        private AdminStockBoard $adminStockBoard,
         private TeamOrders $teamOrders,
         private TeamDemands $teamDemands,
         private TeamBudget $teamBudget,
+        private UserRepository $users,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
         private CurrentRoute $route,
@@ -131,9 +138,8 @@ final readonly class MarketController
         try {
             $seat = $this->seat();
             $seat->authorize(Permission::OrdersManage);
-            $partner = $seat->getAccount();
-            $teamId = $this->teamOrders->unitForNewOrder($seat, $form->teamId());
-            $order = $this->teamBudget->guard($partner, function () use ($seat, $partner, $teamId, $form): Order {
+            [$partner, $teamId, $place] = $this->orderOwner($seat, $form);
+            $order = $this->teamBudget->guard($partner, function () use ($partner, $teamId, $form, $place): Order {
                 $this->teamBudget->assertFits($partner, $teamId, fn (): int => $form->stock()
                     ? (int) $this->warehouse->quote(
                         $partner,
@@ -159,7 +165,7 @@ final readonly class MarketController
                     $form->timezone(),
                     $form->meta(),
                 );
-                $this->teamOrders->place($seat, $order, $teamId);
+                $place($order);
 
                 return $order;
             });
@@ -173,6 +179,51 @@ final readonly class MarketController
             'status' => $order->getStatus()->value,
             'supplied' => $order->getSuppliedCount(),
         ]);
+    }
+
+    /**
+     * @return array{0: User, 1: ?string, 2: callable(Order): void}
+     */
+    private function orderOwner(Seat $seat, OrderForm $form): array
+    {
+        $actor = $seat->getAccount();
+        if ($actor->getRole() === UserRole::Admin) {
+            $partnerId = $form->partnerId();
+            if ($partnerId === null) {
+                throw new InvalidArgumentException('Choose a partner for this order');
+            }
+            $partner = $this->users->findByPK($partnerId);
+            if (
+                !$partner instanceof User
+                || $partner->getRole() !== UserRole::Partner
+                || $partner->getOrganizationId() !== $actor->getOrganizationId()
+            ) {
+                throw new InvalidArgumentException('Partner was not found');
+            }
+
+            return [
+                $partner,
+                null,
+                fn (Order $order): mixed => $this->teamOrders->placeForAccount(
+                    $partner,
+                    $actor->getEmail(),
+                    $order,
+                    null,
+                ),
+            ];
+        }
+
+        if ($form->partnerId() !== null && $form->partnerId() !== $actor->getId()) {
+            throw new DomainException('Only an admin can open an order for another partner');
+        }
+
+        $teamId = $this->teamOrders->unitForNewOrder($seat, $form->teamId());
+
+        return [
+            $actor,
+            $teamId,
+            fn (Order $order): mixed => $this->teamOrders->place($seat, $order, $teamId),
+        ];
     }
 
     public function warehouse(): ResponseInterface
@@ -236,6 +287,42 @@ final readonly class MarketController
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
+    }
+
+    public function approvalCaps(): ResponseInterface
+    {
+        return $this->list(fn (User $user): array => $this->cabinet->approvalCaps($user));
+    }
+
+    public function adminStock(): ResponseInterface
+    {
+        return $this->list(fn (User $user): array => $this->adminStockBoard->overview($user));
+    }
+
+    public function adminStockSale(AdminStockSaleForm $form): ResponseInterface
+    {
+        try {
+            $changed = $this->adminStockBoard->setSale($this->user(), $form->lotIds(), $form->onSale());
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
+
+        return $this->responses->createResponse(['changed' => $changed]);
+    }
+
+    public function adminStockRemoveOld(AdminStockRemoveForm $form): ResponseInterface
+    {
+        try {
+            $result = $this->adminStockBoard->removeOld(
+                $this->user(),
+                $form->lotIds(),
+                $form->olderThanHours(),
+            );
+        } catch (Throwable $exception) {
+            return $this->failure($exception);
+        }
+
+        return $this->responses->createResponse($result);
     }
 
     public function openOffer(OfferForm $form): ResponseInterface

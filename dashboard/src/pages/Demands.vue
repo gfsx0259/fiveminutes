@@ -101,6 +101,7 @@
             <tr>
               <th>Vertical</th>
               <th>Country</th>
+              <th>Date</th>
               <th>Traffic source</th>
               <th>Payment model</th>
               <th>Min price</th>
@@ -117,6 +118,11 @@
                 </span>
               </td>
               <td class="demands-copy" @click="copyCell($event, countryName(row.geo))"><span class="demands-geo"><CountryPick :code="row.geo" label="code" /></span></td>
+              <td
+                class="demands-copy"
+                :title="row.serviceOn ?? 'Stock'"
+                @click="copyCell($event, row.serviceOn ?? 'Stock')"
+              >{{ serviceDayLabel(row.serviceOn) }}</td>
               <td class="demands-copy" @click="copyCell($event, trafficLabel(row.trafficSource))"><span class="demands-source">{{ trafficLabel(row.trafficSource) }}</span></td>
               <td class="demands-copy" @click="copyCell($event, modelLabel(row.paymentModel))"><ModelTag :model="row.paymentModel" /></td>
               <td class="demands-number demands-copy" @click="copyCell($event, row.priceCents > 0 ? dollars(row.priceCents / 100) : '')">{{ row.priceCents > 0 ? dollars(row.priceCents / 100) : '—' }}</td>
@@ -151,9 +157,15 @@
           </tbody>
         </table>
         <div v-if="!market.loading && filtered.length === 0" class="demands-empty">
-          <strong>No demands found</strong>
-          <p>Try a different filter or tab.</p>
-          <UiButton variant="outline" @click="clearFilters">Clear filters</UiButton>
+          <TableFilterEmpty
+            noun="demands"
+            unit="demand"
+            :filtered="activeFilterCount > 0"
+            empty-icon="mdi-handshake-outline"
+            empty-title="No demands yet"
+            empty-text="Partner requests for traffic show up here. Accept one and say how many leads you will supply."
+            @reset="clearFilters"
+          />
         </div>
       </div>
 
@@ -210,7 +222,7 @@
             </dd>
           </div>
           <div><dt>Country</dt><dd><span class="demands-geo"><CountryPick :code="selected.geo" label="code" /></span></dd></div>
-          <div><dt>Date</dt><dd>{{ selected.serviceOn || 'Stock' }}</dd></div>
+          <div><dt>Date</dt><dd :title="selected.serviceOn ?? 'Stock'">{{ serviceDayLabel(selected.serviceOn) }}</dd></div>
           <div><dt>Age</dt><dd>{{ selected.age || 'Any' }}</dd></div>
           <div><dt>Gender</dt><dd>{{ genderLabel(selected.gender) }}</dd></div>
           <div><dt>Daily cap</dt><dd>{{ selected.volume.toLocaleString('en-US') }}</dd></div>
@@ -273,6 +285,7 @@ import CountryPick from '@/components/CountryPick.vue'
 import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
+import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -299,7 +312,7 @@ import {
   verticalLabel,
   verticals,
 } from '@/marketOptions'
-import { availableCaps, capKey, isExpired, unclaimed } from '@/demandBook'
+import { availableCaps, capKey, isExpired, serviceDayLabel, unclaimed } from '@/demandBook'
 import { useMarketStore, type CapRow, type OfferRow, type PresetRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 
@@ -732,7 +745,7 @@ onMounted(() => {
   border-collapse: separate;
   border-spacing: 0;
   font-size: 12px;
-  min-width: 1090px;
+  min-width: 1180px;
   table-layout: fixed;
   width: 100%;
 }
@@ -747,35 +760,39 @@ onMounted(() => {
 }
 
 .demands-table th:nth-child(3) {
-  width: 170px;
+  width: 110px;
 }
 
 .demands-table th:nth-child(4) {
+  width: 170px;
+}
+
+.demands-table th:nth-child(5) {
   text-align: center;
   width: 100px;
 }
 
-.demands-table th:nth-child(5) {
+.demands-table th:nth-child(6) {
   text-align: right;
   width: 110px;
 }
 
-.demands-table th:nth-child(6),
-.demands-table td:nth-child(6) {
+.demands-table th:nth-child(7),
+.demands-table td:nth-child(7) {
   padding-left: 24px;
   padding-right: 24px;
 }
 
 /* Wide screens: keep the cap bar from stretching across the whole column. */
 @media (min-width: 1700px) {
-  .demands-table th:nth-child(6),
-  .demands-table td:nth-child(6) {
+  .demands-table th:nth-child(7),
+  .demands-table td:nth-child(7) {
     padding-left: 96px;
     padding-right: 96px;
   }
 }
 
-.demands-table th:nth-child(7) {
+.demands-table th:nth-child(8) {
   width: 200px;
 }
 
@@ -832,11 +849,12 @@ onMounted(() => {
 }
 
 .demands-table td:nth-child(2),
-.demands-table td:nth-child(3) {
+.demands-table td:nth-child(3),
+.demands-table td:nth-child(4) {
   text-align: left;
 }
 
-.demands-table td:nth-child(4) {
+.demands-table td:nth-child(5) {
   text-align: center;
 }
 
@@ -952,17 +970,7 @@ onMounted(() => {
 }
 
 .demands-empty {
-  color: #464d78;
-  display: grid;
-  font-size: 13px;
-  gap: 10px;
-  justify-items: center;
-  padding: 28px 14px 18px;
-  text-align: center;
-}
-
-.demands-empty strong {
-  color: #10132d;
+  padding: 8px 0;
 }
 
 .demands-dialog {

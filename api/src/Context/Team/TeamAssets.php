@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Team;
 
 use App\Clock;
+use App\Context\User\User;
 use Cycle\ORM\EntityManagerInterface;
 use DateTimeInterface;
 
@@ -96,9 +97,17 @@ final readonly class TeamAssets
      */
     public function place(Seat $seat, AssetKind $kind, string $id, ?string $unitId, array $details): void
     {
+        $this->placeOn($seat->getAccount(), $seat->email(), $kind, $id, $unitId, $details);
+    }
+
+    /**
+     * @param array<string, mixed> $details
+     */
+    public function placeOn(User $account, string $openedBy, AssetKind $kind, string $id, ?string $unitId, array $details): void
+    {
         $now = $this->clock->now();
-        $this->entityManager->persist(new TeamAsset($id, $kind->value, $seat->getAccount()->getId(), $unitId, $seat->email(), $now, $now));
-        $this->journal->record($seat->getAccount(), $seat->email(), $kind->opened(), $unitId, [$kind->value => $id, ...$details]);
+        $this->entityManager->persist(new TeamAsset($id, $kind->value, $account->getId(), $unitId, $openedBy, $now, $now));
+        $this->journal->record($account, $openedBy, $kind->opened(), $unitId, [$kind->value => $id, ...$details]);
         $this->entityManager->run();
     }
 

@@ -6,21 +6,27 @@ namespace App\Context\Lead;
 
 enum LeadStatus: string
 {
-    /** Принят API и ещё не разложен матчером. В ClickHouse так не пишем. */
+    /** Accepted by API and not yet placed by the matcher. Not written to ClickHouse. */
     case New = 'new';
 
-    /** Продан в принятый слот или заявку. */
+    /** Sold into an accepted order. */
     case Sold = 'sold';
 
-    /** На складе байера: продавать сейчас некуда. */
+    /** On the buyer's shelf: nowhere to sell right now. */
     case InStock = 'in_stock';
 
-    /** Доставлен. Для CPL это момент списания. */
-    case Delivered = 'delivered';
+    /** Taken off the shelf by an admin (soft-delete). Kept in ClickHouse for audit. */
+    case Removed = 'removed';
 
-    /** Одобрен. Для CPA это момент списания. */
-    case Approved = 'approved';
-
-    /** Отклонён. Списание по нему не делаем. */
-    case Rejected = 'rejected';
+    /**
+     * Placement from a stored row. Legacy ClickHouse values (delivered / approved / rejected)
+     * collapse to sold — the matching flag is restored by {@see LeadRepository}.
+     */
+    public static function fromStored(string $raw): self
+    {
+        return match ($raw) {
+            'delivered', 'approved', 'rejected' => self::Sold,
+            default => self::from($raw),
+        };
+    }
 }

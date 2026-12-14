@@ -36,6 +36,7 @@ const toneMap: Record<string, string> = {
   completed: 'success',
   approved: 'success',
   in_stock: 'lavender',
+  removed: 'default',
   test: 'warning',
   in_delivery: 'orange',
   reserved: 'warning',
@@ -88,8 +89,11 @@ const labelMap: Record<string, string> = {
   cancelled: 'Cancelled',
   completed: 'Completed',
   sold: 'Sold',
+  approved: 'Approved',
+  pending: 'Pending',
   rejected: 'Rejected',
   in_stock: 'In stock',
+  removed: 'Removed',
   in_delivery: 'In delivery',
   reserved: 'Reserved',
   scheduled: 'Scheduled',
@@ -103,12 +107,18 @@ const labelMap: Record<string, string> = {
   fraud: 'Fraud',
 }
 
+function sentenceLabel(status: string): string {
+  const plain = status.replace(/[_-]+/g, ' ').trim()
+  if (!plain) return status
+  return plain.charAt(0).toUpperCase() + plain.slice(1)
+}
+
 const chipTone = computed(() => props.tone || toneMap[props.status || ''] || 'default')
 
 const label = computed(() => {
   if (props.label) return props.label
   const status = props.status || ''
-  return labelMap[status] || status
+  return labelMap[status] || sentenceLabel(status)
 })
 </script>
 

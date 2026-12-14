@@ -278,13 +278,21 @@ const clearAll = () => {
   overflow: hidden;
 }
 
+/* Only the direct value node — nested multi-select chips must not get flex: 1. */
 .ui-select__value > span:not([aria-hidden='true']),
-.ui-select__value :slotted(span:not([aria-hidden='true'])) {
+.ui-select__value > :slotted(span:not([aria-hidden='true'])) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ui-select--multiple .ui-select__value > span:not([aria-hidden='true']),
+.ui-select--multiple .ui-select__value > :slotted(span:not([aria-hidden='true'])) {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
 }
 
 .ui-select__text {

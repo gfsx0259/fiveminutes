@@ -128,6 +128,11 @@ class User
         $this->updatedAt = $clock->now();
     }
 
+    public function getCreatedAt(): DateTimeInterface
+    {
+        return $this->createdAt;
+    }
+
     public function getBalance(): Balance
     {
         return new Balance($this->balance);
