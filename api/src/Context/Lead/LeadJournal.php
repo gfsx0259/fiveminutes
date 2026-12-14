@@ -201,6 +201,7 @@ final readonly class LeadJournal
 
         $catalogCents = $lead->getPriceCents();
         $row['buyerNetCents'] = $paidCents ?? $pricing->buyerNetCents($catalogCents);
+        $row['paid'] = $paidCents !== null;
 
         if ($viewer->getRole() === UserRole::Partner) {
             $row['partnerPriceCents'] = $pricing->partnerPriceCents($catalogCents);

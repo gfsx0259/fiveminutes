@@ -4,7 +4,7 @@ import { dollars } from '@/money'
 import type { CabinetLead } from '@/stores/leads'
 
 export function canRequestAgain(lead: CabinetLead, role: string | undefined, model: string | undefined, allowed: boolean): boolean {
-  return role === 'partner' && allowed && lead.status === 'rejected' && model === 'cpa'
+  return role === 'partner' && allowed && lead.status === 'sold' && lead.clientRejected === true && model === 'cpa'
 }
 
 export function askRequestAgain(): Promise<boolean> {

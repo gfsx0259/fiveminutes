@@ -34,20 +34,20 @@ final readonly class ReportBook
         $partner = $role === 'partner';
 
         $tallies = $this->tallies->grouped($organizationId, $window, $partner, $group);
-        $models = $group === 'model' ? $this->models->of($tallies->map(static fn (LeadTally $tally): string => $tally->orderId)->toArray()) : null;
+        $models = $this->models->of($tallies->map(static fn (LeadTally $tally): string => $tally->orderId)->toArray());
 
         $rows = [];
         foreach ($tallies as $tally) {
-            $key = $models === null ? $tally->key : (string) ($models->get($tally->orderId) ?? '');
+            $key = $group === 'model' ? (string) ($models->get($tally->orderId) ?? '') : $tally->key;
             $row = &$this->row($rows, $key);
             if ($partner || $tally->isSold()) {
                 $row['sold'] += $tally->count;
             }
             $row['leads'] += $tally->count;
-            match ($tally->status) {
+            match ($tally->outcome($models->get($tally->orderId))) {
                 'approved' => $row['approved'] += $tally->count,
                 'rejected' => $row['rejected'] += $tally->count,
-                'sold' => $row['waiting'] += $tally->count,
+                'waiting' => $row['waiting'] += $tally->count,
                 default => null,
             };
             unset($row);

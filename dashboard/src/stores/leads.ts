@@ -34,6 +34,7 @@ export interface CabinetLead {
   uniqId: string
   priceCents: number
   buyerNetCents?: number
+  paid?: boolean
   platformFeeCents?: number
   partnerPriceCents?: number
   createdAt: string

@@ -61,10 +61,10 @@ final readonly class DayBook
                     $row['cpa'] += $tally->count;
                 }
             }
-            match ($tally->status) {
+            match ($tally->outcome($models->get($tally->orderId))) {
                 'approved' => $row['approved'] += $tally->count,
                 'rejected' => $row['rejected'] += $tally->count,
-                'sold' => $row['waiting'] += $tally->count,
+                'waiting' => $row['waiting'] += $tally->count,
                 default => null,
             };
             unset($row);
