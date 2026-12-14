@@ -239,6 +239,8 @@ export interface DeskStockLot {
   buyerId: string
   addedAt: number[]
   count: number
+  /** Leads of the lot that leave stock within the leaving window. */
+  leaving: number
   basePriceCents: number
   priceCents: number
   onSale: boolean

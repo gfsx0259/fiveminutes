@@ -8,17 +8,12 @@ use App\Api\Form\Admin\ReadDaysForm;
 use App\Api\Form\Admin\ReadExportForm;
 use App\Api\Form\Admin\ReadReportForm;
 use App\Api\Form\Admin\ReadWindowForm;
-use App\Api\Form\Admin\StockExpireForm;
-use App\Api\Form\Admin\StockSaleForm;
 use App\Context\Admin\AdminGate;
 use App\Context\Admin\AdminJournal;
-use App\Context\Admin\AdminRole;
 use App\Context\Admin\EventCategory;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
-use App\Context\Market\StockBlockDesk;
-use App\Context\Market\StockLotMissingException;
 use App\Context\Report\ActivityBook;
 use App\Context\Report\DayBook;
 use App\Context\Report\LedgerBook;
@@ -32,7 +27,6 @@ use Psr\Http\Message\ResponseInterface;
 use Throwable;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
 use Yiisoft\RequestProvider\RequestProviderInterface;
-use Yiisoft\Router\CurrentRoute;
 
 final readonly class ReadController
 {
@@ -44,12 +38,10 @@ final readonly class ReadController
         private LedgerBook $ledger,
         private ActivityBook $activity,
         private ReportBook $report,
-        private StockBlockDesk $stock,
         private AdminJournal $journal,
         private EntityManagerInterface $entityManager,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
-        private CurrentRoute $route,
     ) {}
 
     public function days(ReadDaysForm $form): ResponseInterface
@@ -94,31 +86,6 @@ final readonly class ReadController
         ]);
     }
 
-    public function stock(): ResponseInterface
-    {
-        return $this->answer(fn (User $admin): array => ['lots' => $this->stock->payload($admin)]);
-    }
-
-    public function sell(StockSaleForm $form): ResponseInterface
-    {
-        return $this->answer(function (User $admin) use ($form): array {
-            $this->stockAdmin($admin);
-            $this->stock->sell($admin, $this->lot(), $form->onSale);
-
-            return ['lots' => $this->stock->payload($admin), 'removed' => 0];
-        });
-    }
-
-    public function expire(StockExpireForm $form): ResponseInterface
-    {
-        return $this->answer(function (User $admin) use ($form): array {
-            $this->stockAdmin($admin);
-            $removed = $this->stock->expire($admin, $this->lot(), $form->olderThanHours);
-
-            return ['lots' => $this->stock->payload($admin), 'removed' => $removed];
-        });
-    }
-
     public function export(ReadExportForm $form): ResponseInterface
     {
         return $this->answer(function (User $admin) use ($form): array {
@@ -154,16 +121,6 @@ final readonly class ReadController
         }
     }
 
-    private function stockAdmin(User $admin): void
-    {
-        $this->gate->require($admin, AdminRole::Presets, AdminRole::Fraud, AdminRole::Accounts);
-    }
-
-    private function lot(): string
-    {
-        return (string) $this->route->getArgument('lot');
-    }
-
     private function address(): ?string
     {
         $request = $this->requests->get();
@@ -177,9 +134,6 @@ final readonly class ReadController
     {
         if ($exception instanceof NoSessionException) {
             return $this->responses->createResponse(['error' => 'No session'], 401);
-        }
-        if ($exception instanceof StockLotMissingException) {
-            return $this->responses->createResponse(['error' => $exception->getMessage()], 404);
         }
         if ($exception instanceof InvalidArgumentException) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 400);

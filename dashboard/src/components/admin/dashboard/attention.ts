@@ -438,9 +438,8 @@ function silentBuyers(scope: Scope): AttentionItem | null {
 }
 
 function expiringStock(world: DeskWorld, now: number): AttentionItem | null {
-  const edge = now - (world.horizonMinutes * 60_000 - LEAVING_WITHIN)
   const lots = world.stock
-    .map((lot) => ({ lot, old: lot.addedAt.filter((at) => at < edge).length }))
+    .map((lot) => ({ lot, old: lot.leaving }))
     .filter((row) => row.old > 0)
     .sort((left, right) => right.old - left.old)
   if (lots.length === 0) return null

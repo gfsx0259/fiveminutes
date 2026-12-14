@@ -190,6 +190,7 @@ export function lotStatsFromApi(lot: AdminStockLotDto, segments: AgeSegment[]): 
     buyerId: lot.buyerId,
     addedAt: [],
     count: lot.count,
+    leaving: lot.leaving,
     basePriceCents: lot.basePriceCents,
     priceCents: lot.basePriceCents,
     onSale: lot.onSale,

@@ -29,23 +29,6 @@
         @buy="openStockBuy"
       />
     </template>
-    <UiField
-      v-if="isAdminOrder"
-      label="Partner *"
-      icon="mdi-account-outline"
-      :error="fieldErrors.partnerId"
-    >
-      <UiSelect
-        v-model="partnerId"
-        :items="partnerItems"
-        placeholder="Select partner"
-        searchable
-        search-placeholder="Search partner"
-        :loading="partnersLoading"
-        conceal-field-icon
-      />
-    </UiField>
-
     <PresetOfferSummary
       v-if="matchedPreset"
       :heading="`Preset ${presetDisplayId(matchedPreset.id)}`"
@@ -222,9 +205,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api'
 import CountryFlag from '@/components/CountryFlag.vue'
 import FormDialog from '@/components/FormDialog.vue'
 import GlobeIcon from '@/components/GlobeIcon.vue'
@@ -482,46 +464,12 @@ const partnerId = ref<string | null>(null)
 const { items: partnerItems, ensure: ensurePartners } = usePartnerCompanies()
 const balanceCents = computed(() => session.spend?.cents ?? null)
 const teamId = ref<string | undefined>(undefined)
-const partnerId = ref<string | null>(null)
-const partners = ref<{ id: string; email: string }[]>([])
-const partnersLoading = ref(false)
 const isPartnerOrder = computed(() => session.isPartner)
-const isAdminOrder = computed(() => session.payload?.user?.role === 'admin')
 const formHint = computed(() =>
   isAdminOrder.value
     ? 'Open a day order for a partner — charged to their balance.'
     : 'Open a day order with your targeting and volume — leads are generated for you.',
 )
-const partnerItems = computed(() =>
-  partners.value.map((partner) => ({ title: partner.email, value: partner.id })),
-)
-
-async function loadPartners(): Promise<void> {
-  if (!isAdminOrder.value || partners.value.length > 0 || partnersLoading.value) {
-    return
-  }
-  partnersLoading.value = true
-  try {
-    const response = await api('/users')
-    const data = await response.json() as { items?: { id: string; email: string; role: string }[] }
-    if (!response.ok) {
-      partners.value = []
-      return
-    }
-    partners.value = (data.items ?? [])
-      .filter((row) => row.role === 'partner')
-      .map((row) => ({ id: row.id, email: row.email }))
-  } catch {
-    partners.value = []
-  } finally {
-    partnersLoading.value = false
-  }
-}
-
-onMounted(() => {
-  void loadPartners()
-})
-
 const volumeQty = computed(() => {
   const qty = Number(volume.value)
   if (!Number.isFinite(qty) || qty < 1) {
@@ -659,7 +607,6 @@ watch(open, (value) => {
   if (market.stock.length === 0) {
     void market.loadWarehouse()
   }
-  void loadPartners()
   void syncFormToInitialPreset()
 })
 
@@ -765,16 +712,12 @@ watch(trafficSource, () => clearFieldError('traffic'))
 watch(volume, () => clearFieldError('volume'))
 watch(price, () => clearFieldError('price'))
 watch(serviceOn, () => clearFieldError('serviceOn'))
-watch(partnerId, () => clearFieldError('partnerId'))
+watch(partnerId, () => clearFieldError('partner'))
 
 function validateForm(): PresetRow | null {
   formError.value = ''
   const errors: Record<string, string> = {}
   const preset = matchedPreset.value
-
-  if (isAdminOrder.value && !partnerId.value) {
-    errors.partnerId = 'Select a partner'
-  }
 
   if (!preset && !fieldsLocked.value) {
     const combo =

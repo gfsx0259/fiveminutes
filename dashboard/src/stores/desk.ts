@@ -19,6 +19,7 @@ import {
   type DeskWallet,
   type ManagerRole,
 } from '@/desk'
+import type { AdminStockLotDto } from '@/components/admin/stock/stockView'
 import { api, apiDelete, apiPatch, apiPost, apiPut } from '@/api'
 import { verticalLabel, verticalValue } from '@/marketOptions'
 import { useSessionStore } from '@/stores/session'
@@ -33,8 +34,7 @@ interface CompaniesPayload {
 }
 
 interface StockPayload {
-  lots: DeskStockLot[]
-  removed?: number
+  lots: AdminStockLotDto[]
 }
 
 export interface NewCompanyInput {
@@ -117,7 +117,20 @@ export const useDeskStore = defineStore('desk', () => {
   }
 
   function takeStock(payload: StockPayload): void {
-    world.stock = payload.lots.map((lot) => ({ ...lot, vertical: verticalLabel(lot.vertical) }))
+    world.stock = payload.lots.map((lot): DeskStockLot => ({
+      id: lot.id,
+      vertical: verticalLabel(lot.vertical),
+      country: lot.country,
+      model: lot.paymentModel.toUpperCase() === 'CPA' ? 'CPA' : 'CPL',
+      buyerId: lot.buyerId,
+      addedAt: [],
+      count: lot.count,
+      leaving: lot.leaving,
+      basePriceCents: lot.basePriceCents,
+      priceCents: lot.basePriceCents,
+      onSale: lot.onSale,
+      soldFromStock: lot.soldFromStock,
+    }))
   }
 
   function titled(deliveries: DeskDelivery[]): DeskDelivery[] {
@@ -308,22 +321,6 @@ export const useDeskStore = defineStore('desk', () => {
     return tried
   }
 
-  async function setLotsOnSale(ids: string[], onSale: boolean): Promise<void> {
-    for (const id of ids) takeStock(await apiPost<StockPayload>(`/admin/stock/${encodeURIComponent(id)}/sale`, { onSale }))
-    later(loadActivity)
-  }
-
-  async function expireLots(ids: string[], olderThanHours: number): Promise<number> {
-    let removed = 0
-    for (const id of ids) {
-      const payload = await apiPost<StockPayload>(`/admin/stock/${encodeURIComponent(id)}/expire`, { olderThanHours })
-      takeStock(payload)
-      removed += payload.removed ?? 0
-    }
-    later(loadActivity)
-    return removed
-  }
-
   async function retryMessage(id: string): Promise<void> {
     await apiPost(`/admin/failed-messages/${id}/retry`, {})
     await loadFailed()
@@ -371,8 +368,6 @@ export const useDeskStore = defineStore('desk', () => {
     decideWallet,
     setSuspicious,
     resendDeliveries,
-    setLotsOnSale,
-    expireLots,
     retryMessage,
     exported,
   }

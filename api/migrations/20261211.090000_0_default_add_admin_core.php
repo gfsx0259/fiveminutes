@@ -182,24 +182,11 @@ class AddAdminCore extends Migration
                 resolved_at TIMESTAMPTZ
             )
         ');
-        $this->database()->execute('
-            CREATE TABLE stock_blocks (
-                id UUID PRIMARY KEY,
-                organization_id UUID NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
-                buyer_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-                vertical VARCHAR(64) NOT NULL,
-                country VARCHAR(16) NOT NULL,
-                model VARCHAR(8) NOT NULL,
-                created_by VARCHAR(255) NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL,
-                UNIQUE (organization_id, buyer_id, vertical, country, model)
-            )
-        ');
     }
 
     public function down(): void
     {
-        foreach (['stock_blocks', 'failed_messages', 'lead_fingerprints', 'notifications', 'admin_events', 'account_traces'] as $table) {
+        foreach (['failed_messages', 'lead_fingerprints', 'notifications', 'admin_events', 'account_traces'] as $table) {
             $this->database()->execute("DROP TABLE $table");
         }
         $this->database()->execute('ALTER TABLE funds_requests DROP COLUMN wallet_id');
