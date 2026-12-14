@@ -174,7 +174,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { Model } from '@/adminDemo'
+import type { Model } from '@/desk'
 import { api } from '@/api'
 import LotExpireDialog from '@/components/admin/stock/LotExpireDialog.vue'
 import StockAgeCard from '@/components/admin/stock/StockAgeCard.vue'

@@ -59,7 +59,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ROLE_TITLE, type DemoAccount, type DemoMember } from '@/adminDemo'
+import { ROLE_TITLE, type DeskAccount, type DeskMember } from '@/desk'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
 import AccountStatusCell from '@/components/admin/accounts/AccountStatusCell.vue'
 import { dayDate, rowOf, type AccountAction, type SheetTab } from '@/components/admin/accounts/accountFacts'
@@ -80,28 +80,28 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { Period } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const TABS: SheetTab[] = ['overview', 'money', 'wallets', 'team', 'integration', 'settings', 'activity']
 
 const props = defineProps<{
-  account: DemoAccount | null
+  account: DeskAccount | null
   period: Period
 }>()
 
 const emit = defineEmits<{
   close: []
-  action: [account: DemoAccount, action: AccountAction]
-  member: [account: DemoAccount, member: DemoMember, action: MemberAction]
+  action: [account: DeskAccount, action: AccountAction]
+  member: [account: DeskAccount, member: DeskMember, action: MemberAction]
 }>()
 
 const tab = defineModel<SheetTab>('tab', { required: true })
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 const { mobile } = useViewport()
-const shown = ref<DemoAccount | null>(props.account)
+const shown = ref<DeskAccount | null>(props.account)
 const body = ref<HTMLElement | null>(null)
 
 watch(() => props.account, (account) => {
@@ -115,14 +115,14 @@ watch(tab, () => {
 const row = computed(() => {
   const account = shown.value
   if (!account) return null
-  return rowOf({ world: demo.world, from: props.period.from, to: props.period.to, now: now.value }, account)
+  return rowOf({ world: desk.world, from: props.period.from, to: props.period.to, now: now.value }, account)
 })
 
 const roleTitle = computed(() => (shown.value ? ROLE_TITLE[shown.value.role] : ''))
 
 const activityCount = computed(() => {
   const id = shown.value?.id
-  return id ? demo.world.activity.filter((entry) => entry.target?.id === id).length : 0
+  return id ? desk.world.activity.filter((entry) => entry.target?.id === id).length : 0
 })
 
 const walletCount = computed(() => shown.value?.wallets.length ?? 0)
@@ -163,7 +163,7 @@ function act(action: AccountAction): void {
   if (shown.value) emit('action', shown.value, action)
 }
 
-function onMember(member: DemoMember, action: MemberAction): void {
+function onMember(member: DeskMember, action: MemberAction): void {
   if (shown.value) emit('member', shown.value, member, action)
 }
 </script>

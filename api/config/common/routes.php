@@ -79,7 +79,6 @@ return [
         Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
         Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
         Route::post('/leads/{uuid}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),
-        Route::post('/leads/{uuid}/deliver')->action([LeadController::class, 'deliver'])->name('lead-deliver'),
         Route::get('/integration')->action([IntegrationController::class, 'show'])->name('integration'),
         Route::get('/integration/test-lead')->action([IntegrationController::class, 'testLead'])->name('integration-test-lead'),
         Route::get('/postbacks')->action([PostbackController::class, 'index'])->name('postbacks'),
@@ -123,5 +122,10 @@ return [
         Route::get('/admin/stock')->action([MarketController::class, 'adminStock'])->name('admin-stock'),
         Route::post('/admin/stock/sale')->action([MarketController::class, 'adminStockSale'])->name('admin-stock-sale'),
         Route::post('/admin/stock/remove-old')->action([MarketController::class, 'adminStockRemoveOld'])->name('admin-stock-remove-old'),
+        ...require __DIR__ . '/routes/clients.php',
+        ...require __DIR__ . '/routes/control.php',
+        ...require __DIR__ . '/routes/reads.php',
+        ...require __DIR__ . '/routes/money.php',
+        ...require __DIR__ . '/routes/account.php',
     ),
 ];

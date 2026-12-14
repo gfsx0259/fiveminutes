@@ -25,10 +25,11 @@ final readonly class PostbackDispatcher
         private LoggerInterface $logger,
     ) {}
 
-    public function lead(PostbackEvent $event, Lead $lead): void
+    public function lead(PostbackEvent $event, Lead $lead): bool
     {
         $at = $this->clock->now();
-        $this->publish(new LeadEvent(
+
+        return $this->publish(new LeadEvent(
             $event->value,
             $lead->getOrganizationId(),
             array_values(array_filter([$lead->getBuyerId(), $lead->getSellerId()])),
@@ -58,12 +59,16 @@ final readonly class PostbackDispatcher
         ));
     }
 
-    private function publish(LeadEvent $event): void
+    private function publish(LeadEvent $event): bool
     {
         try {
             $this->events->publish($event);
+
+            return true;
         } catch (Throwable $exception) {
             $this->logger->error('Lead event was not published: ' . $exception->getMessage());
+
+            return false;
         }
     }
 }

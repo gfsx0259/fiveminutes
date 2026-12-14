@@ -1,5 +1,5 @@
 <template>
-  <RouterLink v-if="item" :to="accountPath(item)" class="account-link" :title="`${item.name} · ${item.role}`">
+  <RouterLink v-if="item" :to="accountPath(item)" class="account-link" :title="`${item.name} · ${ROLE_TITLE[item.role]}`">
     <span class="account-link__dot" :data-role="item.role" aria-hidden="true" />
     <span class="account-link__name">{{ item.name }}</span>
   </RouterLink>
@@ -9,15 +9,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { accountPath } from '@/adminDemo'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { accountPath, ROLE_TITLE } from '@/desk'
+import { useDeskStore } from '@/stores/desk'
 
 const props = defineProps<{
   id: string | null | undefined
 }>()
 
-const demo = useAdminDemoStore()
-const item = computed(() => demo.account(props.id))
+const desk = useDeskStore()
+const item = computed(() => desk.account(props.id))
 </script>
 
 <style scoped>

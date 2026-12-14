@@ -21,7 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AccountRole } from '@/adminDemo'
+import type { AccountRole } from '@/desk'
 import StatCard from '@/components/ui/StatCard.vue'
 import { countText, type LedgerFilterType, type LedgerTotals } from '@/components/admin/ledger/ledgerModel'
 import { dollars, wholeDollars } from '@/money'
@@ -60,6 +60,7 @@ const cards = computed((): Card[] => {
   const totals = props.totals
   const margin = totals.feeBaseCents ? `${((totals.feeCents / totals.feeBaseCents) * 100).toFixed(1)}%` : '0%'
   const buyerScope = props.scope === 'buyer'
+  const partnerScope = props.scope === 'partner'
   const withdrawalNote = [
     totals.withdrawal.count ? countText(totals.withdrawal.count, 'paid out', 'paid out') : 'None in this period',
     totals.withdrawal_return.count ? countText(totals.withdrawal_return.count, 'returned', 'returned') : '',
@@ -74,9 +75,11 @@ const cards = computed((): Card[] => {
       label: 'Platform fee',
       hint: buyerScope
         ? 'What the organization kept from the value of these affiliates’ leads before paying them'
-        : 'What the organization earned: partners pay the catalog price, affiliates get it minus the fee',
+        : partnerScope
+          ? 'The fee on the leads these partners bought. A CPA lead brings it once it is approved'
+          : 'What the organization earned on delivered CPL and approved CPA leads',
       amount: money(totals.feeCents),
-      note: buyerScope ? `${margin} of the lead value` : `${margin} of partner charges`,
+      note: partnerScope ? `${margin} of partner charges` : `${margin} of the paid leads’ price`,
       tone: 'success',
       quiet: totals.feeCents === 0,
     },

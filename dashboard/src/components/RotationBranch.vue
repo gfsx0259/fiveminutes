@@ -101,16 +101,16 @@
                 <RouterLink
                   v-if="row.order.partnerId"
                   class="rt-order__partner"
-                  :to="`/users/${row.order.partnerId}`"
-                  :title="row.order.partnerEmail || 'Open partner'"
+                  :to="{ path: '/companies', query: { account: row.order.partnerId } }"
+                  :title="partnerTitle(row.order)"
                   @click.stop
                 >
-                  <v-icon icon="mdi-account-outline" size="16" />
-                  <span>{{ row.order.partnerEmail || 'Partner' }}</span>
+                  <v-icon icon="mdi-domain" size="16" />
+                  <span class="rt-order__company">
+                    <span>{{ rotationPartner(row.order).name }}</span>
+                    <small v-if="rotationPartner(row.order).who" class="rt-order__who">({{ rotationPartner(row.order).who }})</small>
+                  </span>
                 </RouterLink>
-                <span v-else-if="row.order.partnerEmail" class="rt-order__partner" :title="row.order.partnerEmail">
-                  {{ row.order.partnerEmail }}
-                </span>
                 <span v-else class="rt-order__partner">—</span>
               </div>
             </div>
@@ -174,6 +174,7 @@ import {
   presetRemainder,
   rotationAxisLabel,
   rotationDeliveryChip,
+  rotationPartner,
   rotationValueLabel,
   type RotationCap,
   type RotationNode,
@@ -269,6 +270,11 @@ function chipTitle(order: RotationOrder): string {
   if (chip === 'live') return 'Accepting leads in the call-center window'
   if (chip === 'wait') return 'Scheduled, outside the call-center window'
   return 'Stock order'
+}
+
+function partnerTitle(order: RotationOrder): string {
+  const { name, who } = rotationPartner(order)
+  return who ? `Open ${name}. The order was opened by ${who}` : `Open ${name}`
 }
 
 function orderPct(order: RotationOrder): number {
@@ -696,10 +702,30 @@ a.rt-order__partner > span {
   white-space: nowrap;
 }
 
+.rt-order__company {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.rt-order__company > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 a.rt-order__partner:hover,
 a.rt-order__partner:focus-visible {
   color: var(--lm-primary-deep);
   outline: none;
+}
+
+.rt-order__who {
+  color: var(--lm-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .rt-order__actions {

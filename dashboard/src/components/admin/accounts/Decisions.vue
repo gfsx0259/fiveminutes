@@ -22,13 +22,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { DemoAccount } from '@/adminDemo'
+import type { DeskAccount } from '@/desk'
 import { personName } from '@/components/admin/accounts/accountFacts'
 import { checksOf, decidedCaps, decidedWallets } from '@/components/admin/accounts/accountStory'
 import { shortAddress } from '@/components/admin/wallets/walletModel'
 import { countryName } from '@/countries'
 import { stamp } from '@/dates'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 interface Item {
   key: string
@@ -43,20 +43,20 @@ interface Item {
 }
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 
 const items = computed((): Item[] => {
   const list: Item[] = []
-  const name = (value: string | null): string => personName(demo.world, value ?? '')
-  for (const { cap, asked } of decidedCaps(demo.world, props.account)) {
+  const name = (value: string | null): string => personName(desk.world, value ?? '')
+  for (const { cap, asked } of decidedCaps(desk.world, props.account)) {
     const label = `${countryName(cap.country)} · ${cap.vertical} · ${cap.model}`
     const smaller = asked !== null && asked !== cap.capPerDay
     list.push({
       key: cap.id,
-      at: cap.requestedAt,
+      at: cap.decidedAt ?? cap.requestedAt,
       icon: cap.status === 'approved' ? 'mdi-check-circle-outline' : 'mdi-close-circle-outline',
       tone: cap.status === 'approved' ? 'success' : 'danger',
       title: `Cap ${cap.status === 'approved' ? 'approved' : 'rejected'}: ${label}`,
@@ -69,23 +69,23 @@ const items = computed((): Item[] => {
   for (const wallet of decidedWallets(props.account)) {
     list.push({
       key: wallet.id,
-      at: wallet.addedAt,
+      at: wallet.decidedAt ?? wallet.addedAt,
       icon: 'mdi-wallet-outline',
       tone: wallet.state === 'verified' ? 'success' : 'danger',
       title: `Payout wallet ${wallet.state === 'verified' ? 'verified' : 'rejected'}: ${shortAddress(wallet.address)}`,
       line: `${wallet.network}${wallet.verifiedBy ? ` · by ${name(wallet.verifiedBy)}` : ''}`,
-      note: '',
+      note: wallet.note,
       to: `/wallets?account=${props.account.id}&wallet=${wallet.id}`,
       toLabel: 'Wallet',
     })
   }
-  for (const { check, otherId } of checksOf(demo.world, props.account)) {
+  for (const { check, otherId } of checksOf(desk.world, props.account)) {
     list.push({
       key: check.key,
       at: check.at,
       icon: 'mdi-vector-intersection',
       tone: 'info',
-      title: `Match with ${demo.account(otherId)?.name ?? 'another company'} checked`,
+      title: `Match with ${desk.account(otherId)?.name ?? 'another company'} checked`,
       line: `${stamp(check.at)} · by ${name(check.by)}`,
       note: check.note,
       to: '/approvals?tab=decided',

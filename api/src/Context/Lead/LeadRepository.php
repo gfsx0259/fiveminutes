@@ -602,6 +602,42 @@ final readonly class LeadRepository
         return $row === null ? null : $this->lead($row);
     }
 
+    /**
+     * @param list<string> $uuids
+     * @return Collection<int, Lead>
+     */
+    public function findByUuids(array $uuids): Collection
+    {
+        if ($uuids === []) {
+            return new ArrayCollection([]);
+        }
+
+        return $this->select('has(:uuids, toString(uuid))', ['uuids' => array_values(array_unique($uuids))]);
+    }
+
+    /**
+     * @return Collection<int, Lead>
+     */
+    public function receivedSince(DateTimeInterface $since, ?Lead $after, int $limit): Collection
+    {
+        $where = 'is_test = 0 AND created_at >= :since';
+        $parameters = ['since' => $this->format($since)];
+        if ($after !== null) {
+            $where .= ' AND (created_at, uuid) > (toDateTime64(:after_at, 6, \'UTC\'), toUUID(:after_uuid))';
+            $parameters += ['after_at' => $this->format($after->getCreatedAt()), 'after_uuid' => $after->getUuid()];
+        }
+        $rows = $this->clickhouse->query(
+            'SELECT ' . self::SELECT_COLUMNS . '
+             FROM leads FINAL
+             WHERE ' . $where . '
+             ORDER BY created_at, uuid
+             LIMIT ' . max(1, $limit),
+            $parameters,
+        )->rows();
+
+        return new ArrayCollection(array_map($this->lead(...), $rows));
+    }
+
     public function findByUuid(string $uuid): ?Lead
     {
         $rows = $this->clickhouse->query(
@@ -793,7 +829,7 @@ final readonly class LeadRepository
 
     /**
      * @param list<string> $excludeLeadUuids
-     * @return array{sql: string, params: array<string, int|string>}
+     * @return array{sql: string, params: array<string, int|string|list<string>>}
      */
     private function liveStockMatch(
         string $organizationId,
@@ -824,7 +860,7 @@ final readonly class LeadRepository
     }
 
     /**
-     * @return array{sql: string, params: array<string, int|string>}
+     * @return array{sql: string, params: array<string, int|string|list<string>>}
      */
     private function ageClause(Preset $preset): array
     {
@@ -848,5 +884,32 @@ final readonly class LeadRepository
                 'age_max' => $span[1],
             ],
         ];
+    }
+
+    /**
+     * The newest lead and the countries of the leads of every account in the organization, in one grouped query.
+     *
+     * @return Collection<int, LeadFootprint>
+     */
+    public function footprints(string $organizationId, bool $asSeller): Collection
+    {
+        $column = $asSeller ? 'seller_id' : 'buyer_id';
+        $rows = $this->clickhouse->query(
+            'SELECT toString(' . $column . ') AS account_id, max(created_at) AS last_at, groupUniqArray(country) AS countries, groupUniqArray(traffic_source) AS sources
+             FROM leads
+             WHERE organization_id = :organization_id AND ' . $column . ' IS NOT NULL AND is_test = 0
+             GROUP BY ' . $column,
+            ['organization_id' => $organizationId],
+        )->rows();
+
+        return new ArrayCollection(array_map(
+            static fn (array $row): LeadFootprint => new LeadFootprint(
+                (string) $row['account_id'],
+                new DateTimeImmutable((string) $row['last_at'], new DateTimeZone('UTC')),
+                array_values(array_filter(array_map('strval', (array) $row['countries']), static fn (string $country): bool => $country !== '')),
+                array_values(array_filter(array_map('strval', (array) $row['sources']), static fn (string $source): bool => $source !== '')),
+            ),
+            $rows,
+        ));
     }
 }

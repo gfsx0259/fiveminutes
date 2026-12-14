@@ -6,100 +6,84 @@ namespace App\Context\Lead;
 
 use App\Clock;
 use App\Context\Market\Order;
-use App\Context\Market\OrganizationShelfAge;
 use App\Context\Market\PaymentModel;
-use App\Context\Market\Preset;
-use App\Context\Market\PresetMissingException;
-use App\Context\Market\PresetRepository;
-use App\Context\Market\StockPickPlan;
+use App\Context\Market\StockPickQuote;
+use App\Context\User\AccountStanding;
+use App\Context\User\User;
+use App\Context\User\UserRepository;
 use App\Context\Wallet\SettlementDesk;
-use App\Context\Tree\OrderPool;
+use App\Context\Wallet\WalletLock;
+use App\Value\Money;
+use Cycle\Database\DatabaseProviderInterface;
 use Cycle\ORM\EntityManagerInterface;
-use DateTimeImmutable;
 use DateTimeZone;
+use DomainException;
+use InvalidArgumentException;
 
 final readonly class StockFulfillment
 {
     public function __construct(
-        private PresetRepository $presets,
-        private StockPickPlan $pickPlan,
-        private OrganizationShelfAge $shelfAge,
         private PlacementRepository $placements,
-        private EntityManagerInterface $entityManager,
-        private OrderPool $pool,
-        private Clock $clock,
+        private UserRepository $users,
+        private AccountStanding $standing,
         private SettlementDesk $settlement,
-        private LeadRepository $leads,
+        private SaleBook $sales,
+        private WalletLock $lock,
+        private DatabaseProviderInterface $db,
+        private EntityManagerInterface $entityManager,
+        private Clock $clock,
     ) {}
 
-    public function fill(Order $order, ?string $leadGender = null): int
+    public function buy(Order $order, StockPickQuote $quote): int
     {
-        if (!$order->isStock()) {
-            return 0;
-        }
-
-        $preset = $this->presets->findById($order->getPresetId());
-        if (!$preset instanceof Preset) {
-            throw new PresetMissingException('Preset was not found');
-        }
-
-        $policy = $this->shelfAge->forOrganization($order->getOrganizationId());
-        $remaining = $order->getVolume() - $order->getSuppliedCount();
-        if ($remaining < 1) {
-            return 0;
-        }
-
-        $quote = $this->pickPlan->quote(
-            $order->getOrganizationId(),
-            $preset,
-            $remaining,
-            $policy,
-            $leadGender,
-            $order->stockPickPreference(),
-        );
-
-        $at = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
-        $filled = 0;
+        $holders = [$order->getPartnerId(), $order->getOrganizationId()];
         foreach ($quote->picks as $pick) {
-            if (!$order->hasRoom()) {
-                break;
-            }
-            $this->assign($pick['lead'], $order, PaymentModel::from($order->getPaymentModel()), $at, $pick['effectivePriceCents']);
-            $order->supply($at);
-            $filled++;
+            $holders[] = $pick['lead']->getBuyerId();
+        }
+        /** @var list<Lead> $sold */
+        $sold = $this->lock->hold(
+            $holders,
+            fn (): array => $this->db->database()->transaction(fn (): array => $this->write($order, $quote)),
+        );
+        foreach ($sold as $lead) {
+            $this->sales->announce($lead, $order);
         }
 
-        if ($filled > 0) {
-            $this->entityManager->persist($order);
-            $this->entityManager->run();
-            $this->pool->publish($order, $at);
-        }
-
-        return $filled;
+        return count($sold);
     }
 
-    private function assign(
-        Lead $lead,
-        Order $order,
-        PaymentModel $model,
-        DateTimeImmutable $at,
-        int $priceCents,
-    ): void {
-        $sold = $lead->sell($order->getPartnerId(), $order->getId(), $priceCents, $at);
-        $settled = $this->settlement->settleStockLead($sold, $model);
-        $placement = $this->placements->findByLead($lead->getUuid());
-        if ($placement instanceof Placement) {
-            $this->entityManager->delete($placement);
-            $this->entityManager->run();
+    /**
+     * @return list<Lead>
+     */
+    private function write(Order $order, StockPickQuote $quote): array
+    {
+        $partner = $this->lock->fresh($this->users, $order->getPartnerId());
+        if (!$partner instanceof User) {
+            throw new DomainException('Partner was not found');
         }
-        $this->entityManager->persist(new Placement(
-            $lead->getUuid(),
-            $settled->getOrderId(),
-            $settled->getSellerId(),
-            $settled->getPriceCents(),
-            $settled->getSoldAt(),
-            $at,
-        ));
-        $this->leads->add($settled);
+        $this->standing->requireActive($partner);
+        $this->settlement->assertPartnerCanAfford($partner, new Money($quote->totalCents));
+        $this->entityManager->persist($order);
+        $this->entityManager->run();
+
+        $at = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
+        $model = PaymentModel::from($order->getPaymentModel());
+        $sold = [];
+        foreach ($quote->picks as $pick) {
+            $placement = $this->placements->lockByLead($pick['lead']->getUuid());
+            if ($placement?->isSold() === true) {
+                throw new InvalidArgumentException('Stock changed while the order was opening, try again');
+            }
+            $lead = $pick['lead']->withPreset($order->getPresetId())->sell($order->getPartnerId(), $order->getId(), $pick['effectivePriceCents'], $at);
+            $placement ??= new Placement($lead->getUuid(), null, null, 0, null, $at);
+            $placement->sell($order->getId(), $order->getPartnerId(), $pick['effectivePriceCents'], $at);
+            $order->supply($at);
+            $this->entityManager->persist($placement);
+            $this->entityManager->persist($order);
+            $this->entityManager->run();
+            $sold[] = $this->settlement->settleStockLead($lead, $model);
+        }
+
+        return $sold;
     }
 }

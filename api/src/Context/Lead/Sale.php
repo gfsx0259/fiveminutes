@@ -4,20 +4,13 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use App\Context\Market\Order;
+use App\Clock;
 use App\Context\Market\OrderRepository;
 use App\Context\Market\Permit;
-use App\Context\Market\Preset;
 use App\Context\Market\PresetMatch;
-use App\Context\Postback\PostbackDispatcher;
-use App\Context\Postback\PostbackEvent;
-use App\Context\Wallet\SettlementPublisher;
 use App\Context\Tree\OrderPool;
-use App\Context\Tree\Pick;
 use App\Context\Tree\Tree;
-use App\Clock;
 use Cycle\ORM\EntityManagerInterface;
-use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -26,6 +19,8 @@ use Throwable;
 
 final readonly class Sale
 {
+    private const int MAX_OFFERS = 200;
+
     public function __construct(
         private Tree $tree,
         private PresetMatch $presets,
@@ -34,11 +29,9 @@ final readonly class Sale
         private Permit $permits,
         private PlacementRepository $placements,
         private LeadRepository $leads,
+        private SaleBook $sales,
         private EntityManagerInterface $entityManager,
-        private ORMInterface $orm,
         private Clock $clock,
-        private SettlementPublisher $settlements,
-        private PostbackDispatcher $postbacks,
     ) {}
 
     public function place(Lead $lead): Lead
@@ -50,110 +43,90 @@ final readonly class Sale
             return $lead;
         }
 
-        $this->orm->getHeap()->clean();
+        $this->entityManager->clean(true);
         $existing = $this->placements->findByLead($lead->getUuid());
         if ($existing !== null) {
-            $previous = $this->leads->findByUuid($lead->getUuid());
-            $lead = $previous instanceof Lead
-                ? $lead->withPreset($previous->getPresetId())
-                : $lead->withPreset(($preset = $this->presets->forLead($lead)) instanceof Preset ? $preset->getId() : null);
-            $stored = $this->stored($lead, $existing);
-            $this->leads->add($stored);
-
-            return $stored;
+            return $this->replay($lead, $existing);
         }
 
         $at = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
-        $pick = $this->tree->take($lead, $at);
-        $order = $this->usable($lead, $pick);
-        if ($order instanceof Order) {
-            $lead = $lead->withPreset($order->getPresetId());
-        } else {
-            $this->giveBack($lead, $pick);
-            $pick = null;
-            $order = null;
-            $preset = $this->presets->forLead($lead);
-            $lead = $lead->withPreset($preset instanceof Preset ? $preset->getId() : null);
-        }
-        $stored = $order === null ? $lead->hold($at) : $lead->sell($order->getPartnerId(), $order->getId(), $order->getPriceCents(), $at);
-        if ($order !== null) {
-            $order->supply($at);
-            $this->entityManager->persist($order);
-        }
-        $this->entityManager->persist(new Placement(
-            $lead->getUuid(),
-            $stored->getOrderId(),
-            $stored->getSellerId(),
-            $stored->getPriceCents(),
-            $stored->getSoldAt(),
-            $at,
-        ));
-        $this->permits->consume($lead, $order === null ? null : $pick);
-
         try {
-            $this->entityManager->run();
+            return $this->offer($lead, $at) ?? $this->shelve($lead, $at);
         } catch (Throwable $exception) {
-            $this->orm->getHeap()->clean();
-            $this->giveBack($lead, $pick);
             if (!$this->duplicate($exception)) {
                 throw $exception;
             }
+            $this->entityManager->clean(true);
             $existing = $this->placements->findByLead($lead->getUuid());
             if ($existing === null) {
                 throw $exception;
             }
-            $stored = $this->stored($lead, $existing);
-            $this->leads->add($stored);
 
-            return $stored;
+            return $this->replay($lead, $existing);
         }
-
-        if ($order !== null) {
-            $this->pool->publish($order, $at);
-            $this->settlements->publishMatched($stored, $order);
-        }
-        $this->leads->add($stored);
-        if ($order !== null) {
-            $this->postbacks->lead(PostbackEvent::Sold, $stored);
-        }
-
-        return $stored;
     }
 
-    private function usable(Lead $lead, ?Pick $pick): ?Order
+    private function offer(Lead $lead, DateTimeImmutable $at): ?Lead
     {
-        if ($pick === null) {
-            return null;
-        }
-        $order = $this->orders->findById($pick->orderId);
-        if ($order instanceof Order && $order->hasRoom() && $order->getOrganizationId() === $lead->getOrganizationId()) {
-            return $order;
+        for ($turn = 0; $turn < self::MAX_OFFERS; ++$turn) {
+            $pick = $this->tree->take($lead, $at);
+            if ($pick === null) {
+                return null;
+            }
+            try {
+                $deal = $this->sales->sell($lead, $pick->orderId, $at, $pick);
+            } catch (Throwable $exception) {
+                $this->pool->release($lead->getOrganizationId(), $pick->orderId, $pick->localDay);
+
+                throw $exception;
+            }
+            if (!$deal->isSold()) {
+                $this->pool->release($lead->getOrganizationId(), $pick->orderId, $pick->localDay);
+            }
+            $this->sales->conclude($deal, $at);
+            if ($deal->isSold()) {
+                return $deal->lead;
+            }
+            if ($deal->outcome === DealOutcome::LeadTaken) {
+                $placement = $this->placements->findByLead($lead->getUuid());
+
+                return $placement === null ? null : $this->replay($lead, $placement);
+            }
         }
 
         return null;
     }
 
-    private function giveBack(Lead $lead, ?Pick $pick): void
+    private function shelve(Lead $lead, DateTimeImmutable $at): Lead
     {
-        if ($pick === null) {
-            return;
-        }
-        $this->pool->release($lead->getOrganizationId(), $pick->orderId, $pick->localDay);
+        $this->entityManager->clean(true);
+        $stored = $lead->withPreset($this->presets->forLead($lead)?->getId())->hold($at);
+        $this->entityManager->persist(new Placement($stored->getUuid(), null, null, 0, null, $at));
+        $this->permits->consume($stored, null);
+        $this->entityManager->run();
+        $this->leads->add($stored);
+
+        return $stored;
     }
 
-    private function stored(Lead $lead, Placement $placement): Lead
+    private function replay(Lead $lead, Placement $placement): Lead
     {
-        $soldAt = $placement->getSoldAt();
-        if ($soldAt === null || $placement->getSellerId() === null || $placement->getOrderId() === null) {
-            return $lead->hold($this->instant($placement->getCreatedAt()));
+        $known = $this->leads->findByUuid($lead->getUuid());
+        $order = $placement->getOrderId() === null ? null : $this->orders->findById($placement->getOrderId());
+        if ($order === null) {
+            if ($known !== null) {
+                return $known;
+            }
+            $held = $lead->withPreset($this->presets->forLead($lead)?->getId())->hold($this->instant($placement->getCreatedAt()));
+            $this->leads->add($held);
+
+            return $held;
         }
 
-        return $lead->sell(
-            $placement->getSellerId(),
-            $placement->getOrderId(),
-            $placement->getPriceCents(),
-            $this->instant($soldAt),
-        );
+        $sold = $known?->getSellerId() === null ? $this->sales->restore($known ?? $lead, $placement, $order) : $known;
+        $this->sales->announce($sold, $order);
+
+        return $sold;
     }
 
     private function instant(DateTimeInterface $at): DateTimeImmutable

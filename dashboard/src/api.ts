@@ -48,6 +48,10 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   return apiSend<T>('PUT', path, body)
 }
 
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return apiSend<T>('PATCH', path, body)
+}
+
 export async function apiDelete<T>(path: string): Promise<T> {
   const response = await api(path, { method: 'DELETE' })
   const data = await response.json() as T & { error?: string }

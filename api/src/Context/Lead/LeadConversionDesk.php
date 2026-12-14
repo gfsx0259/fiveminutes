@@ -13,9 +13,11 @@ use App\Context\Postback\PostbackEvent;
 use App\Context\User\User;
 use App\Context\User\UserRole;
 use App\Context\Wallet\SettlementPublisher;
+use App\Context\Wallet\WalletLock;
 use Cycle\ORM\EntityManagerInterface;
 use DomainException;
 use InvalidArgumentException;
+use Ramsey\Uuid\UuidFactoryInterface;
 
 final readonly class LeadConversionDesk
 {
@@ -26,14 +28,18 @@ final readonly class LeadConversionDesk
         private EntityManagerInterface $entityManager,
         private Clock $clock,
         private PostbackDispatcher $postbacks,
+        private WalletLock $lock,
+        private UuidFactoryInterface $uuids,
     ) {}
 
     public function approve(User $actor, string $uuid): Lead
     {
-        $lead = $this->ownedLead($actor, $uuid);
-        $this->requireConvertible($lead);
+        return $this->lock->hold([$uuid], function () use ($actor, $uuid): Lead {
+            $lead = $this->ownedLead($actor, $uuid);
+            $this->requireConvertible($lead);
 
-        return $this->settleDeposit($lead, $actor->getId());
+            return $this->settleDeposit($lead, $actor->getId());
+        });
     }
 
     /**
@@ -44,6 +50,11 @@ final readonly class LeadConversionDesk
      * CRM updates are stored without changing placement. Returns null when nothing was written.
      */
     public function applyCrm(string $uuid, string $status, bool $deposit): ?Lead
+    {
+        return $this->lock->hold([$uuid], fn (): ?Lead => $this->report($uuid, $status, $deposit));
+    }
+
+    private function report(string $uuid, string $status, bool $deposit): ?Lead
     {
         $lead = $this->leads->findByUuid($uuid);
         if ($lead === null || $this->isConverted($lead)) {
@@ -86,21 +97,58 @@ final readonly class LeadConversionDesk
         if ($reason === '') {
             throw new InvalidArgumentException('Reject reason is required');
         }
-        $lead = $this->ownedLead($actor, $uuid);
-        $this->requireConvertible($lead);
-        $updated = $lead->withClientRejected(true, $this->clock);
-        $this->leads->add($updated);
+
+        return $this->lock->hold([$uuid], function () use ($actor, $uuid, $reason): Lead {
+            $lead = $this->ownedLead($actor, $uuid);
+            $this->requireConvertible($lead);
+            $updated = $lead->withClientRejected(true, $this->clock);
+            $this->leads->add($updated);
+            $this->note($uuid, 'rejected', $reason, $actor->getId());
+            $this->postbacks->lead(PostbackEvent::Converted, $updated);
+
+            return $updated;
+        });
+    }
+
+    /**
+     * The partner takes a rejected lead back to the decision. Placement stays sold; the reject flag is lifted.
+     */
+    public function reopen(User $actor, string $uuid): Lead
+    {
+        if ($actor->getRole() === UserRole::Buyer) {
+            throw new DomainException('Only the partner who bought the lead can request it again');
+        }
+
+        return $this->lock->hold([$uuid], function () use ($actor, $uuid): Lead {
+            $lead = $this->ownedLead($actor, $uuid);
+            if (!$lead->isClientRejected()) {
+                throw new LeadStateException($lead->hasClientDeposit()
+                    ? 'An approved lead cannot be requested again'
+                    : 'Only a rejected lead can be requested again');
+            }
+            if ($lead->getStatus() !== LeadStatus::Sold) {
+                throw new LeadStateException('Lead must be sold before conversion');
+            }
+            $updated = $lead->withClientRejected(false, $this->clock);
+            $this->leads->add($updated);
+            $this->note($uuid, LeadConversionNote::REOPENED, '', $actor->getId());
+            $this->postbacks->lead(PostbackEvent::Converted, $updated);
+
+            return $updated;
+        });
+    }
+
+    private function note(string $uuid, string $outcome, string $reason, string $actorId): void
+    {
         $this->entityManager->persist(new LeadConversionNote(
+            $this->uuids->uuid4()->toString(),
             $uuid,
-            'rejected',
+            $outcome,
             $reason,
-            $actor->getId(),
+            $actorId,
             $this->clock->now(),
         ));
         $this->entityManager->run();
-        $this->postbacks->lead(PostbackEvent::Converted, $updated);
-
-        return $updated;
     }
 
     private function settleDeposit(Lead $lead, string $actorId): Lead
@@ -114,14 +162,7 @@ final readonly class LeadConversionDesk
             $this->settlements->publishApproved($updated);
         }
         $this->leads->add($updated);
-        $this->entityManager->persist(new LeadConversionNote(
-            $lead->getUuid(),
-            'approved',
-            '',
-            $actorId,
-            $this->clock->now(),
-        ));
-        $this->entityManager->run();
+        $this->note($lead->getUuid(), 'approved', '', $actorId);
         $this->postbacks->lead(PostbackEvent::Converted, $updated);
 
         return $updated;
@@ -149,10 +190,10 @@ final readonly class LeadConversionDesk
     private function requireConvertible(Lead $lead): void
     {
         if ($lead->getStatus() !== LeadStatus::Sold) {
-            throw new DomainException('Lead must be sold before conversion');
+            throw new LeadStateException('Lead must be sold before conversion');
         }
         if ($this->isConverted($lead)) {
-            throw new DomainException('Lead conversion was already recorded');
+            throw new LeadStateException('Lead conversion was already recorded');
         }
         if ($lead->getOrderId() === null) {
             throw new DomainException('Lead has no order');

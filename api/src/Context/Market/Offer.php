@@ -27,6 +27,18 @@ class Offer
     #[Column(type: 'datetime', name: 'updated_at', typecast: 'datetime')]
     private DateTimeInterface $updatedAt;
 
+    #[Column(type: 'string', name: 'decided_by', nullable: true)]
+    private ?string $decidedBy = null;
+
+    #[Column(type: 'datetime', name: 'decided_at', nullable: true, typecast: 'datetime')]
+    private ?DateTimeInterface $decidedAt = null;
+
+    #[Column(type: 'string', name: 'decision_note')]
+    private string $decisionNote = '';
+
+    #[Column(type: 'integer', name: 'requested_volume', nullable: true, typecast: 'int')]
+    private ?int $requestedVolume = null;
+
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
         private readonly string $id,
@@ -38,7 +50,7 @@ class Offer
         private readonly string $presetId,
         string $geo,
         #[Column(type: 'integer', typecast: 'int')]
-        private readonly int $volume,
+        private int $volume,
         #[Column(type: 'boolean', typecast: 'bool')]
         private readonly bool $stock,
         #[Column(type: 'date', name: 'service_on', nullable: true, typecast: 'datetime')]
@@ -134,21 +146,95 @@ class Offer
         return $this->status === OfferStatus::Approved->value && $this->suppliedCount < $this->volume;
     }
 
-    public function approve(DateTimeInterface $at): void
+    public function getDecidedBy(): ?string
     {
-        if ($this->status !== OfferStatus::Pending->value) {
-            throw new DomainException('Offer is not pending');
+        return $this->decidedBy;
+    }
+
+    public function getDecidedAt(): ?DateTimeInterface
+    {
+        return $this->decidedAt;
+    }
+
+    public function getDecisionNote(): string
+    {
+        return $this->decisionNote;
+    }
+
+    public function getRequestedVolume(): int
+    {
+        return $this->requestedVolume ?? $this->volume;
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === OfferStatus::Pending->value;
+    }
+
+    public function canUndo(): bool
+    {
+        return !$this->isPending() && $this->suppliedCount === 0 && $this->decidedAt !== null;
+    }
+
+    public function approve(DateTimeInterface $at, string $by = '', string $note = '', ?int $volume = null): void
+    {
+        $this->requirePending();
+        if ($volume !== null) {
+            if ($volume < 1 || $volume > $this->volume) {
+                throw new InvalidArgumentException('Cap per day must be from 1 to ' . $this->volume);
+            }
+            if ($volume !== $this->volume) {
+                $this->requestedVolume = $this->volume;
+                $this->volume = $volume;
+            }
         }
-        $this->status = OfferStatus::Approved->value;
+        $this->settle(OfferStatus::Approved, $at, $by, $note);
+    }
+
+    public function reject(DateTimeInterface $at, string $by = '', string $note = ''): void
+    {
+        $this->requirePending();
+        $this->settle(OfferStatus::Rejected, $at, $by, $note);
+    }
+
+    public function cancel(DateTimeInterface $at): void
+    {
+        if ($this->status !== OfferStatus::Pending->value && !$this->hasRoom()) {
+            throw new DomainException('This offer is already closed');
+        }
+        $this->status = OfferStatus::Cancelled->value;
         $this->updatedAt = $at;
     }
 
-    public function reject(DateTimeInterface $at): void
+    public function undo(DateTimeInterface $at): void
     {
-        if ($this->status !== OfferStatus::Pending->value) {
+        if (!$this->canUndo()) {
+            throw new DomainException('This decision can no longer be undone');
+        }
+        if ($this->requestedVolume !== null) {
+            $this->volume = $this->requestedVolume;
+            $this->requestedVolume = null;
+        }
+        $this->status = OfferStatus::Pending->value;
+        $this->decidedBy = null;
+        $this->decidedAt = null;
+        $this->decisionNote = '';
+        $this->updatedAt = $at;
+    }
+
+    private function requirePending(): void
+    {
+        if (!$this->isPending()) {
             throw new DomainException('Offer is not pending');
         }
-        $this->status = OfferStatus::Rejected->value;
+    }
+
+    private function settle(OfferStatus $status, DateTimeInterface $at, string $by, string $note): void
+    {
+        $this->status = $status->value;
+        $this->decidedBy = $by === '' ? null : $by;
+        $this->decidedAt = $at;
+        $this->decisionNote = mb_substr(trim($note), 0, 500);
         $this->updatedAt = $at;
     }
 

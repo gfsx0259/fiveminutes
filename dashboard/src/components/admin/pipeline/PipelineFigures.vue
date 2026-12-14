@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ROLE_PLURAL, type AccountRole, type DemoStage } from '@/adminDemo'
+import { ROLE_PLURAL, type AccountRole, type DeskStage } from '@/desk'
 import type { PipelineStats } from '@/components/admin/pipeline/pipelineModel'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
@@ -49,7 +49,7 @@ import { useViewport } from '@/viewport'
 const props = defineProps<{
   role: AccountRole
   stats: PipelineStats
-  stages: DemoStage[]
+  stages: DeskStage[]
   prospects: number
   stuckOnly: boolean
 }>()

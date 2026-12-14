@@ -9,12 +9,12 @@
     <div class="lm-bell__panel" role="dialog" aria-label="Notifications">
       <header class="lm-bell__head">
         <strong>Notifications</strong>
-        <button v-if="unread" type="button" class="lm-bell__read" @click="markRead">Mark all read</button>
+        <button v-if="unread" type="button" class="lm-bell__read" @click="markAll">Mark all read</button>
       </header>
-      <UiEmpty v-if="items.length === 0" icon="mdi-bell-check-outline" title="You are all caught up" text="Top-ups, payouts and budget alerts show up here." compact plain />
+      <UiEmpty v-if="items.length === 0" icon="mdi-bell-check-outline" title="You are all caught up" text="Top-ups, payouts, decisions and budget alerts show up here." compact plain />
       <ul v-else class="lm-bell__list">
         <li v-for="item in items" :key="item.id">
-          <button type="button" class="lm-bell__item" :class="{ 'lm-bell__item--new': !seen.has(item.id) }" @click="go(item.to)">
+          <button type="button" class="lm-bell__item" :class="{ 'lm-bell__item--new': isNew(item) }" @click="openItem(item)">
             <span class="lm-bell__icon" :data-tone="item.tone"><v-icon :icon="item.icon" size="17" /></span>
             <span class="lm-bell__text">
               <strong>{{ item.title }}</strong>
@@ -28,14 +28,14 @@
         </li>
       </ul>
       <footer class="lm-bell__foot">
-        <button type="button" @click="go(BALANCE_PATH)">All requests on Balance</button>
+        <button v-if="showBalance" type="button" @click="go(BALANCE_PATH)">All requests on Balance</button>
       </footer>
     </div>
   </v-menu>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { stamp } from '@/dates'
@@ -44,12 +44,15 @@ import { wholeDollars } from '@/money'
 import { reservedOf } from '@/orderBook'
 import { useFundsStore } from '@/stores/funds'
 import { useMarketStore } from '@/stores/market'
+import { useNoticeStore, type ServerNotice } from '@/stores/notices'
 import { useSessionStore } from '@/stores/session'
 import { useTeamStore } from '@/stores/team'
 import { TEAM_PATH } from '@/team'
 
 interface Notice {
   id: string
+  server?: boolean
+  read?: boolean
   icon: string
   tone: 'success' | 'danger' | 'warning' | 'info'
   title: string
@@ -66,13 +69,44 @@ const session = useSessionStore()
 const funds = useFundsStore()
 const market = useMarketStore()
 const team = useTeamStore()
+const notices = useNoticeStore()
 
 const open = ref(false)
+const showBalance = computed(() => session.can('wallet.view') && session.payload?.user?.role !== 'admin')
 const seen = ref(new Set<string>(readSeen()))
 
 const storageKey = computed(() => `rider:bell-seen:${session.payload?.user?.email ?? ''}`)
 
-const items = computed((): Notice[] => {
+const KIND_LOOK: Record<string, { icon: string, tone: Notice['tone'] }> = {
+  deposit_credited: { icon: 'mdi-check-circle-outline', tone: 'success' },
+  withdrawal_paid: { icon: 'mdi-check-circle-outline', tone: 'success' },
+  funds_rejected: { icon: 'mdi-close-circle-outline', tone: 'danger' },
+  balance_adjusted: { icon: 'mdi-scale-balance', tone: 'info' },
+  order_stopped: { icon: 'mdi-pause-circle-outline', tone: 'warning' },
+  cap_approved: { icon: 'mdi-check-circle-outline', tone: 'success' },
+  cap_rejected: { icon: 'mdi-close-circle-outline', tone: 'danger' },
+  wallet_decided: { icon: 'mdi-wallet-outline', tone: 'info' },
+  delivery_failed: { icon: 'mdi-alert-outline', tone: 'danger' },
+  account_status: { icon: 'mdi-account-alert-outline', tone: 'warning' },
+}
+
+function fromServer(notice: ServerNotice): Notice {
+  const look = KIND_LOOK[notice.kind] ?? { icon: 'mdi-bell-outline', tone: 'info' as const }
+  return {
+    id: `server-${notice.id}`,
+    server: true,
+    read: notice.readAt !== null,
+    icon: look.icon,
+    tone: look.tone,
+    title: notice.title,
+    text: notice.body,
+    at: notice.at,
+    to: notice.path || BALANCE_PATH,
+    action: 'Open',
+  }
+}
+
+const computedAlerts = computed((): Notice[] => {
   const list: Notice[] = []
   const now = Date.now()
   for (const request of funds.overview?.requests ?? []) {
@@ -93,6 +127,7 @@ const items = computed((): Notice[] => {
     }
     const at = Date.parse(request.resolvedAt ?? request.createdAt)
     if (request.status === 'cancelled' || now - at > RECENT) continue
+    if (notices.items.some((notice) => notice.path.includes(request.id))) continue
     const done = request.status === 'completed'
     list.push({
       id: `funds-${request.id}-${request.status}`,
@@ -136,10 +171,22 @@ const items = computed((): Notice[] => {
     })
   }
   const rank = { danger: 0, warning: 1, info: 2, success: 3 }
-  return list.sort((left, right) => rank[left.tone] - rank[right.tone] || (right.at || Number.MAX_SAFE_INTEGER) - (left.at || Number.MAX_SAFE_INTEGER)).slice(0, 12)
+  return list.sort((left, right) => rank[left.tone] - rank[right.tone] || (right.at || Number.MAX_SAFE_INTEGER) - (left.at || Number.MAX_SAFE_INTEGER))
 })
 
-const unread = computed(() => items.value.filter((item) => !seen.value.has(item.id)).length)
+const items = computed((): Notice[] => {
+  const server = notices.items.map(fromServer)
+  const alerts = computedAlerts.value
+  const urgent = alerts.filter((item) => item.tone === 'danger' || item.tone === 'warning')
+  const rest = alerts.filter((item) => item.tone !== 'danger' && item.tone !== 'warning')
+  return [...urgent, ...[...server, ...rest].sort((left, right) => (right.at || Number.MAX_SAFE_INTEGER) - (left.at || Number.MAX_SAFE_INTEGER))].slice(0, 30)
+})
+
+const unread = computed(() => notices.unread + computedAlerts.value.filter((item) => !seen.value.has(item.id)).length)
+
+function isNew(item: Notice): boolean {
+  return item.server ? item.read === false : !seen.value.has(item.id)
+}
 
 function readSeen(): string[] {
   try {
@@ -150,13 +197,14 @@ function readSeen(): string[] {
   }
 }
 
-function markRead(): void {
-  seen.value = new Set([...seen.value, ...items.value.map((item) => item.id)])
+function markAll(): void {
+  seen.value = new Set([...seen.value, ...computedAlerts.value.map((item) => item.id)])
   try {
     localStorage.setItem(storageKey.value, JSON.stringify([...seen.value].slice(-300)))
   } catch {
     return
   }
+  void notices.markRead()
 }
 
 function go(to: RouteLocationRaw): void {
@@ -164,12 +212,32 @@ function go(to: RouteLocationRaw): void {
   void router.push(to)
 }
 
-watch(open, (value, before) => {
-  if (!value && before) markRead()
-})
+function openItem(item: Notice): void {
+  if (item.server) {
+    void notices.markRead([item.id.replace('server-', '')])
+  } else {
+    seen.value = new Set([...seen.value, item.id])
+  }
+  go(item.to)
+}
+
+const POLL = 60_000
+let timer: ReturnType<typeof setInterval> | undefined
+
+function refresh(): void {
+  void notices.load()
+}
 
 onMounted(() => {
   if (!funds.overview && !funds.loading && session.can('wallet.view')) void funds.load()
+  refresh()
+  timer = setInterval(refresh, POLL)
+  window.addEventListener('focus', refresh)
+})
+
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  window.removeEventListener('focus', refresh)
 })
 </script>
 

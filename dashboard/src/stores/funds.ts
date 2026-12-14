@@ -40,7 +40,7 @@ export const useFundsStore = defineStore('funds', () => {
     return data.request
   }
 
-  function deposit(body: { amount_cents: number, method: string, reference: string, comment: string }): Promise<FundsRequest> {
+  function deposit(body: { amount_cents: number, method: string, reference: string, sender: string, comment: string }): Promise<FundsRequest> {
     return send('/wallet/funds/deposit', body)
   }
 

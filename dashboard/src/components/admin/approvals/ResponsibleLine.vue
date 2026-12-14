@@ -20,7 +20,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { initials } from '@/components/admin/managers/managersModel'
 import { DECIDERS, responsibles, roleInfo, rolesText, type ApprovalKind } from '@/components/admin/managers/roleModel'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const props = withDefaults(defineProps<{
   kind: ApprovalKind
@@ -29,8 +29,8 @@ const props = withDefaults(defineProps<{
   ownerEmail: '',
 })
 
-const demo = useAdminDemoStore()
-const people = computed(() => responsibles(demo.world, props.kind, props.ownerEmail))
+const desk = useDeskStore()
+const people = computed(() => responsibles(desk.world, props.kind, props.ownerEmail))
 const shown = computed(() => people.value.slice(0, 3))
 </script>
 

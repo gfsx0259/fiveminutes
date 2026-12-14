@@ -11,11 +11,11 @@
 </template>
 
 <script setup lang="ts">
-import type { DemoOverlap } from '@/adminDemo'
+import type { DeskOverlap } from '@/desk'
 import OverlapsPanel from '@/components/admin/accounts/OverlapsPanel.vue'
 
 defineProps<{
-  items: DemoOverlap[]
+  items: DeskOverlap[]
   warning: string
 }>()
 </script>

@@ -60,7 +60,7 @@ final class KafkaConnection
         $conf->set('allow.auto.create.topics', 'true');
         $conf->set('max.poll.interval.ms', (string) (max(300, $maxPollSeconds) * 1000));
 
-        return new KafkaConsumer($conf, $topic);
+        return new KafkaConsumer($conf, $topic, $group);
     }
 
     private function conf(): Conf

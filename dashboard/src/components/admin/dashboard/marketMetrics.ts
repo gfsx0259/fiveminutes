@@ -1,4 +1,4 @@
-import { DAY, HOUR, dailySpendCents, type AccountRole, type DemoDay, type DemoWorld } from '@/adminDemo'
+import { DAY, HOUR, dailySpendCents, type AccountRole, type DeskDay, type DeskWorld } from '@/desk'
 
 export interface Slice {
   leads: number
@@ -59,11 +59,11 @@ function emptySlice(): Slice {
   return { leads: 0, sold: 0, approved: 0, rejected: 0, waiting: 0, moneyCents: 0, feeCents: 0 }
 }
 
-export function rowsWithin(world: DemoWorld, from: number, to: number): DemoDay[] {
+export function rowsWithin(world: DeskWorld, from: number, to: number): DeskDay[] {
   return world.days.filter((row) => row.day + DAY > from && row.day < to)
 }
 
-export function slicesOf(rows: DemoDay[], from: number, to: number, until: number): Map<string, Slice> {
+export function slicesOf(rows: DeskDay[], from: number, to: number, until: number): Map<string, Slice> {
   const slices = new Map<string, Slice>()
   for (const row of rows) {
     const weight = shareOf(row.day, from, to, until)
@@ -81,7 +81,7 @@ export function slicesOf(rows: DemoDay[], from: number, to: number, until: numbe
   return slices
 }
 
-export function rolesOf(world: DemoWorld): Map<string, AccountRole> {
+export function rolesOf(world: DeskWorld): Map<string, AccountRole> {
   return new Map(world.accounts.map((account) => [account.id, account.role]))
 }
 
@@ -90,7 +90,6 @@ export function marketOf(slices: Map<string, Slice>, roles: Map<string, AccountR
   for (const [id, slice] of slices) {
     if (roles.get(id) === 'partner') {
       totals.spendCents += slice.moneyCents
-      totals.feeCents += slice.feeCents
       continue
     }
     totals.received += slice.leads
@@ -99,13 +98,14 @@ export function marketOf(slices: Map<string, Slice>, roles: Map<string, AccountR
     totals.rejected += slice.rejected
     totals.waiting += slice.waiting
     totals.paidCents += slice.moneyCents
+    totals.feeCents += slice.feeCents
   }
   totals.unsold = Math.max(0, totals.received - totals.sold)
   totals.paidOnDelivery = Math.max(0, totals.sold - totals.approved - totals.rejected - totals.waiting)
   return totals
 }
 
-export function countriesOf(world: DemoWorld, slices: Map<string, Slice>): CountryTotals[] {
+export function countriesOf(world: DeskWorld, slices: Map<string, Slice>): CountryTotals[] {
   const byCountry = new Map<string, CountryTotals>()
   for (const account of world.accounts) {
     const slice = slices.get(account.id)
@@ -123,7 +123,7 @@ export function countriesOf(world: DemoWorld, slices: Map<string, Slice>): Count
   return [...byCountry.values()]
 }
 
-export function moneyPositionOf(world: DemoWorld): MoneyPosition {
+export function moneyPositionOf(world: DeskWorld): MoneyPosition {
   const position: MoneyPosition = { partnerBalanceCents: 0, dailySpendCents: 0, buyerBalanceCents: 0, heldCents: 0 }
   for (const account of world.accounts) {
     if (account.status === 'invited') continue

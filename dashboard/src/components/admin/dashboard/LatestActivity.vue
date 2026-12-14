@@ -30,7 +30,7 @@
 import { RouterLink } from 'vue-router'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
-import type { ActivityCategory, DemoActivity } from '@/adminDemo'
+import type { ActivityCategory, DeskActivity } from '@/desk'
 import { stamp } from '@/dates'
 import { agoOf } from '@/components/admin/dashboard/marketMetrics'
 
@@ -44,14 +44,14 @@ const CATEGORY: Record<ActivityCategory, { icon: string, title: string }> = {
 }
 
 withDefaults(defineProps<{
-  entries: DemoActivity[]
+  entries: DeskActivity[]
   now: number
   mine?: boolean
 }>(), {
   mine: false,
 })
 
-function actorOf(entry: DemoActivity): string {
+function actorOf(entry: DeskActivity): string {
   if (entry.actorKind === 'system') return 'System'
   return entry.asAccount ? `${entry.actor} as ${entry.asAccount}` : entry.actor
 }

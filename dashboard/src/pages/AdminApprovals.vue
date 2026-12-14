@@ -7,18 +7,16 @@
       </div>
       <UiButton variant="outline" icon="mdi-tag-multiple-outline" to="/offers">All offers</UiButton>
     </div>
-    <AdminPreviewBanner v-if="tab !== 'caps'" />
 
     <UiSegmented v-model="tab" :items="tabItems" variant="tabs" class="approvals__tabs" />
 
     <template v-if="tab === 'caps'">
-      <v-alert v-if="approvals.error" type="error" variant="tonal" class="mb-4">{{ approvals.error }}</v-alert>
       <StatGrid :count="5" :min="mobile ? 150 : 0" class="approvals__figures">
-        <StatCard icon="mdi-timer-sand" label="Waiting now" :value="String(summary.waiting)" :note="summary.waiting === 1 ? 'cap request' : 'cap requests'" tone="warning" />
-        <StatCard icon="mdi-shield-alert-outline" label="Average risk" :value="averageRisk" :note="summary.highRisk ? `${summary.highRisk} high` : 'none high'" :tone="summary.highRisk ? 'danger' : 'success'" hint="Mean of the risk scores of requests waiting now." />
-        <StatCard icon="mdi-check-circle-outline" label="Approved this week" :value="String(summary.approvedThisWeek)" tone="success" />
-        <StatCard icon="mdi-close-circle-outline" label="Rejected this week" :value="String(summary.rejectedThisWeek)" tone="danger" />
-        <StatCard icon="mdi-clock-alert-outline" label="Oldest waiting" :value="oldestWaiting" note="since the request" tone="info" />
+        <StatCard icon="mdi-timer-sand" label="Waiting now" :value="String(caps.length)" :note="caps.length === 1 ? 'cap request' : 'cap requests'" tone="warning" />
+        <StatCard icon="mdi-shield-alert-outline" label="Average risk" :value="averageRisk" :note="highRisk ? `${highRisk} high` : 'none high'" :tone="highRisk ? 'danger' : 'success'" hint="Mean of the risk scores of requests waiting now." />
+        <StatCard icon="mdi-check-circle-outline" label="Approved this week" :value="String(week.approved)" tone="success" />
+        <StatCard icon="mdi-close-circle-outline" label="Rejected this week" :value="String(week.rejected)" tone="danger" />
+        <StatCard icon="mdi-clock-alert-outline" label="Oldest waiting" :value="oldest(caps.map((item) => item.waitingMs))" note="since the request" tone="info" />
       </StatGrid>
 
       <div v-if="caps.length" class="approvals__bar">
@@ -29,23 +27,9 @@
         </div>
       </div>
       <div v-if="caps.length" class="approvals__list">
-        <CapRequestCard
-          v-for="item in sortedCaps"
-          :key="item.id"
-          :request="item"
-          :now="now"
-          :busy="approvals.acting === item.id"
-          @approve="decide($event, false)"
-          @reject="decide($event, true)"
-          @explain="explaining = $event"
-        />
+        <CapRequestCard v-for="item in sortedCaps" :key="item.cap.id" :request="item" :now="now" @approve="decide($event, false)" @reject="decide($event, true)" @explain="explaining = $event" />
       </div>
-      <UiEmpty
-        v-else-if="!approvals.loading"
-        icon="mdi-check-all"
-        title="Nothing waiting"
-        text="Every cap request has a decision. New ones show up here as affiliates ask for them."
-      >
+      <UiEmpty v-else icon="mdi-check-all" title="No cap requests waiting" text="Every request has a decision. New ones show up here when affiliates ask for a cap.">
         <UiButton variant="outline" icon="mdi-history" @click="tab = 'decided'">See decided</UiButton>
       </UiEmpty>
     </template>
@@ -89,7 +73,6 @@
     <CapDecisionDialog
       :request="capActions.deciding.value?.request ?? null"
       :reject="capActions.deciding.value?.reject ?? false"
-      :busy="!!capActions.deciding.value && approvals.acting === capActions.deciding.value.request.id"
       @close="capActions.deciding.value = null"
       @approve="capActions.approve"
       @decline="capActions.decline"
@@ -127,8 +110,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DAY, pendingApprovals } from '@/adminDemo'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import { DAY, pendingApprovals } from '@/desk'
+import { attempt } from '@/components/admin/attempt'
 import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
 import CapDecisionDialog from '@/components/admin/approvals/CapDecisionDialog.vue'
 import CapRequestCard from '@/components/admin/approvals/CapRequestCard.vue'
@@ -137,12 +120,14 @@ import DecidedList from '@/components/admin/approvals/DecidedList.vue'
 import RiskBreakdown from '@/components/admin/approvals/RiskBreakdown.vue'
 import WalletRequestCard from '@/components/admin/approvals/WalletRequestCard.vue'
 import {
+  capRequests,
   checkPairs,
   decidedItems,
   isApprovalTab,
   sortCaps,
+  weekStats,
   type ApprovalTab,
-  type CapApprovalItem,
+  type CapRequest,
   type CapSort,
   type CheckPair,
 } from '@/components/admin/approvals/approvalsModel'
@@ -159,14 +144,12 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { showToast } from '@/composables/useToast'
 import { replacePageQuery } from '@/pageQuery'
-import { useAdminDemoStore } from '@/stores/adminDemo'
-import { useApprovalsStore } from '@/stores/approvals'
+import { useDeskStore } from '@/stores/desk'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
-const approvals = useApprovalsStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 const capActions = useCapActions()
 const walletActions = useWalletActions()
@@ -179,33 +162,33 @@ const tab = ref<ApprovalTab>(isApprovalTab(route.query.tab) ? route.query.tab : 
 const sort = ref<CapSort>('risk')
 const noteFor = ref<CheckPair | null>(null)
 const checking = ref<CheckPair | null>(null)
-const explaining = ref<CapApprovalItem | null>(null)
+const explaining = ref<CapRequest | null>(null)
 
 const sortItems = [
   { title: 'Highest risk', value: 'risk' },
   { title: 'Waiting longest', value: 'waiting' },
 ]
 
-const waiting = computed(() => pendingApprovals(demo.world))
-const caps = computed(() => approvals.caps)
-const summary = computed(() => approvals.summary)
+const waiting = computed(() => pendingApprovals(desk.world))
+const caps = computed(() => capRequests(desk.world, now.value))
 const sortedCaps = computed(() => sortCaps(caps.value, sort.value))
 const wallets = computed(() => {
   const ids = new Set(waiting.value.wallets.map((item) => item.wallet.id))
-  return walletRows(demo.world).filter((row) => ids.has(row.id)).sort((left, right) => left.addedAt - right.addedAt || left.id.localeCompare(right.id))
+  return walletRows(desk.world).filter((row) => ids.has(row.id)).sort((left, right) => left.addedAt - right.addedAt || left.id.localeCompare(right.id))
 })
-const pairs = computed(() => checkPairs(demo.world, now.value))
+const pairs = computed(() => checkPairs(desk.world, now.value))
 const openChecks = computed(() => pairs.value.filter((item) => item.check === null))
-const decided = computed(() => decidedItems(demo.world))
+const decided = computed(() => decidedItems(desk.world))
+const week = computed(() => weekStats(desk.world, now.value))
 const walletWeek = computed(() => ({
-  verified: walletRows(demo.world).filter((row) => row.state === 'verified' && row.direction === 'out' && row.addedAt > now.value - 7 * DAY).length,
+  verified: walletRows(desk.world).filter((row) => row.state === 'verified' && row.direction === 'out' && row.addedAt > now.value - 7 * DAY).length,
 }))
 const sharedCount = computed(() => wallets.value.filter((row) => row.sharedWith.length > 0).length)
-const averageRisk = computed(() => (summary.value.averageRisk === null ? '—' : `${summary.value.averageRisk}%`))
-const oldestWaiting = computed(() => (summary.value.oldestWaitingMs === null ? '—' : waitText(summary.value.oldestWaitingMs)))
+const highRisk = computed(() => caps.value.filter((item) => item.risk.level === 'high').length)
+const averageRisk = computed(() => (caps.value.length ? `${Math.round(caps.value.reduce((sum, item) => sum + item.risk.score, 0) / caps.value.length)}%` : '—'))
 
 const tabItems = computed(() => [
-  { title: `${mobile.value ? 'Caps' : 'Cap requests'} ${mobile.value ? '' : '· '}${summary.value.waiting}`, value: 'caps' },
+  { title: `${mobile.value ? 'Caps' : 'Cap requests'} ${mobile.value ? '' : '· '}${waiting.value.caps.length}`, value: 'caps' },
   { title: `${mobile.value ? 'Wallets' : 'New payout wallets'} ${mobile.value ? '' : '· '}${waiting.value.wallets.length}`, value: 'wallets' },
   { title: `Checks ${mobile.value ? '' : '· '}${waiting.value.checks.length}`, value: 'checks' },
   { title: mobile.value ? 'Done' : 'Decided', value: 'decided' },
@@ -215,7 +198,7 @@ function oldest(waits: number[]): string {
   return waits.length ? waitText(Math.max(...waits)) : '—'
 }
 
-function decide(request: CapApprovalItem, reject: boolean): void {
+function decide(request: CapRequest, reject: boolean): void {
   capActions.deciding.value = { request, reject }
 }
 
@@ -223,17 +206,15 @@ function openWallet(row: { id: string }): void {
   void router.push(`/wallets?wallet=${row.id}`)
 }
 
-function saveCheck(text: string): void {
+async function saveCheck(text: string): Promise<void> {
   const pair = checking.value
-  checking.value = null
-  if (pair) decisions.markChecked(pair, text)
+  if (pair && await decisions.markChecked(pair, text)) checking.value = null
 }
 
-function saveNote(text: string): void {
+async function saveNote(text: string): Promise<void> {
   const pair = noteFor.value
+  if (!pair || !await attempt(() => desk.addAgreement(pair.left.id, `${pair.right.name}: ${text}`), 'The note is not saved')) return
   noteFor.value = null
-  if (!pair) return
-  demo.addAgreement(pair.left.id, `${pair.right.name}: ${text}`)
   showToast('Note saved on the company card')
 }
 
@@ -247,10 +228,8 @@ watch(() => route.query.tab, (value) => {
 })
 
 onMounted(() => {
-  void approvals.loadCaps()
   clock = setInterval(() => {
     now.value = Date.now()
-    approvals.refreshWaiting(now.value)
   }, 30_000)
 })
 

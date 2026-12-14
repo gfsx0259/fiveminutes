@@ -3,12 +3,27 @@
     <div class="page-head">
       <div>
         <h1>Offers</h1>
-        <p>{{ isAdmin ? 'Approve a supplier before leads are accepted. Buyer CR is for this vertical × geo × traffic.' : 'Offer volume against a cap. Leads start after an admin approves it.' }}</p>
+        <p>{{ isAdmin ? 'Approve an affiliate before leads are accepted. Affiliate CR is for this vertical × geo × traffic.' : 'Offer volume against a cap. Leads start after a manager approves it.' }}</p>
       </div>
       <UiButton v-if="isBuyer" variant="outline" icon="mdi-plus" @click="show">Create</UiButton>
     </div>
 
     <OfferFormDialog v-model="open" />
+
+    <FormDialog
+      v-model="rejectOpen"
+      title="Reject this offer"
+      hint="The affiliate sees this note next to the rejected offer."
+      submit-label="Reject offer"
+      :error="rejectError"
+      :loading="acting !== ''"
+      :max-width="480"
+      @submit="reject"
+    >
+      <UiField label="Note for the affiliate">
+        <UiTextarea v-model="rejectNote" :rows="3" placeholder="For example: the declared CR is too far from your real results" />
+      </UiField>
+    </FormDialog>
 
     <v-alert v-if="actionError || market.error" type="error" variant="tonal" class="mb-4">
       {{ actionError || market.error }}
@@ -60,14 +75,14 @@
         <UiLabeledField label="Country">
           <CountryMultiSelect v-model="filterCountries" />
         </UiLabeledField>
-        <UiLabeledField v-if="isAdmin" label="Buyer">
+        <UiLabeledField v-if="isAdmin" label="Affiliate">
           <UiSelect
             v-model="filterBuyer"
             :items="buyerItems"
-            placeholder="All buyers"
-            empty-label="All buyers"
+            placeholder="All affiliates"
+            empty-label="All affiliates"
             searchable
-            search-placeholder="Search buyer"
+            search-placeholder="Search affiliate"
             clearable
           />
         </UiLabeledField>
@@ -157,7 +172,7 @@
         <template #item.moderate="{ item }">
           <div v-if="isAdmin && item.status === 'pending'" class="order-actions">
             <UiButton :loading="acting === item.id" @click="moderate(item.id, 'approve')">Approve</UiButton>
-            <UiButton variant="outline" :loading="acting === item.id" @click="moderate(item.id, 'reject')">Reject</UiButton>
+            <UiButton variant="outline" :loading="acting === item.id" @click="askReject(item)">Reject</UiButton>
           </div>
         </template>
         <template #no-data>
@@ -190,6 +205,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
+import FormDialog from '@/components/FormDialog.vue'
 import OfferFormDialog from '@/components/OfferFormDialog.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -198,8 +214,10 @@ import TableCardToolbar from '@/components/ui/TableCardToolbar.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
+import UiField from '@/components/ui/UiField.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { useTableListLayout } from '@/composables/useTableListLayout'
@@ -331,8 +349,8 @@ const headers = computed(() => {
   ]
   if (isAdmin.value) {
     rows.push(
-      { title: 'Buyer CR', key: 'buyerCr', align: 'end' },
-      { title: 'Supplier', key: 'buyerEmail' },
+      { title: 'Affiliate CR', key: 'buyerCr', align: 'end' },
+      { title: 'Affiliate', key: 'buyerEmail' },
     )
   }
   // Same sizing as Leads (minWidths only, auto layout). Not key `actions`:
@@ -412,6 +430,37 @@ async function refresh(): Promise<void> {
 
 function show(): void {
   open.value = true
+}
+
+const rejectOpen = ref(false)
+const rejecting = ref<OfferRow | null>(null)
+const rejectNote = ref('')
+const rejectError = ref('')
+
+function askReject(item: OfferRow): void {
+  rejecting.value = item
+  rejectNote.value = ''
+  rejectError.value = ''
+  rejectOpen.value = true
+}
+
+async function reject(): Promise<void> {
+  const item = rejecting.value
+  if (!item) return
+  if (rejectNote.value.trim().length < 5) {
+    rejectError.value = 'Write at least 5 characters so the affiliate knows why'
+    return
+  }
+  acting.value = item.id
+  rejectError.value = ''
+  try {
+    await market.moderateOffer(item.id, 'reject', rejectNote.value.trim())
+    rejectOpen.value = false
+  } catch (error) {
+    rejectError.value = error instanceof Error ? error.message : 'The offer was not rejected'
+  } finally {
+    acting.value = ''
+  }
 }
 
 async function moderate(id: string, action: 'approve' | 'reject'): Promise<void> {

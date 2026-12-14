@@ -4,7 +4,7 @@
       <circle class="risk-gauge__track" cx="32" cy="32" r="26" />
       <circle class="risk-gauge__arc" cx="32" cy="32" r="26" :stroke-dasharray="`${arc} ${circle}`" />
     </svg>
-    <span class="risk-gauge__value"><b>{{ score }}</b><small>%</small></span>
+    <span class="risk-gauge__value"><b :class="{ 'risk-gauge__full': score >= 100 }">{{ score }}</b><small>%</small></span>
   </div>
 </template>
 
@@ -82,6 +82,10 @@ const arc = computed(() => (Math.max(0, Math.min(100, props.score)) / 100) * cir
   font-size: 22px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+.risk-gauge__value .risk-gauge__full {
+  font-size: 18px;
 }
 
 .risk-gauge--small .risk-gauge__value b {

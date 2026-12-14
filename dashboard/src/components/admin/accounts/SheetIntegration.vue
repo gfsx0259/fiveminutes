@@ -105,7 +105,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { daysOf, totalsOf, DAY, type DeliveryStatus, type DemoAccount } from '@/adminDemo'
+import { daysOf, totalsOf, DAY, type DeliveryStatus, type DeskAccount } from '@/desk'
 import { ago, count, CRM_VIEW, dayDate, since, type AccountAction, type AccountRow } from '@/components/admin/accounts/accountFacts'
 import { useNow } from '@/components/admin/accounts/useNow'
 import CopyableText from '@/components/CopyableText.vue'
@@ -116,13 +116,13 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { stamp } from '@/dates'
 import { startOfDay } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 
 const DELIVERY_TONE: Record<DeliveryStatus, string> = { delivered: 'success', duplicate: 'default', failed: 'error', retrying: 'warning' }
 const DELIVERY_LABEL: Record<DeliveryStatus, string> = { delivered: 'Delivered', duplicate: 'Duplicate', failed: 'Failed', retrying: 'Retrying' }
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
   row: AccountRow
 }>()
 
@@ -130,13 +130,13 @@ const emit = defineEmits<{
   action: [action: AccountAction]
 }>()
 
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const now = useNow()
 
 const partner = computed(() => props.account.role === 'partner')
 const silent = computed(() => props.row.problems.some((problem) => problem.key === 'silent'))
 
-const recent = computed(() => demo.world.deliveries
+const recent = computed(() => desk.world.deliveries
   .filter((delivery) => delivery.partnerId === props.account.id && delivery.at > now.value - DAY)
   .sort((left, right) => right.at - left.at))
 
@@ -153,7 +153,7 @@ const stats = computed(() => {
   ]
 })
 
-const today = computed(() => totalsOf(daysOf(demo.world, startOfDay(now.value), now.value + 1, props.account.id)))
+const today = computed(() => totalsOf(daysOf(desk.world, startOfDay(now.value), now.value + 1, props.account.id)))
 
 function slugOf(adapter: string): string {
   return adapter.toLowerCase().replace(/\s+/g, '-')

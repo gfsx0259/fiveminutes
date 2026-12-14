@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DemoAccount, DemoMember } from '@/adminDemo'
+import type { DeskAccount, DeskMember } from '@/desk'
 import { since } from '@/components/admin/accounts/accountFacts'
 import type { MemberAction } from '@/components/admin/accounts/useAccountActions'
 import { useNow } from '@/components/admin/accounts/useNow'
@@ -51,12 +51,12 @@ import UiIconButton from '@/components/ui/UiIconButton.vue'
 import type { AccountAction } from '@/components/admin/accounts/accountFacts'
 
 const props = defineProps<{
-  account: DemoAccount
+  account: DeskAccount
 }>()
 
 const emit = defineEmits<{
   action: [action: AccountAction]
-  member: [member: DemoMember, action: MemberAction]
+  member: [member: DeskMember, action: MemberAction]
 }>()
 
 const now = useNow()
@@ -64,12 +64,12 @@ const now = useNow()
 const members = computed(() => [...props.account.members].sort((left, right) => (left.role === 'Owner' ? -1 : right.role === 'Owner' ? 1 : (right.lastSeenAt ?? 0) - (left.lastSeenAt ?? 0))))
 const withoutFactor = computed(() => props.account.members.filter((member) => !member.twoFactor).length)
 
-function seenText(member: DemoMember): string {
+function seenText(member: DeskMember): string {
   if (member.lastSeenAt === null) return props.account.status === 'invited' ? 'Has not signed in yet' : 'Never signed in'
   return `Seen ${since(member.lastSeenAt, now.value)}`
 }
 
-function menuOf(member: DemoMember): UiActionMenuItem[] {
+function menuOf(member: DeskMember): UiActionMenuItem[] {
   const items: UiActionMenuItem[] = []
   if (member.twoFactor) items.push({ id: 'reset-2fa', title: 'Reset two-factor…', icon: 'mdi-shield-refresh-outline' })
   if (member.role !== 'Owner') items.push({ id: 'remove', title: 'Remove from account', icon: 'mdi-account-remove-outline' })

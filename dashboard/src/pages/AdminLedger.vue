@@ -13,7 +13,6 @@
         </div>
       </div>
     </div>
-    <AdminPreviewBanner />
 
     <LedgerAccountStrip v-if="pickedAccount" :account="pickedAccount" @adjust="openAdjust(pickedAccount.id)" @clear="filter.account = ''" />
 
@@ -93,8 +92,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { AccountRole, DemoLedgerEntry } from '@/adminDemo'
-import AdminPreviewBanner from '@/components/admin/AdminPreviewBanner.vue'
+import type { AccountRole, DeskLedgerEntry } from '@/desk'
 import AccountPicker from '@/components/admin/ledger/AccountPicker.vue'
 import LedgerAccountStrip from '@/components/admin/ledger/LedgerAccountStrip.vue'
 import LedgerAdjustDialog from '@/components/admin/ledger/LedgerAdjustDialog.vue'
@@ -142,13 +140,13 @@ import { showToast } from '@/composables/useToast'
 import { stamp } from '@/dates'
 import { replacePageQuery } from '@/pageQuery'
 import { bucketsOf, choicePeriodOf } from '@/purchases'
-import { useAdminDemoStore } from '@/stores/adminDemo'
+import { useDeskStore } from '@/stores/desk'
 import { exportTableCsv } from '@/tableCsvExport'
 import { useViewport } from '@/viewport'
 
 const route = useRoute()
 const router = useRouter()
-const demo = useAdminDemoStore()
+const desk = useDeskStore()
 const { mobile } = useViewport()
 const narrow = useMedia('(max-width: 1279px)')
 const root = ref<HTMLElement | null>(null)
@@ -181,15 +179,15 @@ const openedId = ref('')
 const adjustOpen = ref(false)
 const adjustAccount = ref<string | null>(null)
 
-const accountMap = computed(() => new Map(demo.accounts.map((account) => [account.id, account])))
+const accountMap = computed(() => new Map(desk.accounts.map((account) => [account.id, account])))
 const period = computed(() => choicePeriodOf(choice.value, now.value))
 const partialLast = computed(() => period.value.to > now.value)
-const pickedAccount = computed(() => demo.account(filter.account))
-const pickedWallet = computed(() => (filter.wallet ? demo.accounts.flatMap((account) => account.wallets).find((wallet) => wallet.id === filter.wallet) ?? null : null))
+const pickedAccount = computed(() => desk.account(filter.account))
+const pickedWallet = computed(() => (filter.wallet ? desk.accounts.flatMap((account) => account.wallets).find((wallet) => wallet.id === filter.wallet) ?? null : null))
 const scope = computed((): AccountRole | '' => scopeRole(filter, accountMap.value))
 const feeSource = computed(() => feeSourceOf(scope.value))
 
-const allRows = computed(() => ledgerRowsOf(demo.world.ledger, accountMap.value, demo.world.now))
+const allRows = computed(() => ledgerRowsOf(desk.world.ledger, accountMap.value, desk.world.now))
 const inPeriod = computed(() => allRows.value.filter((row) => row.at >= period.value.from && row.at < period.value.to))
 const scoped = computed(() => inPeriod.value.filter((row) => inScope(row, filter)))
 const filtered = computed(() => scoped.value.filter((row) => ofType(row, filter.type, feeSource.value)))
@@ -263,10 +261,10 @@ const emptyText = computed(() => {
 function readQuery(): void {
   const query = route.query
   const type = isLedgerFilterType(query.type) ? query.type : ''
-  const account = typeof query.account === 'string' && demo.account(query.account) ? query.account : ''
+  const account = typeof query.account === 'string' && desk.account(query.account) ? query.account : ''
   const side = query.side === 'partner' || query.side === 'buyer' ? query.side : ''
   const search = typeof query.q === 'string' ? query.q : ''
-  const wallet = typeof query.wallet === 'string' && demo.accounts.some((item) => item.wallets.some((entry) => entry.id === query.wallet)) ? query.wallet : ''
+  const wallet = typeof query.wallet === 'string' && desk.accounts.some((item) => item.wallets.some((entry) => entry.id === query.wallet)) ? query.wallet : ''
   if (wallet !== filter.wallet) filter.wallet = wallet
   if (query.new === 'adjustment' && !adjustOpen.value) openAdjust(account || null)
   if (type !== filter.type || account !== filter.account) filter.window = null
@@ -336,9 +334,9 @@ function adjustFromSheet(accountId: string): void {
   openAdjust(accountId)
 }
 
-function onAdjusted(entry: DemoLedgerEntry): void {
+function onAdjusted(entry: DeskLedgerEntry): void {
   now.value = Date.now()
-  const account = demo.account(entry.accountId)
+  const account = desk.account(entry.accountId)
   const shown = filtered.value.some((row) => row.id === entry.id)
   showToast({
     title: shown ? 'Balance adjusted' : 'Balance adjusted, your filters hide it',
@@ -347,7 +345,7 @@ function onAdjusted(entry: DemoLedgerEntry): void {
   })
 }
 
-function showEntry(entry: DemoLedgerEntry): void {
+function showEntry(entry: DeskLedgerEntry): void {
   if (route.path === '/ledger') {
     openedId.value = entry.id
     return
@@ -359,7 +357,7 @@ function exportCsv(): void {
   const rows = [...filtered.value].sort((left, right) => right.at - left.at)
   if (rows.length === 0) return
   exportTableCsv('transactions.csv', EXPORT_COLUMNS, rows, exportCellOf)
-  demo.log('security', `Exported ${countText(rows.length, 'transaction', 'transactions')} to CSV`, null)
+  desk.exported('transactions', rows.length)
   showToast(`${countText(rows.length, 'transaction', 'transactions')} exported`)
 }
 

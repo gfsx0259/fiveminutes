@@ -27,6 +27,27 @@ class TeamAssetRepository extends Repository
     }
 
     /**
+     * @param list<string> $accountIds
+     * @return array<string, string>
+     */
+    public function openersOf(array $accountIds, AssetKind $kind): array
+    {
+        if ($accountIds === []) {
+            return [];
+        }
+
+        $openers = [];
+        $select = $this->select()->where(['kind' => $kind->value])->where('accountId', 'in', $accountIds);
+        foreach ($select->fetchAll() as $asset) {
+            if ($asset instanceof TeamAsset) {
+                $openers[$asset->getAssetId()] = $asset->getOpenedBy();
+            }
+        }
+
+        return $openers;
+    }
+
+    /**
      * @param list<string> $unitIds
      * @return list<string>
      */

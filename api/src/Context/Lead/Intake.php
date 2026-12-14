@@ -7,6 +7,7 @@ namespace App\Context\Lead;
 use App\Context\Postback\PostbackDispatcher;
 use App\Context\Postback\PostbackEvent;
 use App\Context\Team\TeamUnitRepository;
+use App\Context\User\AccountStanding;
 use App\Context\User\NotBuyerException;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -22,6 +23,8 @@ final readonly class Intake
         private PostbackDispatcher $postbacks,
         private ValidatorInterface $validator,
         private TeamUnitRepository $units,
+        private AccountStanding $standing,
+        private LeadFingerprints $fingerprints,
     ) {}
 
     /**
@@ -65,6 +68,7 @@ final readonly class Intake
         if ($buyer->getRole() !== UserRole::Buyer) {
             throw new NotBuyerException();
         }
+        $this->standing->requireActive($buyer);
 
         return $buyer;
     }
@@ -87,9 +91,25 @@ final readonly class Intake
             throw new LeadRejectedException($errors);
         }
         $lead = $this->leads->receive($buyer, $form);
-        $this->queue->publish($lead);
+        try {
+            $this->admit($lead);
+        } catch (LeadRejectedException $exception) {
+            $this->postbacks->rejected($buyer, $body, $exception->errors());
+
+            throw $exception;
+        }
         $this->postbacks->lead(PostbackEvent::Accepted, $lead);
 
         return $lead;
+    }
+
+    private function admit(Lead $lead): void
+    {
+        if ($lead->isTest()) {
+            $this->queue->publish($lead);
+
+            return;
+        }
+        $this->fingerprints->admit($lead, fn () => $this->queue->publish($lead));
     }
 }

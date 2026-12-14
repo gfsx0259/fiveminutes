@@ -99,7 +99,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { LedgerType } from '@/adminDemo'
+import type { LedgerType } from '@/desk'
 import AccountLink from '@/components/admin/AccountLink.vue'
 import LedgerWallet from '@/components/admin/ledger/LedgerWallet.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'

@@ -2,6 +2,8 @@ FROM composer/composer:2-bin AS composer
 
 FROM konstantinpopov/frankenphp:1.13.2-php8.4.27 AS base
 
+RUN echo 'memory_limit = 512M' > /usr/local/etc/php/conf.d/zz-memory.ini
+
 #
 # Development
 #

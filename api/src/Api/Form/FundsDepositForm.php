@@ -34,6 +34,8 @@ final class FundsDepositForm extends AbstractInput
         public readonly string $reference = '',
         #[Length(max: 500, greaterThanMaxMessage: 'Comment must be 500 characters or fewer')]
         public readonly string $comment = '',
+        #[Length(max: 500, greaterThanMaxMessage: 'Sender address must be 500 characters or fewer')]
+        public readonly string $sender = '',
     ) {}
 
     public function method(): FundsMethod

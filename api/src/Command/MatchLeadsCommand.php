@@ -7,6 +7,10 @@ namespace App\Command;
 use App\Context\Lead\Lead;
 use App\Context\Lead\LeadInbox;
 use App\Context\Lead\Sale;
+use App\Context\Queue\FailedMessageDesk;
+use App\Context\Tree\PoolRebuild;
+use App\Infrastructure\Kafka\Inbox;
+use App\Infrastructure\Outage;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -21,21 +25,25 @@ final class MatchLeadsCommand extends ConsumerCommand
     public function __construct(
         private readonly LeadInbox $inbox,
         private readonly Sale $sale,
+        private readonly PoolRebuild $pool,
         EventDispatcherInterface $events,
+        FailedMessageDesk $failed,
+        Outage $outage,
     ) {
-        parent::__construct($events);
+        parent::__construct($events, $failed, $outage);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $output->writeln('Matching leads');
+        $pool = $this->pool->run();
+        $output->writeln(sprintf('Matching leads, %d open order(s) in the pool', $pool['published']));
 
         return $this->consume($output);
     }
 
-    protected function next(): ?object
+    protected function inbox(): Inbox
     {
-        return $this->inbox->pull();
+        return $this->inbox;
     }
 
     protected function handle(object $message): ?string
@@ -43,10 +51,5 @@ final class MatchLeadsCommand extends ConsumerCommand
         $stored = $this->sale->place($message);
 
         return $stored->getUuid() . ' ' . $stored->getStatus()->value;
-    }
-
-    protected function acknowledge(): void
-    {
-        $this->inbox->ack();
     }
 }

@@ -6,13 +6,21 @@ const config: OryClientConfiguration = {
     // ignored: dev then uses http://localhost:3000 and prod the internal Kratos URL.
     url: "",
   },
+  intl: {
+    locale: "en",
+    customTranslations: {
+      en: {
+        "forms.label.recover-account": "Forgot password?",
+      },
+    },
+  },
   project: {
     default_redirect_url: "/session",
     error_ui_url: "/auth/error",
     name: "Rider",
     registration_enabled: true,
-    verification_enabled: false,
-    recovery_enabled: false,
+    verification_enabled: true,
+    recovery_enabled: true,
     registration_ui_url: "/auth/registration",
     verification_ui_url: "/auth/verification",
     recovery_ui_url: "/auth/recovery",
