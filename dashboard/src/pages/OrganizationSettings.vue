@@ -83,7 +83,7 @@
             <p v-if="!feeCompanies.length" class="settings__empty">Every affiliate uses the base fee.</p>
             <ul v-else>
               <li v-for="item in feeCompanies" :key="item.id">
-                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-account-outline" tab="settings" />
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-account-outline" inplace @open="openCompany(item.id, 'settings')" />
                 <span>{{ item.markupPercent }}%</span>
               </li>
             </ul>
@@ -93,7 +93,7 @@
             <p v-if="!discountCompanies.length" class="settings__empty">Every partner uses the base discount.</p>
             <ul v-else>
               <li v-for="item in discountCompanies" :key="item.id">
-                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-domain" tab="settings" />
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-domain" inplace @open="openCompany(item.id, 'settings')" />
                 <span>{{ item.discountPercent }}%</span>
               </li>
             </ul>
@@ -171,6 +171,44 @@
       </div>
       <p v-if="groupingError" class="settings__error">{{ groupingError }}</p>
     </UiTableCard>
+
+    <AccountSheet
+      v-model:tab="sheetTab"
+      :account="sheetAccount"
+      :period="period"
+      @close="closeCompany"
+      @action="run"
+      @member="runMember"
+    />
+
+    <AdjustBalanceDialog :account="adjusting" @close="adjusting = null" />
+
+    <ReasonDialog
+      :open="blocking !== null"
+      :title="blocking ? `Block ${blocking.name}?` : ''"
+      :hint="blocking?.email ?? ''"
+      icon="mdi-cancel"
+      :points="blockPoints"
+      submit-label="Block account"
+      submit-icon="mdi-cancel"
+      :placeholder="blocking?.role === 'buyer' ? 'Sends bot traffic: 40% of leads with fake phones' : 'Chargebacks on two top-ups, waiting for the partner to explain'"
+      @close="blocking = null"
+      @submit="blocking && block(blocking, $event)"
+    />
+
+    <ReasonDialog
+      :open="resetting !== null"
+      title="Reset two-factor sign-in?"
+      :hint="resetting?.member.email ?? ''"
+      icon="mdi-shield-refresh-outline"
+      :points="resetting ? [`Their authenticator app stops working for ${resetting.account.name} at once.`, 'At the next sign-in they enter the password and set up a new code.'] : []"
+      tone="info"
+      submit-label="Reset two-factor"
+      reason-label="How did you confirm it is them?"
+      placeholder="Video call with the owner, phone was lost"
+      @close="resetting = null"
+      @submit="resetting && resetTwoFactor(resetting.account, resetting.member, $event)"
+    />
   </div>
 </template>
 
@@ -178,7 +216,16 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
 import AccountCell from '@/components/AccountCell.vue'
+import AccountSheet from '@/components/admin/accounts/AccountSheet.vue'
+import AdjustBalanceDialog from '@/components/admin/accounts/AdjustBalanceDialog.vue'
+import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
+import { type SheetTab } from '@/components/admin/accounts/accountFacts'
+import { useAccountActions } from '@/components/admin/accounts/useAccountActions'
+import { useNow } from '@/components/admin/accounts/useNow'
 import ShelfAgePolicyPanel from '@/components/ShelfAgePolicyPanel.vue'
+import { usePeriodChoice } from '@/composables/usePeriod'
+import { dollars } from '@/money'
+import { choicePeriodOf } from '@/purchases'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -198,6 +245,33 @@ const DEBOUNCE_MS = 650
 const session = useSessionStore()
 const market = useMarketStore()
 const desk = useDeskStore()
+const now = useNow()
+const choice = usePeriodChoice()
+const period = computed(() => choicePeriodOf(choice.value, now.value))
+
+const sheetId = ref<string | null>(null)
+const sheetTab = ref<SheetTab>('settings')
+const sheetAccount = computed(() => desk.account(sheetId.value))
+
+function openCompany(id: string, tab: SheetTab = 'overview'): void {
+  sheetTab.value = tab
+  sheetId.value = id
+}
+
+function closeCompany(): void {
+  sheetId.value = null
+}
+
+const { adjusting, blocking, resetting, run, runMember, block, resetTwoFactor } = useAccountActions(openCompany)
+
+const blockPoints = computed(() => {
+  const account = blocking.value
+  if (!account) return []
+  const balance = dollars(account.balanceCents / 100)
+  return account.role === 'partner'
+    ? ['Nobody on the team can sign in until you unblock.', 'Open orders stop and no new leads are delivered.', `The balance of ${balance} stays as it is.`]
+    : ['Nobody on the team can sign in until you unblock.', 'The API rejects their leads at once.', `Earnings of ${balance} stay on the balance, withdrawals wait.`]
+})
 
 const ready = ref(false)
 const loading = ref(true)

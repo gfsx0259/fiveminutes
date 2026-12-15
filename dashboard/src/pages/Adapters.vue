@@ -5,7 +5,7 @@
         <h1>Adapters</h1>
         <p>Recipes for the CRMs partners connect: how to push a lead, how to read the answer, how to see a deposit.</p>
       </div>
-      <UiButton icon="mdi-plus" @click="startNew">New adapter</UiButton>
+      <UiButton icon="mdi-puzzle-outline" @click="startNew">New adapter</UiButton>
     </div>
 
     <p v-if="store.error" class="adapters-error" role="alert">{{ store.error }}</p>

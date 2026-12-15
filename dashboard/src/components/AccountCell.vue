@@ -1,6 +1,19 @@
 <template>
+  <button
+    v-if="inplace && accountId && name"
+    type="button"
+    class="account-cell"
+    :title="title || name"
+    @click="emit('open')"
+  >
+    <v-icon :icon="icon" size="16" />
+    <span class="account-cell__text">
+      <span>{{ name }}</span>
+      <small v-if="who">({{ who }})</small>
+    </span>
+  </button>
   <RouterLink
-    v-if="accountId && name"
+    v-else-if="accountId && name"
     class="account-cell"
     :to="{ path: '/companies', query: tab ? { account: accountId, tab } : { account: accountId } }"
     :title="title || name"
@@ -30,6 +43,7 @@ withDefaults(defineProps<{
   title?: string | null
   icon?: string
   tab?: string | null
+  inplace?: boolean
 }>(), {
   accountId: null,
   name: null,
@@ -37,7 +51,10 @@ withDefaults(defineProps<{
   title: null,
   icon: 'mdi-domain',
   tab: null,
+  inplace: false,
 })
+
+const emit = defineEmits<{ open: [] }>()
 </script>
 
 <style scoped>
@@ -49,6 +66,15 @@ withDefaults(defineProps<{
   max-width: 100%;
   min-width: 0;
   text-decoration: none;
+}
+
+button.account-cell {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
 }
 
 .account-cell:hover .account-cell__text > span {

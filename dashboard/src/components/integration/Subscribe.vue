@@ -1,7 +1,7 @@
 <template>
   <div class="postbacks-page" data-inspect="postbacks.page">
     <Teleport v-if="actionsReady" :to="`#${props.actions}`">
-      <UiButton icon="mdi-plus" @click="startNew(firstEvent)">New postback</UiButton>
+      <UiButton icon="mdi-code-json" @click="startNew(firstEvent)">New postback</UiButton>
     </Teleport>
 
     <p v-if="store.error" class="pb-error" role="alert">{{ store.error }}</p>
@@ -69,7 +69,7 @@
       </button>
 
       <button type="button" class="card card--add" @click="startNew(firstEvent)">
-        <v-icon icon="mdi-plus" size="22" />
+        <v-icon icon="mdi-code-json" size="22" />
         <span>New postback</span>
       </button>
     </section>
