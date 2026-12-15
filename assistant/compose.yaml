@@ -1,0 +1,74 @@
+name: rider-assistant
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: assistant
+      POSTGRES_PASSWORD: assistant
+      POSTGRES_DB: assistant
+    ports:
+      - "127.0.0.1:5440:5432"
+
+  # Ollama listens on 127.0.0.1 only. This bridge accepts the docker bridge and forwards there.
+  ollama:
+    image: alpine/socat
+    network_mode: host
+    restart: unless-stopped
+    command: TCP-LISTEN:11435,bind=172.17.0.1,fork,reuseaddr TCP:127.0.0.1:11434
+
+  centrifugo:
+    image: centrifugo/centrifugo:v5
+    command: centrifugo -c config.json
+    restart: unless-stopped
+    volumes:
+      - ./centrifugo.json:/centrifugo/config.json:ro
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dev-leadmarket-network
+      - traefik.http.routers.rider-centrifugo.rule=(Host(`buyer.chase.io`) || Host(`partner.chase.io`) || Host(`admin.chase.io`) || Host(`buyer.marshall.io`) || Host(`partner.marshall.io`) || Host(`admin.marshall.io`) || Host(`buyer.e2e.io`) || Host(`partner.e2e.io`) || Host(`admin.e2e.io`) || Host(`owner.rider.io`)) && PathPrefix(`/centrifugo`)
+      - traefik.http.routers.rider-centrifugo.priority=1000
+      - traefik.http.routers.rider-centrifugo.entrypoints=https
+      - traefik.http.routers.rider-centrifugo.tls=true
+      - traefik.http.routers.rider-centrifugo.middlewares=rider-centrifugo-strip
+      - traefik.http.middlewares.rider-centrifugo-strip.stripprefix.prefixes=/centrifugo
+      - traefik.http.services.rider-centrifugo.loadbalancer.server.port=8000
+    networks:
+      - default
+      - leadmarket
+
+  assistant:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://assistant:assistant@rider-assistant-postgres-1:5432/assistant
+      CHAT_MODEL_BASE_URL: http://host.docker.internal:11435/v1
+      RIDER_API_VERIFY: "false"
+      CENTRIFUGO_API_URL: http://centrifugo:8000/api
+      CENTRIFUGO_API_KEY: rider-dev-centrifugo-api-key
+      CENTRIFUGO_SECRET: rider-dev-centrifugo-secret
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "api.chase.io:host-gateway"
+      - "api.marshall.io:host-gateway"
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      - postgres
+      - centrifugo
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dev-leadmarket-network
+      - traefik.http.routers.rider-assistant.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && PathPrefix(`/assistant`)
+      - traefik.http.routers.rider-assistant.priority=500
+      - traefik.http.routers.rider-assistant.entrypoints=https
+      - traefik.http.routers.rider-assistant.tls=true
+      - traefik.http.services.rider-assistant.loadbalancer.server.port=8090
+    networks:
+      - default
+      - leadmarket
+
+networks:
+  leadmarket:
+    external: true
+    name: dev-leadmarket-network

@@ -70,7 +70,7 @@ services:
       - traefik.http.routers.rider-api-hook.tls=true
       - traefik.http.routers.rider-api-hook.service=rider-api
       - traefik.http.routers.rider-api-hook.middlewares=rider-api-hook
-      - traefik.http.routers.rider-api-trusted.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && (ClientIP(`127.0.0.1/32`) || ClientIP(`::1/128`) || ClientIP(`172.16.0.0/12`))
+      - traefik.http.routers.rider-api-trusted.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && !PathPrefix(`/assistant`) && (ClientIP(`127.0.0.1/32`) || ClientIP(`::1/128`) || ClientIP(`172.16.0.0/12`))
       - traefik.http.routers.rider-api-trusted.priority=1000
       - traefik.http.routers.rider-api-trusted.entrypoints=https
       - traefik.http.routers.rider-api-trusted.tls=true
