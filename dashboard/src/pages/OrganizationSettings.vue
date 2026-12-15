@@ -52,34 +52,35 @@
         <span class="settings__card-status" :data-tone="markupStatus.tone">{{ markupStatus.text }}</span>
       </template>
       <p class="settings__hint">
-        These are the defaults. A company uses them unless it has its own number below.
+        A company uses the global fee and discount unless it has its own.
       </p>
-      <section class="settings__defaults">
-        <h3>Global</h3>
-        <div class="settings__defaults-grid">
-          <div class="settings__default-fee">
-            <UiField label="Base fee" class="settings__field">
-              <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
-            </UiField>
-            <small>An affiliate pays the commission from the partner's effective price.</small>
-          </div>
-          <div class="settings__default-discount">
-            <span>Base discount</span>
-            <strong>0%</strong>
-            <small>A partner pays the catalog price unless the company has its own discount.</small>
-          </div>
-        </div>
-      </section>
-      <p v-if="markupError" class="settings__error">{{ markupError }}</p>
-      <section class="settings__individuals">
-        <button type="button" class="settings__spoiler" :aria-expanded="individualsOpen" @click="individualsOpen = !individualsOpen">
-          <span>Individual</span>
-          <em>{{ overrideCount }}</em>
-          <v-icon :icon="individualsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
+      <nav class="settings__tabs" role="tablist" aria-label="Platform fee and discounts">
+        <button type="button" role="tab" :aria-selected="feeTab === 'global'" :class="{ 'settings__tab--on': feeTab === 'global' }" @click="feeTab = 'global'">
+          Global
         </button>
-        <div v-if="individualsOpen" class="settings__individuals-grid">
+        <button type="button" role="tab" :aria-selected="feeTab === 'individual'" :class="{ 'settings__tab--on': feeTab === 'individual' }" @click="feeTab = 'individual'">
+          Individual
+          <em>{{ overrideCount }}</em>
+        </button>
+      </nav>
+      <div v-show="feeTab === 'global'" class="settings__defaults-grid">
+        <div class="settings__default-fee">
+          <UiField label="Affiliate fee" class="settings__field">
+            <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
+          </UiField>
+          <small>An affiliate pays the commission from the partner's effective price.</small>
+        </div>
+        <div class="settings__default-discount">
+          <p class="settings__rate-label">Partner discount</p>
+          <strong>0%</strong>
+          <small>A partner pays the catalog price unless the company has its own discount.</small>
+        </div>
+      </div>
+      <p v-if="markupError" class="settings__error">{{ markupError }}</p>
+      <section v-show="feeTab === 'individual'" class="settings__individuals">
+        <div class="settings__individuals-grid">
           <div>
-            <h4>Fee</h4>
+            <p class="settings__rate-label">Affiliate fee</p>
             <p v-if="!feeCompanies.length" class="settings__empty">Every affiliate uses the base fee.</p>
             <ul v-else>
               <li v-for="item in feeCompanies" :key="item.id">
@@ -89,7 +90,7 @@
             </ul>
           </div>
           <div>
-            <h4>Discount</h4>
+            <p class="settings__rate-label">Partner discount</p>
             <p v-if="!discountCompanies.length" class="settings__empty">Every partner uses the base discount.</p>
             <ul v-else>
               <li v-for="item in discountCompanies" :key="item.id">
@@ -276,7 +277,7 @@ const blockPoints = computed(() => {
 const ready = ref(false)
 const loading = ref(true)
 
-const individualsOpen = ref(false)
+const feeTab = ref<'global' | 'individual'>('global')
 const markupPercent = ref('10')
 const markupBusy = ref(false)
 const markupError = ref('')
@@ -696,39 +697,52 @@ onUnmounted(() => {
   margin: 0 0 16px;
 }
 
-.settings__defaults,
-.settings__individuals {
-  margin-top: 4px;
+.settings__tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0 0 6px;
 }
 
-.settings__defaults h3 {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  margin: 0 0 12px;
-  text-transform: uppercase;
-}
-
-.settings__spoiler {
+.settings__tabs button {
   align-items: center;
   background: none;
   border: 0;
-  color: inherit;
+  border-radius: 10px;
+  color: var(--lm-muted);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   gap: 8px;
-  padding: 0;
+  height: 38px;
+  padding: 0 18px;
+  position: relative;
 }
 
-.settings__spoiler span {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.settings__tabs button:hover {
+  color: var(--lm-foreground);
 }
 
-.settings__spoiler em {
+.settings__tabs button.settings__tab--on {
+  background: #e8e8ed;
+  color: var(--lm-foreground);
+}
+
+.settings__tabs button.settings__tab--on::after {
+  background: var(--lm-foreground);
+  border-radius: 2px;
+  bottom: -6px;
+  content: '';
+  height: 2px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 22px;
+}
+
+.settings__tabs em {
   align-items: center;
   background: var(--lm-foreground);
   border-radius: 999px;
@@ -745,15 +759,18 @@ onUnmounted(() => {
   padding: 3px 6px;
 }
 
-.settings__individuals-grid {
-  margin-top: 12px;
-}
-
-.settings__defaults-grid,
-.settings__individuals-grid {
+.settings__defaults-grid {
   display: grid;
   gap: 16px 32px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings__individuals-grid {
+  align-items: start;
+  display: grid;
+  gap: 16px 28px;
+  grid-template-columns: repeat(2, minmax(0, 320px));
+  justify-content: start;
 }
 
 .settings__default-fee,
@@ -765,11 +782,20 @@ onUnmounted(() => {
   padding-top: 2px;
 }
 
-.settings__default-discount span,
-.settings__individuals h4 {
+.settings__rate-label,
+.settings__default-fee :deep(.ui-field__label) {
   color: var(--lm-muted);
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.settings__rate-label {
+  margin: 0 0 8px;
+}
+
+.settings__default-fee :deep(.ui-field__label) {
   margin: 0;
 }
 
@@ -789,26 +815,27 @@ onUnmounted(() => {
 }
 
 .settings__individuals {
-  border-top: 1px solid var(--lm-border);
-  margin-top: 18px;
-  padding-top: 16px;
+  margin-top: 0;
 }
 
 .settings__individuals ul {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   list-style: none;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
 }
 
 .settings__individuals li {
   align-items: center;
+  background: #f4f4f6;
+  border-radius: 10px;
   display: flex;
   font-size: 13.5px;
-  gap: 12px;
+  gap: 10px;
   justify-content: space-between;
+  padding: 7px 8px 7px 10px;
 }
 
 .settings__individuals li :deep(.account-cell) {
@@ -816,9 +843,12 @@ onUnmounted(() => {
 }
 
 .settings__individuals li span {
+  background: #fff;
+  border-radius: 999px;
   color: var(--lm-foreground);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+  padding: 2px 8px;
 }
 
 .settings__field {
@@ -994,7 +1024,7 @@ onUnmounted(() => {
   .settings__grouping,
   .settings__defaults-grid,
   .settings__individuals-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
