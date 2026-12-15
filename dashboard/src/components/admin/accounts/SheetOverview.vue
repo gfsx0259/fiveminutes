@@ -43,7 +43,7 @@
           </StatCard>
           <StatCard dense label="Leads bought" :value="count(row.totals.leads)" :note="`${count(row.totals.cpl)} CPL · ${count(row.totals.cpa)} CPA`" />
           <StatCard dense label="Approved" hint="Approved CPA leads out of all decided ones" :value="rateText(row.approvalRate)" :note="`${count(row.totals.approved)} of ${count(row.totals.approved + row.totals.rejected)} decided`" />
-          <StatCard dense label="Platform fee" :hint="`What the platform kept from this partner’s leads at ${feeLabel}`" :value="dollars(row.totals.feeCents / 100)" :note="feeLabel" />
+          <StatCard dense label="Platform fee" hint="What the platform kept on leads this partner bought" :value="dollars(row.totals.feeCents / 100)" :note="`discount ${props.account.discountPercent ?? 0}%`" />
         </template>
         <template v-else>
           <StatCard dense label="Earned" :value="dollars(row.totals.moneyCents / 100)" :note="period.versus">
@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { daysOf, totalsOf, DEFAULT_MARKUP, type DeskAccount } from '@/desk'
+import { daysOf, totalsOf, type DeskAccount } from '@/desk'
 import AccountOnboarding from '@/components/admin/accounts/AccountOnboarding.vue'
 import OverlapsPanel from '@/components/admin/accounts/OverlapsPanel.vue'
 import RiskBlock from '@/components/admin/accounts/RiskBlock.vue'
@@ -171,7 +171,6 @@ import { compactDollars, dollars, wholeDollars } from '@/money'
 import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
 import { bucketsOf, periodItems, periodOf, type Period } from '@/purchases'
 import { useDeskStore } from '@/stores/desk'
-import { useSessionStore } from '@/stores/session'
 
 
 const props = defineProps<{
@@ -185,7 +184,6 @@ const emit = defineEmits<{
 }>()
 
 const desk = useDeskStore()
-const session = useSessionStore()
 const choice = usePeriodChoice()
 const now = useNow()
 
@@ -212,9 +210,6 @@ const periodKey = computed({
     if (key) choice.value = { key, from: '', to: '' }
   },
 })
-
-const defaultMarkup = computed(() => session.payload?.user?.organization?.markupPercent ?? DEFAULT_MARKUP)
-const feeLabel = computed(() => (props.account.markupPercent === null ? `default ${defaultMarkup.value}%` : `custom ${props.account.markupPercent}%`))
 
 const previous = computed(() => totalsOf(daysOf(desk.world, props.period.previousFrom, props.period.previousTo, props.account.id)))
 

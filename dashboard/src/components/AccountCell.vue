@@ -2,7 +2,7 @@
   <RouterLink
     v-if="accountId && name"
     class="account-cell"
-    :to="{ path: '/companies', query: { account: accountId } }"
+    :to="{ path: '/companies', query: tab ? { account: accountId, tab } : { account: accountId } }"
     :title="title || name"
     @click.stop
   >
@@ -29,12 +29,14 @@ withDefaults(defineProps<{
   who?: string | null
   title?: string | null
   icon?: string
+  tab?: string | null
 }>(), {
   accountId: null,
   name: null,
   who: null,
   title: null,
   icon: 'mdi-domain',
+  tab: null,
 })
 </script>
 

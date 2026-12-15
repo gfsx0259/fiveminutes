@@ -109,6 +109,7 @@ export function prospectAsAccount(prospect: DeskProspect, now: number): DeskAcco
     balanceCents: 0,
     heldCents: 0,
     markupPercent: null,
+    discountPercent: null,
     countries: [],
     verticals: [],
     members: [],

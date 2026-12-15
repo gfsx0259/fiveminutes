@@ -38,6 +38,10 @@ class Company
     #[Column(type: 'decimal(5,2)', name: 'markup_percent', nullable: true, typecast: 'float')]
     private ?float $markupPercent = null;
 
+    /** Partner-only. Null means no personal discount. */
+    #[Column(type: 'decimal(5,2)', name: 'discount_percent', nullable: true, typecast: 'float')]
+    private ?float $discountPercent = null;
+
     /** @var list<string> */
     #[Column(type: 'jsonb', typecast: 'json')]
     private array $geos = [];
@@ -143,6 +147,11 @@ class Company
         return $this->markupPercent;
     }
 
+    public function getDiscountPercent(): ?float
+    {
+        return $this->discountPercent;
+    }
+
     /**
      * @return list<string>
      */
@@ -213,6 +222,15 @@ class Company
             throw new InvalidArgumentException('The fee must be between 0 and 100 percent');
         }
         $this->markupPercent = $markupPercent === null ? null : round($markupPercent, 2);
+        $this->updatedAt = $clock->now();
+    }
+
+    public function discount(?float $discountPercent, Clock $clock): void
+    {
+        if ($discountPercent !== null && ($discountPercent < 0 || $discountPercent > 100)) {
+            throw new InvalidArgumentException('The discount must be between 0 and 100 percent');
+        }
+        $this->discountPercent = $discountPercent === null ? null : round($discountPercent, 2);
         $this->updatedAt = $clock->now();
     }
 

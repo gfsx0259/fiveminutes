@@ -7,6 +7,7 @@ namespace App\Context\Lead;
 use App\Clock;
 use App\Context\Market\AccountOrders;
 use App\Context\Market\Order;
+use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\OrderRepository;
 use App\Context\Market\OrderSwitch;
 use App\Context\Market\PaymentModel;
@@ -39,6 +40,7 @@ final readonly class SaleBook
         private LeadRepository $leads,
         private Permit $permits,
         private PartnerFunds $funds,
+        private OrganizationMarkup $markup,
         private AccountStanding $standing,
         private AccountOrders $accounts,
         private OrderSwitch $switch,
@@ -155,7 +157,7 @@ final readonly class SaleBook
         if (!$partner instanceof User || !$this->standing->isActive($partner)) {
             return new Deal(DealOutcome::AccountStopped, $lead, $orderId, $order, $partner);
         }
-        if (!$this->funds->covers($partner, new Money($order->getPriceCents()))) {
+        if (!$this->funds->covers($partner, new Money($this->markup->partnerPaysCents($lead->getOrganizationId(), $partner->getId(), $order->getPriceCents())))) {
             return new Deal(DealOutcome::NotEnoughMoney, $lead, $orderId, $order, $partner);
         }
 
@@ -174,9 +176,12 @@ final readonly class SaleBook
     private function placed(?Placement $placement, Lead $sold, DateTimeImmutable $at): Placement
     {
         if ($placement === null) {
-            return new Placement($sold->getUuid(), $sold->getOrderId(), $sold->getSellerId(), $sold->getPriceCents(), $at, $at);
+            $placement = new Placement($sold->getUuid(), $sold->getOrderId(), $sold->getSellerId(), $sold->getPriceCents(), $at, $at);
+        } else {
+            $placement->sell((string) $sold->getOrderId(), (string) $sold->getSellerId(), $sold->getPriceCents(), $at);
         }
-        $placement->sell((string) $sold->getOrderId(), (string) $sold->getSellerId(), $sold->getPriceCents(), $at);
+        $split = $this->markup->quote($sold->getOrganizationId(), (string) $sold->getSellerId(), $sold->getBuyerId(), $sold->getPriceCents());
+        $placement->rememberSplit($split->partnerPaysCents, $split->feeCents);
 
         return $placement;
     }

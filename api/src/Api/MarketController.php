@@ -23,6 +23,7 @@ use App\Context\Market\OfferCanceller;
 use App\Context\Market\OfferDesk;
 use App\Context\Market\OfferMissingException;
 use App\Context\Market\Order;
+use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\OrderDesk;
 use App\Context\Market\OrderEditor;
 use App\Context\Market\OrderMissingException;
@@ -66,6 +67,7 @@ final readonly class MarketController
         private TeamDemands $teamDemands,
         private TeamBudget $teamBudget,
         private UserRepository $users,
+        private OrganizationMarkup $markup,
         private DataResponseFactoryInterface $responses,
         private RequestProviderInterface $requests,
         private CurrentRoute $route,
@@ -177,7 +179,7 @@ final readonly class MarketController
                         $form->stockLeadGender(),
                         $form->stockPickPreference(),
                     )['totalCents']
-                    : $form->priceCents() * $form->volume());
+                    : $this->markup->partnerPaysCents($partner->getOrganizationId(), $partner->getId(), $form->priceCents()) * $form->volume());
                 $order = $this->orders->open(
                     $partner,
                     $form->presetId(),

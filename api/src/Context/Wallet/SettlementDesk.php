@@ -10,6 +10,7 @@ use App\Context\Lead\Placement;
 use App\Context\Lead\PlacementRepository;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\PaymentModel;
+use App\Context\Market\SaleSplit;
 use App\Context\Organization\Organization;
 use App\Context\Organization\OrganizationRepository;
 use App\Context\User\User;
@@ -71,7 +72,7 @@ final readonly class SettlementDesk
             }
 
             $this->claim($lead, SettlementKind::CpaApprovedPayout);
-            $this->payOut($lead, $sellerId);
+            $this->payOut($lead, $this->agreed($lead, $sellerId));
             $this->ledger->flush();
         });
     }
@@ -98,8 +99,9 @@ final readonly class SettlementDesk
         }
 
         $this->claim($lead, SettlementKind::CplDelivered);
-        $this->debit($lead, $sellerId);
-        $this->payOut($lead, $sellerId);
+        $split = $this->agreed($lead, $sellerId);
+        $this->debit($lead, $sellerId, $split);
+        $this->payOut($lead, $split);
         $this->ledger->flush();
     }
 
@@ -110,7 +112,7 @@ final readonly class SettlementDesk
         }
 
         $this->claim($lead, SettlementKind::CpaPartnerCharge);
-        $this->debit($lead, $sellerId);
+        $this->debit($lead, $sellerId, $this->agreed($lead, $sellerId));
         $this->ledger->flush();
     }
 
@@ -119,27 +121,27 @@ final readonly class SettlementDesk
         $this->entityManager->persist(new WalletSettlementClaim($lead->getUuid(), $kind->value, $this->clock->now()));
     }
 
-    private function debit(Lead $lead, string $sellerId): void
+    private function debit(Lead $lead, string $sellerId, SaleSplit $split): void
     {
         $this->ledger->debitUser(
             $this->requireUser($sellerId),
-            new Money($lead->getPriceCents()),
+            new Money($split->partnerPaysCents),
             TransactionKind::PartnerLeadCharge,
             $lead->getUuid(),
             $lead->getOrderId(),
         );
         $placement = $this->lock->fresh($this->placements, $lead->getUuid());
         if ($placement instanceof Placement) {
+            $placement->rememberSplit($split->partnerPaysCents, $split->feeCents);
             $placement->charge($this->clock->now());
             $this->entityManager->persist($placement);
         }
     }
 
-    private function payOut(Lead $lead, string $sellerId): void
+    private function payOut(Lead $lead, SaleSplit $split): void
     {
-        $pricing = $this->markup->forSale($lead->getOrganizationId(), $sellerId);
-        $fee = $pricing->platformFeeCents($lead->getPriceCents());
-        $net = $pricing->buyerNetCents($lead->getPriceCents());
+        $fee = $split->feeCents;
+        $net = $split->buyerNetCents;
         if ($net > 0) {
             $this->ledger->creditUser(
                 $this->requireUser($lead->getBuyerId()),
@@ -158,6 +160,20 @@ final readonly class SettlementDesk
                 $lead->getOrderId(),
             );
         }
+    }
+
+    private function agreed(Lead $lead, string $sellerId): SaleSplit
+    {
+        $catalog = $lead->getPriceCents();
+        $placement = $this->lock->fresh($this->placements, $lead->getUuid());
+        if ($placement instanceof Placement && $placement->hasSplit()) {
+            return SaleSplit::stored($catalog, (int) $placement->getPartnerPaysCents(), (int) $placement->getPlatformFeeCents());
+        }
+        if ($placement instanceof Placement && $placement->isCharged()) {
+            return $this->markup->legacySplit($lead->getOrganizationId(), $sellerId, $catalog);
+        }
+
+        return $this->markup->quote($lead->getOrganizationId(), $sellerId, $lead->getBuyerId(), $catalog);
     }
 
     private function sellerOf(Lead $lead, string $message): string

@@ -55,6 +55,7 @@ export type CompanyPatch = Partial<{
   geos: string[]
   verticals: string[]
   markupPercent: number | null
+  discountPercent: number | null
 }>
 
 const FRESH_MS = 30_000

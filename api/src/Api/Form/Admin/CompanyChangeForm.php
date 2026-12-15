@@ -28,5 +28,6 @@ final class CompanyChangeForm extends AbstractInput
         #[Each([new StringValue()], skipOnEmpty: true)]
         public readonly ?array $verticals = null,
         public readonly float|string|null $markupPercent = 'keep',
+        public readonly float|string|null $discountPercent = 'keep',
     ) {}
 }

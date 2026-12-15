@@ -207,10 +207,24 @@
       :lead="detailLead"
       :loading="detailLoading"
       :error="detailError"
-      :open-reject="detailRejectFlow"
-      @update:model-value="onDetailOpenChange"
       @converted="onLeadConverted"
     />
+
+    <FormDialog
+      :model-value="rejectTarget !== null"
+      title="Reject this lead"
+      hint="The affiliate sees the reason."
+      submit-label="Reject"
+      submit-icon="mdi-close"
+      :loading="rejectBusy"
+      :error="rejectError"
+      @update:model-value="!$event && closeReject()"
+      @submit="confirmReject"
+    >
+      <UiField label="Reason">
+        <UiTextarea v-model="rejectReason" :rows="3" placeholder="Wrong number, not interested, duplicate" />
+      </UiField>
+    </FormDialog>
 
     <UiTableCard :title="pageTitle">
       <template #actions>
@@ -223,6 +237,7 @@
       </template>
 
       <div v-if="isAdmin && selectionActive" class="leads-bulk">
+        <v-icon class="leads-bulk__icon" icon="mdi-checkbox-marked-outline" size="20" />
         <span class="leads-bulk__text">
           <template v-if="selectAllMatching">
             <b>{{ total.toLocaleString('en-US') }}</b> matching filters
@@ -528,6 +543,7 @@ import { apiPost } from '@/api'
 import AccountCell from '@/components/AccountCell.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
+import FormDialog from '@/components/FormDialog.vue'
 import LeadDetailDialog from '@/components/LeadDetailDialog.vue'
 import LeadSearch from '@/components/LeadSearch.vue'
 import ReviewPresetDialog from '@/components/ReviewPresetDialog.vue'
@@ -542,6 +558,8 @@ import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
@@ -837,7 +855,10 @@ const detailOpen = ref(false)
 const detailLead = ref<CabinetLead | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
-const detailRejectFlow = ref(false)
+const rejectTarget = ref<CabinetLead | null>(null)
+const rejectReason = ref('')
+const rejectBusy = ref(false)
+const rejectError = ref('')
 const acting = ref('')
 const presetOpen = ref(false)
 const presetLead = ref<CabinetLead | null>(null)
@@ -1329,18 +1350,12 @@ function leadTableCellCopy(key: string, item: Record<string, unknown>): string |
   }
 }
 
-function onDetailOpenChange(open: boolean): void {
-  if (!open) {
-    detailRejectFlow.value = false
-  }
-}
-
 function leadCanConvert(lead: CabinetLead): boolean {
   if (lead.status !== 'sold' || lead.clientDeposit || lead.clientRejected || !session.can('leads.manage')) {
     return false
   }
   const role = session.payload?.user?.role
-  return role === 'partner' || role === 'buyer' || role === 'admin'
+  return role === 'partner' || role === 'admin'
 }
 
 function canCreatePreset(lead: CabinetLead): boolean {
@@ -1419,11 +1434,42 @@ async function requestLeadAgain(item: CabinetLead): Promise<void> {
 }
 
 function openLeadReject(item: CabinetLead): void {
-  void openLead(item, { reject: true })
+  rejectTarget.value = item
+  rejectReason.value = ''
+  rejectError.value = ''
 }
 
-async function openLead(item: CabinetLead, options?: { reject?: boolean }): Promise<void> {
-  detailRejectFlow.value = options?.reject ?? false
+function closeReject(): void {
+  if (rejectBusy.value) return
+  rejectTarget.value = null
+  rejectReason.value = ''
+  rejectError.value = ''
+}
+
+async function confirmReject(): Promise<void> {
+  const lead = rejectTarget.value
+  const reason = rejectReason.value.trim()
+  if (!lead) return
+  if (reason === '') {
+    rejectError.value = 'Reason is required'
+    return
+  }
+  rejectBusy.value = true
+  rejectError.value = ''
+  try {
+    await apiPost(`/leads/${lead.uuid}/reject`, { reason })
+    rejectBusy.value = false
+    closeReject()
+    showToast('Lead rejected')
+    void reloadList()
+    void session.load()
+  } catch (error) {
+    rejectError.value = error instanceof Error ? error.message : 'The lead was not rejected'
+    rejectBusy.value = false
+  }
+}
+
+async function openLead(item: CabinetLead): Promise<void> {
   detailOpen.value = true
   detailLead.value = null
   detailError.value = ''
@@ -1663,6 +1709,7 @@ onMounted(() => {
   background: #f6f4ff;
   border: 1px solid var(--lm-border);
   border-radius: 12px;
+  color: var(--lm-primary-deep);
   display: flex;
   gap: 10px;
   margin: 0 0 12px;
@@ -1670,8 +1717,13 @@ onMounted(() => {
   padding: 6px 8px 6px 14px;
 }
 
+.leads-bulk__icon {
+  flex: 0 0 auto;
+}
+
 .leads-bulk__text {
   align-items: center;
+  color: var(--lm-foreground);
   display: flex;
   flex: 1;
   flex-wrap: wrap;
@@ -1710,6 +1762,10 @@ onMounted(() => {
     align-items: stretch;
     flex-direction: column;
     padding: 10px 12px;
+  }
+
+  .leads-bulk__icon {
+    display: none;
   }
 }
 

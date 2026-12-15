@@ -13,7 +13,7 @@ final readonly class OrderCost
     public function soldTotalCents(string $orderId): int
     {
         $row = $this->db->database()->query(
-            'SELECT coalesce(sum(price_cents), 0)::int AS total
+            'SELECT coalesce(sum(coalesce(partner_pays_cents, price_cents)), 0)::int AS total
              FROM lead_placements
              WHERE order_id = ? AND sold_at IS NOT NULL',
             [$orderId],

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
-use App\Context\Market\Markup;
 use App\Context\Market\OrganizationMarkup;
+use App\Context\Market\SaleSplit;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
 use App\Context\Team\TeamAssets;
@@ -27,6 +27,7 @@ final readonly class LeadJournal
         private TeamAssets $teamAssets,
         private LeadConversionNoteRepository $notes,
         private LeadPayouts $payouts,
+        private PlacementRepository $placements,
     ) {}
 
     /**
@@ -193,21 +194,18 @@ final readonly class LeadJournal
     private function rows(Seat $seat, array $leadList, array $emails, array $paid): array
     {
         $user = $seat->getAccount();
-        $organizationId = $user->getOrganizationId();
         $overlay = $user->getRole() === UserRole::Admin
             ? $this->liveInject->overlayByLeadUuids(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList))
             : [];
         $reasons = $this->reasons($leadList);
-        $pricing = [];
+        $placements = $this->placements->forLeads(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList));
         $rows = [];
         foreach ($leadList as $lead) {
-            $sellerId = $lead->getSellerId();
-            $markup = $pricing[$sellerId ?? ''] ??= $this->markup->forSale($organizationId, $sellerId);
             $rows[] = $this->row(
                 $lead,
                 $emails,
                 $seat,
-                $markup,
+                $this->splitFor($lead, $placements[$lead->getUuid()] ?? null),
                 $paid[$lead->getUuid()] ?? null,
                 $overlay[$lead->getUuid()] ?? null,
                 $reasons[$lead->getUuid()] ?? '',
@@ -252,7 +250,7 @@ final readonly class LeadJournal
             $lead,
             $this->emails($user->getOrganizationId()),
             $seat,
-            $this->markup->forSale($user->getOrganizationId(), $lead->getSellerId()),
+            $this->splitFor($lead, $this->placements->findByLead($lead->getUuid())),
             $this->payouts->ofLead($uuid),
             $overlay,
             $this->reasons([$lead])[$uuid] ?? '',
@@ -310,7 +308,7 @@ final readonly class LeadJournal
         Lead $lead,
         array $emails,
         Seat $seat,
-        Markup $pricing,
+        SaleSplit $split,
         ?int $paidCents,
         ?array $inject = null,
         string $rejectReason = '',
@@ -353,15 +351,17 @@ final readonly class LeadJournal
             'rejectReason' => $rejectReason,
         ];
 
-        $catalogCents = $lead->getPriceCents();
-        $row['buyerNetCents'] = $paidCents ?? $pricing->buyerNetCents($catalogCents);
+        $row['buyerNetCents'] = $paidCents ?? $split->buyerNetCents;
         $row['paid'] = $paidCents !== null;
 
-        if ($viewer->getRole() === UserRole::Partner) {
-            $row['partnerPriceCents'] = $pricing->partnerPriceCents($catalogCents);
+        if ($sellerId !== null && $viewer->getRole() === UserRole::Partner) {
+            $row['partnerPriceCents'] = $split->partnerPaysCents;
+        }
+        if ($sellerId !== null && $viewer->getRole() !== UserRole::Partner) {
+            $row['soldForCents'] = $split->partnerPaysCents;
+            $row['platformFeeCents'] = $paidCents === null ? $split->feeCents : $split->partnerPaysCents - $paidCents;
         }
         if ($viewer->getRole() === UserRole::Admin) {
-            $row['platformFeeCents'] = $paidCents === null ? $pricing->platformFeeCents($catalogCents) : $catalogCents - $paidCents;
             if ($inject !== null) {
                 $row['liveInjectStatus'] = $inject['status'];
                 $row['liveInjectDueAt'] = (new \DateTimeImmutable($inject['due_at']))->format(DATE_ATOM);
@@ -370,6 +370,23 @@ final readonly class LeadJournal
         }
 
         return $this->redact($row, $seat);
+    }
+
+    private function splitFor(Lead $lead, ?Placement $placement): SaleSplit
+    {
+        $catalog = $lead->getPriceCents();
+        $sellerId = $lead->getSellerId();
+        if ($placement instanceof Placement && $placement->hasSplit()) {
+            return SaleSplit::stored($catalog, (int) $placement->getPartnerPaysCents(), (int) $placement->getPlatformFeeCents());
+        }
+        if ($sellerId === null) {
+            return SaleSplit::of($catalog, 0, $this->markup->forOrganization($lead->getOrganizationId())->getPercent());
+        }
+        if ($placement instanceof Placement && $placement->isCharged()) {
+            return $this->markup->legacySplit($lead->getOrganizationId(), $sellerId, $catalog);
+        }
+
+        return $this->markup->quote($lead->getOrganizationId(), $sellerId, $lead->getBuyerId(), $catalog);
     }
 
     /**

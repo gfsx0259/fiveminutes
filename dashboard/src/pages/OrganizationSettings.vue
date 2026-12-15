@@ -47,19 +47,59 @@
       <span class="settings__sync" :data-tone="globalStatusTone">{{ globalStatus }}</span>
     </div>
 
-    <UiTableCard title="Markups" class="settings__card">
+    <UiTableCard title="Platform fee and discounts" class="settings__card">
       <template #actions>
         <span class="settings__card-status" :data-tone="markupStatus.tone">{{ markupStatus.text }}</span>
       </template>
       <p class="settings__hint">
-        The platform keeps this percent of the catalog price on each lead. The partner pays the catalog price, the affiliate gets the catalog price minus the fee.
+        These are the defaults. A company uses them unless it has its own number below.
       </p>
-      <div class="settings__markup">
-        <UiField label="Platform fee, %" class="settings__field" :hint="markupExampleHint">
-          <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
-        </UiField>
-      </div>
+      <section class="settings__defaults">
+        <h3>Global</h3>
+        <div class="settings__defaults-grid">
+          <div class="settings__default-fee">
+            <UiField label="Base fee" class="settings__field">
+              <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
+            </UiField>
+            <small>An affiliate pays the commission from the partner's effective price.</small>
+          </div>
+          <div class="settings__default-discount">
+            <span>Base discount</span>
+            <strong>0%</strong>
+            <small>A partner pays the catalog price unless the company has its own discount.</small>
+          </div>
+        </div>
+      </section>
       <p v-if="markupError" class="settings__error">{{ markupError }}</p>
+      <section class="settings__individuals">
+        <button type="button" class="settings__spoiler" :aria-expanded="individualsOpen" @click="individualsOpen = !individualsOpen">
+          <span>Individual</span>
+          <em>{{ overrideCount }}</em>
+          <v-icon :icon="individualsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="16" />
+        </button>
+        <div v-if="individualsOpen" class="settings__individuals-grid">
+          <div>
+            <h4>Fee</h4>
+            <p v-if="!feeCompanies.length" class="settings__empty">Every affiliate uses the base fee.</p>
+            <ul v-else>
+              <li v-for="item in feeCompanies" :key="item.id">
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-account-outline" tab="settings" />
+                <span>{{ item.markupPercent }}%</span>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h4>Discount</h4>
+            <p v-if="!discountCompanies.length" class="settings__empty">Every partner uses the base discount.</p>
+            <ul v-else>
+              <li v-for="item in discountCompanies" :key="item.id">
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-domain" tab="settings" />
+                <span>{{ item.discountPercent }}%</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
     </UiTableCard>
 
     <UiTableCard title="Zones" class="settings__card">
@@ -137,6 +177,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
+import AccountCell from '@/components/AccountCell.vue'
 import ShelfAgePolicyPanel from '@/components/ShelfAgePolicyPanel.vue'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
@@ -147,6 +188,7 @@ import UiTableCard from '@/components/ui/UiTableCard.vue'
 import { showErrorToast } from '@/composables/useToast'
 import { rotationAxisLabel, rotationAxisOnLead, rotationAxisOptions } from '@/rotation'
 import { useMarketStore, type ShelfAgePolicy } from '@/stores/market'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
 type SaveTone = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
@@ -155,10 +197,12 @@ const DEBOUNCE_MS = 650
 
 const session = useSessionStore()
 const market = useMarketStore()
+const desk = useDeskStore()
 
 const ready = ref(false)
 const loading = ref(true)
 
+const individualsOpen = ref(false)
 const markupPercent = ref('10')
 const markupBusy = ref(false)
 const markupError = ref('')
@@ -191,12 +235,14 @@ const markupDisplay = computed(() => {
   const n = Number(markupPercent.value)
   return Number.isFinite(n) ? String(n) : '—'
 })
-const markupExampleHint = computed(() => {
-  const fee = Number(markupPercent.value)
-  const kept = Number.isFinite(fee) ? (fee / 100).toFixed(2) : '0.10'
-  const affiliate = Number.isFinite(fee) ? ((100 - fee) / 100).toFixed(2) : '1.00'
-  return `Example: catalog $1.00 → the partner pays $1.00, the affiliate gets $${affiliate}, the platform keeps $${kept}.`
-})
+const byName = (left: { name: string }, right: { name: string }) => left.name.localeCompare(right.name)
+const feeCompanies = computed(() => desk.accounts
+  .filter((account) => account.role === 'buyer' && account.markupPercent != null)
+  .sort(byName))
+const discountCompanies = computed(() => desk.accounts
+  .filter((account) => account.role === 'partner' && (account.discountPercent ?? 0) > 0)
+  .sort(byName))
+const overrideCount = computed(() => feeCompanies.value.length + discountCompanies.value.length)
 
 const globalStatus = computed(() => {
   const tones = [shelfStatus.value.tone, markupStatus.value.tone, groupingStatus.value.tone]
@@ -492,7 +538,7 @@ onMounted(async () => {
   const fromSession = session.payload?.user?.organization?.shelfAgePolicy as ShelfAgePolicy | undefined
   shelfDraft.value = fromSession?.zones?.length ? fromSession : defaultShelfPolicy()
   savedShelfJson.value = policyJson(shelfDraft.value)
-  await Promise.all([loadShelfPolicy(), loadGrouping()])
+  await Promise.all([loadShelfPolicy(), loadGrouping(), desk.load().catch(() => undefined)])
   savedShelfJson.value = policyJson(shelfDraft.value)
   savedMarkup.value = markupPercent.value
   ready.value = true
@@ -576,14 +622,133 @@ onUnmounted(() => {
   margin: 0 0 16px;
 }
 
-.settings__markup {
+.settings__defaults,
+.settings__individuals {
+  margin-top: 4px;
+}
+
+.settings__defaults h3 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0 0 12px;
+  text-transform: uppercase;
+}
+
+.settings__spoiler {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 8px;
+  padding: 0;
+}
+
+.settings__spoiler span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.settings__spoiler em {
+  align-items: center;
+  background: var(--lm-foreground);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: 0;
+  line-height: 1;
+  min-width: 18px;
+  padding: 3px 6px;
+}
+
+.settings__individuals-grid {
+  margin-top: 12px;
+}
+
+.settings__defaults-grid,
+.settings__individuals-grid {
+  display: grid;
+  gap: 16px 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings__default-fee,
+.settings__default-discount {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.settings__default-discount span,
+.settings__individuals h4 {
+  color: var(--lm-muted);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.settings__default-discount strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+
+.settings__default-fee small,
+.settings__default-discount small,
+.settings__empty {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.settings__individuals {
+  border-top: 1px solid var(--lm-border);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+
+.settings__individuals ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.settings__individuals li {
+  align-items: center;
+  display: flex;
+  font-size: 13.5px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.settings__individuals li :deep(.account-cell) {
+  min-width: 0;
+}
+
+.settings__individuals li span {
+  color: var(--lm-foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 
 .settings__field {
-  flex: 0 0 auto;
-  min-width: 11rem;
-  width: 11rem;
+  max-width: 16rem;
 }
 
 .settings__error {
@@ -752,7 +917,9 @@ onUnmounted(() => {
 }
 
 @media (max-width: 800px) {
-  .settings__grouping {
+  .settings__grouping,
+  .settings__defaults-grid,
+  .settings__individuals-grid {
     grid-template-columns: 1fr;
   }
 }

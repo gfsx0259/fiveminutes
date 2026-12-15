@@ -115,26 +115,11 @@
           </section>
         </div>
       </v-card-text>
-      <v-card-text v-if="rejectOpen" class="pt-0">
-        <UiField label="Reject reason">
-          <UiTextarea v-model="rejectReason" :rows="3" placeholder="Wrong number, not interested, duplicate" />
-        </UiField>
-        <v-alert v-if="convertError" type="error" variant="tonal" density="compact" class="mt-2">
-          {{ convertError }}
-        </v-alert>
-      </v-card-text>
+      <v-alert v-if="convertError" type="error" variant="tonal" density="compact" class="mx-4">
+        {{ convertError }}
+      </v-alert>
       <v-card-actions class="lead-detail__actions">
-        <template v-if="canRequest">
-          <UiButton variant="primary" :loading="convertBusy" icon="mdi-reload" @click="requestLeadAgain">Request again</UiButton>
-        </template>
-        <template v-if="canConvert && !rejectOpen">
-          <UiButton variant="primary" :loading="convertBusy" @click="approveLead">Approve (deposit)</UiButton>
-          <UiButton variant="outline" :loading="convertBusy" @click="rejectOpen = true">Reject</UiButton>
-        </template>
-        <template v-else-if="canConvert && rejectOpen">
-          <UiButton variant="outline" @click="rejectOpen = false">Cancel</UiButton>
-          <UiButton variant="primary" :loading="convertBusy" @click="rejectLead">Confirm reject</UiButton>
-        </template>
+        <UiButton v-if="canRequest" variant="primary" :loading="convertBusy" icon="mdi-reload" @click="requestLeadAgain">Request again</UiButton>
         <UiButton variant="outline" @click="emit('update:modelValue', false)">Close</UiButton>
       </v-card-actions>
     </v-card>
@@ -148,10 +133,7 @@ import CountryFlag from '@/components/CountryFlag.vue'
 import ModelTag from '@/components/ModelTag.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { apiPost } from '@/api'
-import { askAdminApprove, askRequestAgain, canRequestAgain, requestAgain } from '@/leadActions'
+import { askRequestAgain, canRequestAgain, requestAgain } from '@/leadActions'
 import { modelLabel, verticalColor, verticalIcon, verticalLabel, trafficLabel } from '@/marketOptions'
 import { dollars } from '@/money'
 import { formatLeadMeta } from '@/metaFields'
@@ -186,7 +168,6 @@ const props = defineProps<{
   lead: CabinetLead | null
   loading?: boolean
   error?: string
-  openReject?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -196,31 +177,11 @@ const emit = defineEmits<{
 
 const convertBusy = ref(false)
 const convertError = ref('')
-const rejectOpen = ref(false)
-const rejectReason = ref('')
 
 watch(() => props.modelValue, (open) => {
   if (!open) {
-    rejectOpen.value = false
-    rejectReason.value = ''
     convertError.value = ''
-    return
   }
-  if (props.openReject) {
-    rejectOpen.value = true
-  }
-})
-
-watch(() => props.openReject, (openReject) => {
-  if (props.modelValue && openReject) {
-    rejectOpen.value = true
-  }
-})
-
-const canConvert = computed(() => {
-  if (!props.lead || props.lead.status !== 'sold' || props.lead.clientDeposit || props.lead.clientRejected || !session.can('leads.manage')) return false
-  const r = role.value
-  return r === 'partner' || r === 'buyer' || r === 'admin'
 })
 
 const canRequest = computed(() => props.lead !== null
@@ -331,8 +292,8 @@ const detailSections = computed((): DetailSection[] => {
     )
   }
 
+  opsRows.push(...moneyRows(r, props.lead))
   opsRows.push(
-    { key: 'priceCents', label: 'Price', kind: 'text', source: 'ops', field: 'priceCents' },
     { key: 'createdAt', label: 'Created', kind: 'text', source: 'ops', field: 'createdAt' },
     { key: 'updatedAt', label: 'Updated', kind: 'text', source: 'ops', field: 'updatedAt' },
     { key: 'soldAt', label: 'Sold', kind: 'text', source: 'ops', field: 'soldAt' },
@@ -350,6 +311,51 @@ const statusLabels: Record<string, string> = {
   sold: 'Sold',
   in_stock: 'In stock',
   expired: 'Expired',
+}
+
+function moneyRows(viewer: string | undefined, lead: CabinetLead | null): DetailRow[] {
+  if (!lead || lead.soldAt === null) return []
+  if (viewer === 'partner' && lead.partnerPriceCents != null) {
+    const rows: DetailRow[] = [{ key: 'partnerPaid', label: 'You paid', kind: 'text', source: 'ops', field: 'partnerPriceCents' }]
+    if (lead.priceCents > lead.partnerPriceCents) {
+      rows.push({ key: 'discount', label: 'Discount', kind: 'text', source: 'ops', field: 'discountCents' })
+    }
+    return rows
+  }
+  if (viewer === 'buyer' && lead.soldForCents != null) {
+    return [
+      { key: 'soldFor', label: 'Sold for', kind: 'text', source: 'ops', field: 'soldForCents' },
+      { key: 'platformFee', label: 'Platform fee', kind: 'text', source: 'ops', field: 'platformFeeCents' },
+      { key: 'buyerNet', label: lead.paid ? 'You received' : 'You get', kind: 'text', source: 'ops', field: 'buyerNetCents' },
+    ]
+  }
+  if (viewer === 'admin' && lead.soldForCents != null) {
+    return [
+      { key: 'soldFor', label: 'Partner paid', kind: 'text', source: 'ops', field: 'soldForCents' },
+      { key: 'platformFee', label: 'Platform fee', kind: 'text', source: 'ops', field: 'platformFeeCents' },
+      { key: 'buyerNet', label: lead.paid ? 'Affiliate received' : 'Affiliate gets', kind: 'text', source: 'ops', field: 'buyerNetCents' },
+    ]
+  }
+  return []
+}
+
+function discountText(lead: CabinetLead): string {
+  const paid = lead.partnerPriceCents
+  if (paid == null || lead.priceCents <= 0) return '—'
+  const cents = lead.priceCents - paid
+  const percent = `${Number(((cents / lead.priceCents) * 100).toFixed(1))}%`
+  return `${dollars(cents / 100)} (${percent})`
+}
+
+function moneyText(lead: CabinetLead, field: string): string {
+  const cents = lead[field as keyof CabinetLead]
+  if (typeof cents !== 'number') return '—'
+  if (field !== 'platformFeeCents') return dollars(cents / 100)
+  const amount = dollars(cents / 100)
+  const base = lead.soldForCents ?? 0
+  if (base <= 0) return amount
+  const percent = `${Number(((cents / base) * 100).toFixed(1))}%`
+  return `${amount} (${percent})`
 }
 
 function statusLabel(value: string): string {
@@ -399,7 +405,10 @@ function rowValue(row: DetailRow): string {
   }
 
   if (row.source === 'ops' && row.field) {
-    if (row.field === 'priceCents') return dollars(lead.priceCents / 100)
+    if (row.field === 'discountCents') return discountText(lead)
+    if (row.field === 'soldForCents' || row.field === 'platformFeeCents' || row.field === 'buyerNetCents' || row.field === 'partnerPriceCents') {
+      return moneyText(lead, row.field)
+    }
     if (row.field === 'clientStatus') {
       return lead.clientStatus?.trim() || '—'
     }
@@ -468,41 +477,6 @@ async function requestLeadAgain(): Promise<void> {
   }
 }
 
-async function approveLead(): Promise<void> {
-  if (!props.lead) return
-  if (role.value === 'admin' && !(await askAdminApprove(props.lead))) return
-  convertBusy.value = true
-  convertError.value = ''
-  try {
-    const data = await apiPost<{ lead: CabinetLead }>(`/leads/${props.lead.uuid}/approve`, {})
-    emit('converted', data.lead)
-    rejectOpen.value = false
-  } catch (error) {
-    convertError.value = error instanceof Error ? error.message : 'Approve failed'
-  } finally {
-    convertBusy.value = false
-  }
-}
-
-async function rejectLead(): Promise<void> {
-  if (!props.lead || !rejectReason.value.trim()) {
-    convertError.value = 'Reason is required'
-    return
-  }
-  convertBusy.value = true
-  convertError.value = ''
-  try {
-    const data = await apiPost<{ lead: CabinetLead }>(`/leads/${props.lead.uuid}/reject`, {
-      reason: rejectReason.value.trim(),
-    })
-    emit('converted', data.lead)
-    rejectOpen.value = false
-  } catch (error) {
-    convertError.value = error instanceof Error ? error.message : 'Reject failed'
-  } finally {
-    convertBusy.value = false
-  }
-}
 </script>
 
 <style scoped>

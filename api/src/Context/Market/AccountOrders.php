@@ -30,6 +30,7 @@ final readonly class AccountOrders
         private Notifier $notifier,
         private AdminJournal $journal,
         private Clock $clock,
+        private OrganizationMarkup $markup,
     ) {}
 
     public function stop(User $partner, string $reason): int
@@ -53,7 +54,7 @@ final readonly class AccountOrders
         foreach ($this->orders->findPausedOf($partner->getId(), $reason) as $order) {
             if ($order->isOver($this->clock->now())) {
                 $this->switch->finish(new ArrayCollection([$order]));
-            } elseif ($order->getPriceCents() > $available) {
+            } elseif ($this->nextLeadCents($order) > $available) {
                 $order->keepPaused($this->clock->now(), self::BALANCE);
                 $this->switch->save($order);
             } else {
@@ -69,7 +70,7 @@ final readonly class AccountOrders
     {
         $available = $this->funds->availableCents($partner);
         $orders = $this->orders->findInProgressOf($partner->getId())
-            ->filter(static fn (Order $order): bool => $order->getPriceCents() > $available);
+            ->filter(fn (Order $order): bool => $this->nextLeadCents($order) > $available);
         $count = $orders->count();
         if ($count === 0) {
             return 0;
@@ -101,13 +102,19 @@ final readonly class AccountOrders
             throw new OrderStateException('The day of this order is over, open a new order');
         }
         $available = $this->funds->availableCents($partner);
-        if ($available < $order->getPriceCents()) {
+        $price = $this->nextLeadCents($order);
+        if ($available < $price) {
             throw new OrderStateException(sprintf(
                 'Top up the balance first: one lead of this order costs %s and %s is available',
-                $this->dollars($order->getPriceCents()),
+                $this->dollars($price),
                 $this->dollars($available),
             ));
         }
+    }
+
+    private function nextLeadCents(Order $order): int
+    {
+        return $this->markup->partnerPaysCents($order->getOrganizationId(), $order->getPartnerId(), $order->getPriceCents());
     }
 
     private function dollars(int $cents): string

@@ -43,10 +43,14 @@ final readonly class LedgerBook
                        CASE WHEN t.created_at >= ? THEN date_trunc('hour', t.created_at)
                             ELSE date_trunc('day', t.created_at AT TIME ZONE ?) AT TIME ZONE ? END AS bucket,
                        CASE WHEN t.direction = 'credit' THEN t.amount_cents ELSE -t.amount_cents END AS signed,
-                       coalesce(f.amount_cents, 0) AS fee
+                       coalesce(f.amount_cents, 0) AS fee,
+                       CASE WHEN t.kind IN ('partner_lead_charge', 'buyer_lead_credit') THEN coalesce(p.price_cents, 0) ELSE 0 END AS catalog,
+                       CASE WHEN t.kind IN ('partner_lead_charge', 'buyer_lead_credit') THEN coalesce(p.partner_pays_cents, p.price_cents, 0) ELSE 0 END AS partner_pays
                 FROM wallet_transactions t
                 LEFT JOIN wallet_transactions f
                        ON f.lead_uuid = t.lead_uuid AND f.kind = 'org_platform_fee' AND t.kind IN ('partner_lead_charge', 'buyer_lead_credit')
+                LEFT JOIN lead_placements p
+                       ON p.lead_uuid = t.lead_uuid AND t.kind IN ('partner_lead_charge', 'buyer_lead_credit')
                 WHERE t.organization_id = ? AND t.user_id IS NOT NULL AND t.created_at >= ?" . $scope . "
              ), run AS (
                 SELECT tx.*, u.balance - coalesce(sum(tx.signed) OVER (
@@ -63,6 +67,8 @@ final readonly class LedgerBook
                        r.signed::bigint AS amount,
                        r.balance_after::bigint AS balance_after,
                        0 AS fee,
+                       0 AS catalog,
+                       0 AS partner_pays,
                        0 AS leads,
                        coalesce(nullif(fr.payout_reference, ''), nullif(fr.reference, ''), r.metadata->>'reference', '') AS reference,
                        coalesce(fr.note, r.metadata->>'reason', r.metadata->>'note', '') AS note,
@@ -80,6 +86,8 @@ final readonly class LedgerBook
                        sum(r.signed)::bigint AS amount,
                        (array_agg(r.balance_after ORDER BY r.created_at DESC, r.id DESC))[1]::bigint AS balance_after,
                        sum(r.fee)::bigint AS fee,
+                       sum(r.catalog)::bigint AS catalog,
+                       sum(r.partner_pays)::bigint AS partner_pays,
                        count(*)::int AS leads,
                        '' AS reference,
                        '' AS note,
@@ -99,6 +107,8 @@ final readonly class LedgerBook
         foreach (array_slice($rows, 0, self::LIMIT) as $row) {
             $type = self::TYPES[(string) $row['kind']] ?? 'adjustment';
             $leads = (int) $row['leads'];
+            $catalog = (int) $row['catalog'];
+            $partnerPays = (int) $row['partner_pays'];
             $entries[] = [
                 'id' => (string) $row['id'],
                 'at' => (int) $row['at_ms'],
@@ -107,6 +117,8 @@ final readonly class LedgerBook
                 'amountCents' => (int) $row['amount'],
                 'balanceAfterCents' => (int) $row['balance_after'],
                 'feeCents' => (int) $row['fee'],
+                'catalogCents' => $catalog,
+                'discountCents' => max(0, $catalog - $partnerPays),
                 'leads' => $leads,
                 'reference' => $this->reference($type, $leads, (string) $row['reference']),
                 'note' => (string) $row['note'],

@@ -37,6 +37,8 @@ export interface CabinetLead {
   paid?: boolean
   platformFeeCents?: number
   partnerPriceCents?: number
+  /** What the partner paid after a personal discount. Buyers and admins. */
+  soldForCents?: number
   createdAt: string
   updatedAt: string
   soldAt: string | null

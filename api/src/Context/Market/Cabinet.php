@@ -75,7 +75,6 @@ final readonly class Cabinet
             : $this->orders->findByOrganization($user->getOrganizationId());
         $presets = $this->presetIndex($user->getOrganizationId());
         $people = $this->people($user);
-        $pricing = $this->markup->forOrganization($user->getOrganizationId());
         $rows = [];
         foreach ($source as $order) {
             $preset = $presets[$order->getPresetId()] ?? null;
@@ -100,7 +99,7 @@ final readonly class Cabinet
                 'liveInjectScheduled' => $live['scheduled'],
                 'liveInjectNextDueAt' => $live['nextDueAt'],
                 'paymentModel' => $order->getPaymentModel(),
-                'partnerPriceCents' => $pricing->partnerPriceCents($catalogCents),
+                'partnerPriceCents' => $this->markup->partnerPaysCents($user->getOrganizationId(), $order->getPartnerId(), $catalogCents),
                 'stock' => $order->isStock(),
                 'serviceOn' => $serviceOn?->format('Y-m-d'),
                 'opensAt' => $order->getOpensAt(),

@@ -43,6 +43,7 @@ export interface DeskAccount {
   balanceCents: number
   heldCents: number
   markupPercent: number | null
+  discountPercent?: number | null
   countries: string[]
   verticals: string[]
   members: DeskMember[]
@@ -224,6 +225,8 @@ export interface DeskLedgerEntry {
   amountCents: number
   balanceAfterCents: number
   feeCents: number
+  catalogCents?: number
+  discountCents?: number
   leads: number
   reference: string
   note: string

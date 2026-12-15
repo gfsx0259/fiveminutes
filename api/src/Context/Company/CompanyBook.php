@@ -115,6 +115,7 @@ final readonly class CompanyBook
                 'balanceCents' => $account?->getBalance()->cents() ?? 0,
                 'heldCents' => $held[$id] ?? 0,
                 'markupPercent' => $company->getMarkupPercent(),
+                'discountPercent' => $company->getDiscountPercent(),
                 'countries' => $company->getGeos() !== [] ? $company->getGeos() : $seen['countries'],
                 'verticals' => $company->getVerticals() !== [] ? $company->getVerticals() : $seen['verticals'],
                 'members' => $team[$id] ?? [$this->members->person($company->getId(), $company->getEmail(), 'Owner', 'Account', null)],

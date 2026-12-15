@@ -16,6 +16,12 @@ class Placement
     #[Column(type: 'datetime', name: 'charged_at', nullable: true, typecast: 'datetime')]
     private ?DateTimeInterface $chargedAt = null;
 
+    #[Column(type: 'integer', name: 'partner_pays_cents', nullable: true, typecast: 'int')]
+    private ?int $partnerPaysCents = null;
+
+    #[Column(type: 'integer', name: 'platform_fee_cents', nullable: true, typecast: 'int')]
+    private ?int $platformFeeCents = null;
+
     #[Column(type: 'datetime', name: 'announced_at', nullable: true, typecast: 'datetime')]
     private ?DateTimeInterface $announcedAt = null;
 
@@ -80,6 +86,33 @@ class Placement
     public function isCharged(): bool
     {
         return $this->chargedAt !== null;
+    }
+
+    public function getPartnerPaysCents(): ?int
+    {
+        return $this->partnerPaysCents;
+    }
+
+    public function getPlatformFeeCents(): ?int
+    {
+        return $this->platformFeeCents;
+    }
+
+    public function hasSplit(): bool
+    {
+        return $this->partnerPaysCents !== null && $this->platformFeeCents !== null;
+    }
+
+    public function rememberSplit(int $partnerPaysCents, int $platformFeeCents): void
+    {
+        if ($this->hasSplit()) {
+            return;
+        }
+        if ($partnerPaysCents < 0 || $platformFeeCents < 0 || $platformFeeCents > $partnerPaysCents) {
+            throw new InvalidArgumentException('Split is not valid');
+        }
+        $this->partnerPaysCents = $partnerPaysCents;
+        $this->platformFeeCents = $platformFeeCents;
     }
 
     public function isAnnounced(): bool
