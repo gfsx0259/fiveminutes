@@ -137,7 +137,7 @@ final readonly class SettlementDesk
 
     private function payOut(Lead $lead, string $sellerId): void
     {
-        $pricing = $this->markup->forSale($lead->getOrganizationId(), $sellerId);
+        $pricing = $this->markup->forSale($lead->getOrganizationId(), $sellerId, $lead->getBuyerId());
         $fee = $pricing->platformFeeCents($lead->getPriceCents());
         $net = $pricing->buyerNetCents($lead->getPriceCents());
         if ($net > 0) {

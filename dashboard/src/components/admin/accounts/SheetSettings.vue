@@ -4,7 +4,7 @@
   <section class="sheet-settings__card">
     <header>
       <h3>Platform fee</h3>
-      <p>{{ partner ? 'Taken on every lead this partner buys. The partner pays the catalog price, the fee comes out of the affiliate’s share.' : 'Taken on every lead this affiliate sells. It comes out of their payout, partners still pay the catalog price.' }}</p>
+      <p>{{ partner ? 'Taken on every lead this partner buys, unless the affiliate has a custom fee. The partner pays the catalog price, the fee comes out of the affiliate’s share.' : 'Taken on every lead this affiliate sells and goes before the partner’s custom fee. It comes out of their payout, partners still pay the catalog price.' }}</p>
     </header>
     <div class="sheet-settings__choices" role="radiogroup" aria-label="Platform fee">
       <label class="sheet-settings__choice" :class="{ 'is-on': mode === 'default' }">

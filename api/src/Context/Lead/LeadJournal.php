@@ -202,7 +202,7 @@ final readonly class LeadJournal
         $rows = [];
         foreach ($leadList as $lead) {
             $sellerId = $lead->getSellerId();
-            $markup = $pricing[$sellerId ?? ''] ??= $this->markup->forSale($organizationId, $sellerId);
+            $markup = $pricing[$sellerId . '|' . $lead->getBuyerId()] ??= $this->markup->forSale($organizationId, $sellerId, $lead->getBuyerId());
             $rows[] = $this->row(
                 $lead,
                 $emails,
@@ -252,7 +252,7 @@ final readonly class LeadJournal
             $lead,
             $this->emails($user->getOrganizationId()),
             $seat,
-            $this->markup->forSale($user->getOrganizationId(), $lead->getSellerId()),
+            $this->markup->forSale($user->getOrganizationId(), $lead->getSellerId(), $lead->getBuyerId()),
             $this->payouts->ofLead($uuid),
             $overlay,
             $this->reasons([$lead])[$uuid] ?? '',

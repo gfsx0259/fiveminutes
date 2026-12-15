@@ -23,10 +23,15 @@ final readonly class OrganizationMarkup
         return new Markup($organization?->getMarkupPercent() ?? self::DEFAULT_PERCENT);
     }
 
-    public function forSale(string $organizationId, ?string $partnerId): Markup
+    public function forSale(string $organizationId, ?string $partnerId, string $affiliateId): Markup
     {
-        $own = $partnerId === null ? null : $this->companies->findByAccount($partnerId)?->getMarkupPercent();
+        $own = $this->ownPercent($affiliateId) ?? $this->ownPercent($partnerId);
 
         return $own === null ? $this->forOrganization($organizationId) : new Markup($own);
+    }
+
+    private function ownPercent(?string $accountId): ?float
+    {
+        return $accountId === null ? null : $this->companies->findByAccount($accountId)?->getMarkupPercent();
     }
 }
