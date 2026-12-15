@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Company;
 
+use App\Clock;
 use App\Context\Admin\AdminRole;
 use App\Context\User\InviteRepository;
 use App\Context\User\User;
@@ -15,13 +16,15 @@ final readonly class ManagerRoster
     public function __construct(
         private UserRepository $users,
         private InviteRepository $invites,
+        private Clock $clock,
     ) {}
 
     /**
-     * @return list<array{id: string, email: string, name: string, roles: list<string>, status: string}>
+     * @return list<array{id: string, email: string, name: string, roles: list<string>, status: string, headId: string|null, online: bool}>
      */
     public function payload(string $organizationId): array
     {
+        $now = $this->clock->now();
         $managers = [];
         foreach ($this->users->findByOrganization($organizationId) as $user) {
             if ($user->getRole() === UserRole::Admin) {
@@ -31,6 +34,8 @@ final readonly class ManagerRoster
                     'name' => $this->nameOf($user->getName(), $user->getEmail()),
                     'roles' => $this->values($user->adminRoles()),
                     'status' => $user->getStatus()->value,
+                    'headId' => $user->getHeadId(),
+                    'online' => $user->isOnline($now),
                 ];
             }
         }
@@ -42,6 +47,8 @@ final readonly class ManagerRoster
                     'name' => $this->nameOf($invite->getName(), $invite->getEmail()),
                     'roles' => $this->values($invite->adminRoles() ?? AdminRole::cases()),
                     'status' => 'invited',
+                    'headId' => null,
+                    'online' => false,
                 ];
             }
         }

@@ -60,7 +60,7 @@ final readonly class ManagerDesk
     /**
      * @param list<string> $roles
      */
-    public function update(User $admin, string $id, string $name, array $roles): void
+    public function update(User $admin, string $id, string $name, array $roles, ?string $headId): void
     {
         $this->access->require($admin);
         $granted = $this->roles($roles);
@@ -70,6 +70,9 @@ final readonly class ManagerDesk
                 throw new DomainException('At least one manager must keep the Accounts role');
             }
             $before = $user->adminRoles();
+            if ($headId !== null) {
+                $this->putUnder($admin, $user, $headId);
+            }
             $user->rename($name, $this->clock);
             $user->grantAdminRoles($granted, $this->clock);
             $this->entityManager->persist($user);
@@ -110,6 +113,22 @@ final readonly class ManagerDesk
         if ($identityId !== null) {
             $this->kratos->remove($identityId);
         }
+    }
+
+    private function putUnder(User $admin, User $user, string $headId): void
+    {
+        $head = $headId === '' ? null : ($this->user($admin, $headId) ?? throw new ManagerMissingException());
+        if ($head?->getId() === $user->getHeadId()) {
+            return;
+        }
+        for ($above = $head; $above !== null; $above = $above->getHeadId() === null ? null : $this->user($admin, $above->getHeadId())) {
+            if ($above->getId() === $user->getId()) {
+                throw new InvalidArgumentException('A manager cannot report to themselves or to their own team');
+            }
+        }
+        $before = $user->getHeadId() === null ? null : $this->user($admin, $user->getHeadId());
+        $user->putUnder($head, $this->clock);
+        $this->journal->record($admin, EventCategory::Settings, sprintf('Changed the head of %s', $user->getEmail()), null, [['field' => 'Head', 'from' => $before?->getEmail() ?? 'Nobody', 'to' => $head?->getEmail() ?? 'Nobody']]);
     }
 
     private function user(User $admin, string $id): ?User

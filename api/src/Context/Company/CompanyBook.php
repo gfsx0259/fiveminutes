@@ -34,11 +34,12 @@ final readonly class CompanyBook
         private WalletBook $wallets,
         private ManagerRoster $managers,
         private PipelineStore $pipelines,
+        private CompanyOverlaps $overlaps,
         private Millis $millis,
     ) {}
 
     /**
-     * @return array{companies: list<array<string, mixed>>, prospects: list<array<string, mixed>>, pipelines: array<string, mixed>, managers: list<array<string, mixed>>, checks: list<array<string, mixed>>}
+     * @return array{companies: list<array<string, mixed>>, prospects: list<array<string, mixed>>, pipelines: array<string, mixed>, managers: list<array<string, mixed>>, overlaps: list<CompanyOverlap>, checks: list<array<string, mixed>>}
      */
     public function payload(User $admin): array
     {
@@ -140,6 +141,7 @@ final readonly class CompanyBook
             'prospects' => $prospects,
             'pipelines' => $this->pipelines->all($organization),
             'managers' => $this->managers->payload($organizationId),
+            'overlaps' => $this->overlaps->of($organization)->toArray(),
             'checks' => $this->checks->findByOrganization($organizationId)->map(fn (CompanyCheck $check): array => [
                 'key' => $check->getPairKey(),
                 'note' => $check->getNote(),

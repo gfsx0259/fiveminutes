@@ -23,19 +23,6 @@ export interface MarketTotals {
   paidCents: number
 }
 
-export interface CountryTotals {
-  country: string
-  sold: number
-  spendCents: number
-}
-
-export interface MoneyPosition {
-  partnerBalanceCents: number
-  dailySpendCents: number
-  buyerBalanceCents: number
-  heldCents: number
-}
-
 const PROFILE = [0.3, 0.24, 0.2, 0.2, 0.24, 0.34, 0.5, 0.72, 0.92, 1.04, 1.1, 1.14, 1.16, 1.2, 1.24, 1.28, 1.32, 1.34, 1.3, 1.22, 1.08, 0.9, 0.66, 0.44]
 const RUNNING = PROFILE.reduce<number[]>((sums, weight) => [...sums, (sums[sums.length - 1] ?? 0) + weight], [0])
 
@@ -105,51 +92,8 @@ export function marketOf(slices: Map<string, Slice>, roles: Map<string, AccountR
   return totals
 }
 
-export function countriesOf(world: DeskWorld, slices: Map<string, Slice>): CountryTotals[] {
-  const byCountry = new Map<string, CountryTotals>()
-  for (const account of world.accounts) {
-    const slice = slices.get(account.id)
-    if (account.role !== 'partner' || !slice || account.countries.length === 0) continue
-    const weights = account.countries.map((_, index) => 1 / (index + 1))
-    const sum = weights.reduce((total, weight) => total + weight, 0)
-    account.countries.forEach((country, index) => {
-      const share = weights[index] / sum
-      const row = byCountry.get(country) ?? { country, sold: 0, spendCents: 0 }
-      row.sold += slice.sold * share
-      row.spendCents += slice.moneyCents * share
-      byCountry.set(country, row)
-    })
-  }
-  return [...byCountry.values()]
-}
-
-export function moneyPositionOf(world: DeskWorld): MoneyPosition {
-  const position: MoneyPosition = { partnerBalanceCents: 0, dailySpendCents: 0, buyerBalanceCents: 0, heldCents: 0 }
-  for (const account of world.accounts) {
-    if (account.status === 'invited') continue
-    if (account.role === 'partner') {
-      position.partnerBalanceCents += account.balanceCents
-      position.dailySpendCents += dailySpendCents(world, account.id)
-    } else {
-      position.buyerBalanceCents += account.balanceCents
-      position.heldCents += account.heldCents
-    }
-  }
-  return position
-}
-
-export function decidedRate(totals: Pick<MarketTotals, 'approved' | 'rejected'>): number | null {
-  const decided = totals.approved + totals.rejected
-  return decided >= 0.5 ? totals.approved / decided : null
-}
-
 export function count(value: number): string {
   return Math.round(value).toLocaleString('en-US')
-}
-
-export function plural(value: number, one: string, many: string): string {
-  const rounded = Math.round(value)
-  return `${count(rounded)} ${rounded === 1 ? one : many}`
 }
 
 export function spanOf(ms: number): string {

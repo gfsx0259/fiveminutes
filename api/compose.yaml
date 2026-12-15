@@ -137,6 +137,21 @@ services:
     <<: *worker-health
     tty: true
 
+  desk-tasks:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-desk-tasks
+    entrypoint: ["php", "yii", "desk:tasks"]
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ./:/app
+    <<: *worker-health
+    tty: true
+
   postbacks-dispatch:
     image: rider-api-api
     pull_policy: never

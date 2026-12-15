@@ -1,27 +1,21 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
 import type { DeskActivity } from '@/desk'
-import { attentionOf, type AttentionItem, type Severity } from '@/components/admin/dashboard/attention'
+import { byUrgency, isLate, KIND_ICON, managerOf, openTasks } from '@/components/admin/tasks/taskModel'
 import { useDeskStore } from '@/stores/desk'
-import { useFundsDeskStore } from '@/stores/fundsDesk'
 
 export interface BellItem {
   id: string
-  severity: Severity
+  severity: 'danger' | 'warning'
   icon: string
   title: string
   text: string
-  to: RouteLocationRaw
+  to: string
   action: string
 }
 
+const SHOWN = 6
 const RECENT_ACTIVITY = 5
 const readIds = ref(new Set<string>())
-
-function textOf(item: AttentionItem): string {
-  const names = item.entries.map((entry) => entry.label).join(', ')
-  return item.more > 0 ? `${names} and ${item.more} more` : names || item.note
-}
 
 export function useAdminBell(enabled: ComputedRef<boolean>): {
   items: ComputedRef<BellItem[]>
@@ -30,25 +24,27 @@ export function useAdminBell(enabled: ComputedRef<boolean>): {
   read: Ref<Set<string>>
   markRead: () => void
 } {
-  const items = computed((): BellItem[] => {
+  const waiting = computed(() => {
     if (!enabled.value) return []
-    const desk = useDeskStore()
-    const pending = useFundsDeskStore().pending
-    return attentionOf(desk.world, pending, Date.now()).map((item) => ({
-      id: `${item.key}:${item.title}`,
-      severity: item.severity,
-      icon: item.icon,
-      title: item.title,
-      text: textOf(item),
-      to: item.action.to,
-      action: item.action.label,
-    }))
+    const world = useDeskStore().world
+    return openTasks(world)
+      .filter((task) => task.status === 'new' && (task.mine || isLate(task, world.now)))
+      .sort((left, right) => Number(right.mine) - Number(left.mine) || byUrgency(left, right))
   })
+  const items = computed((): BellItem[] => waiting.value.slice(0, SHOWN).map((task) => ({
+    id: `${task.id}:${task.assignedAt}`,
+    severity: task.severity,
+    icon: KIND_ICON[task.kind],
+    title: task.title,
+    text: [task.accountLabel, task.detail].filter(Boolean).join(' · '),
+    to: task.mine ? '/tasks?scope=mine' : '/tasks?scope=team',
+    action: task.mine ? 'Take the task' : `${managerOf(useDeskStore().world, task.assignee)?.name ?? 'Nobody'} has not taken it`,
+  })))
   const recent = computed(() => (enabled.value ? useDeskStore().world.activity.slice(0, RECENT_ACTIVITY) : []))
-  const unread = computed(() => items.value.filter((item) => item.severity !== 'info' && !readIds.value.has(item.id)).length)
+  const unread = computed(() => waiting.value.filter((task) => !readIds.value.has(`${task.id}:${task.assignedAt}`)).length)
 
   function markRead(): void {
-    readIds.value = new Set([...readIds.value, ...items.value.map((item) => item.id)])
+    readIds.value = new Set([...readIds.value, ...waiting.value.map((task) => `${task.id}:${task.assignedAt}`)])
   }
 
   return { items, recent, unread, read: readIds, markRead }

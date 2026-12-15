@@ -8,6 +8,7 @@ use Yiisoft\Input\Http\AbstractInput;
 use Yiisoft\Input\Http\Attribute\Data\FromBody;
 use Yiisoft\Validator\Rule\Each;
 use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\StringValue;
 
 #[FromBody]
@@ -19,5 +20,7 @@ final class ManagerChangeForm extends AbstractInput
         /** @var list<string> */
         #[Each([new StringValue()])]
         public readonly array $roles = [],
+        #[Regex(pattern: '/^([0-9a-f-]{36})?$/', message: 'Pick the head from the list', skipOnEmpty: true)]
+        public readonly ?string $head = null,
     ) {}
 }

@@ -15,14 +15,14 @@
     </template>
     <div class="lm-bell__panel" role="dialog" aria-label="Notifications" @keydown.esc="open = false">
       <header class="lm-bell__head">
-        <strong>Needs attention</strong>
+        <strong>New tasks</strong>
         <button v-if="unread" type="button" class="lm-bell__read" @click="markRead">Mark all read</button>
       </header>
       <div class="lm-bell__body">
-      <UiEmpty v-if="items.length === 0" icon="mdi-bell-check-outline" title="Nothing needs you" text="Failing CRMs, low balances and waiting requests show up here." compact plain />
+      <UiEmpty v-if="items.length === 0" icon="mdi-bell-check-outline" title="No new tasks" text="When a problem is given to you, it shows up here." compact plain />
       <ul v-else class="lm-bell__list">
         <li v-for="item in items" :key="item.id">
-          <button type="button" class="lm-bell__item" :class="{ 'lm-bell__item--new': item.severity !== 'info' && !read.has(item.id) }" @click="go(item.to)">
+          <button type="button" class="lm-bell__item" :class="{ 'lm-bell__item--new': !read.has(item.id) }" @click="go(item.to)">
             <span class="lm-bell__icon" :data-tone="TONE[item.severity]"><v-icon :icon="item.icon" size="17" /></span>
             <span class="lm-bell__text">
               <strong>{{ item.title }}</strong>
@@ -42,6 +42,7 @@
       </section>
       </div>
       <footer class="lm-bell__foot">
+        <button type="button" @click="go('/tasks')">All tasks</button>
         <button type="button" @click="go('/activity')">Open Activity</button>
       </footer>
     </div>
@@ -58,7 +59,7 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import { useDeskStore } from '@/stores/desk'
 
 const REFRESH_MS = 60_000
-const TONE = { danger: 'danger', warning: 'warning', info: 'info' } as const
+const TONE = { danger: 'danger', warning: 'warning' } as const
 
 const router = useRouter()
 const desk = useDeskStore()
@@ -321,6 +322,8 @@ onUnmounted(() => {
 
 .lm-bell__foot {
   border-top: 1px solid var(--lm-lavender);
+  display: flex;
+  gap: 4px;
   padding: 8px;
 }
 

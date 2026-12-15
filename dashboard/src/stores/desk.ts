@@ -13,9 +13,11 @@ import {
   type DeskFailedMessage,
   type DeskLedgerEntry,
   type DeskManager,
+  type DeskOverlapLink,
   type DeskProspect,
   type DeskStage,
   type DeskStockLot,
+  type DeskTask,
   type DeskWallet,
   type ManagerRole,
 } from '@/desk'
@@ -29,6 +31,7 @@ interface CompaniesPayload {
   prospects: DeskProspect[]
   pipelines: Record<AccountRole, DeskStage[]>
   managers: DeskManager[]
+  overlaps: DeskOverlapLink[]
   checks: DeskCheck[]
   affected?: string
 }
@@ -113,6 +116,7 @@ export const useDeskStore = defineStore('desk', () => {
     world.prospects = payload.prospects
     world.pipelines = payload.pipelines
     world.managers = payload.managers
+    world.overlaps = payload.overlaps
     world.checks = payload.checks
   }
 
@@ -175,11 +179,15 @@ export const useDeskStore = defineStore('desk', () => {
     world.failed = (body.messages ?? []).filter((message) => message.resolvedAt === null)
   }
 
+  async function loadTasks(): Promise<void> {
+    world.tasks = (await read<{ tasks: DeskTask[] }>('/admin/tasks')).tasks
+  }
+
   async function run(): Promise<void> {
     loading.value = true
-    world.ownDomain = session.payload?.user?.email.split('@')[1] ?? ''
     const parts: [string, () => Promise<void>][] = [
       ['companies', loadCompanies],
+      ['tasks', loadTasks],
       ['daily figures', loadDays],
       ['transactions', loadLedger],
       ['deliveries', loadDeliveries],
@@ -281,8 +289,14 @@ export const useDeskStore = defineStore('desk', () => {
     accept(await apiPost<CompaniesPayload>('/admin/managers', { email, name, roles }))
   }
 
-  async function saveManager(id: string, name: string, roles: ManagerRole[]): Promise<void> {
-    accept(await apiPatch<CompaniesPayload>(`/admin/managers/${id}`, { name, roles }))
+  async function saveManager(id: string, name: string, roles: ManagerRole[], head?: string): Promise<void> {
+    accept(await apiPatch<CompaniesPayload>(`/admin/managers/${id}`, head === undefined ? { name, roles } : { name, roles, head }))
+    later(loadTasks)
+  }
+
+  async function changeTask(id: string, step: 'take' | 'finish' | 'hand-over', body: object = {}): Promise<void> {
+    world.tasks = (await apiPost<{ tasks: DeskTask[] }>(`/admin/tasks/${id}/${step}`, body)).tasks
+    later(loadActivity)
   }
 
   async function removeManager(id: string): Promise<void> {
@@ -369,6 +383,7 @@ export const useDeskStore = defineStore('desk', () => {
     setSuspicious,
     resendDeliveries,
     retryMessage,
+    changeTask,
     exported,
   }
 })

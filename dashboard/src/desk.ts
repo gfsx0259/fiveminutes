@@ -142,6 +142,39 @@ export interface DeskManager {
   name: string
   roles: ManagerRole[]
   status: 'active' | 'invited'
+  headId: string | null
+  online: boolean
+}
+
+export type TaskKind = 'crm_failing' | 'low_balance' | 'funds_request' | 'cap_request' | 'wallet_request' | 'overlap' | 'silent' | 'stuck_stage' | 'failed_messages'
+export type TaskStatus = 'new' | 'taken' | 'done'
+
+export interface DeskTask {
+  id: string
+  kind: TaskKind
+  role: ManagerRole
+  status: TaskStatus
+  severity: 'danger' | 'warning'
+  title: string
+  detail: string
+  path: string
+  accountId: string | null
+  accountLabel: string
+  mine: boolean
+  assignee: string
+  createdAt: number
+  assignedAt: number
+  takenAt: number | null
+  doneAt: number | null
+  doneBy: string | null
+  note: string
+}
+
+export interface DeskOverlapLink {
+  kind: DeskOverlap['kind']
+  value: string
+  firstId: string
+  secondId: string
 }
 
 export type ManagerRole = 'accounts' | 'money' | 'fraud' | 'presets'
@@ -301,7 +334,6 @@ export interface DeskFailedMessage {
 
 export interface DeskWorld {
   now: number
-  ownDomain: string
   horizonMinutes: number
   accounts: DeskAccount[]
   days: DeskDay[]
@@ -312,7 +344,9 @@ export interface DeskWorld {
   prospects: DeskProspect[]
   pipelines: Record<AccountRole, DeskStage[]>
   managers: DeskManager[]
+  overlaps: DeskOverlapLink[]
   checks: DeskCheck[]
+  tasks: DeskTask[]
   failed: DeskFailedMessage[]
 }
 
@@ -334,7 +368,7 @@ export const SHELF_HORIZON_MINUTES = 2880
 export const DEFAULT_MARKUP = 10
 export const VERTICALS = verticals.map((item) => item.title)
 
-const DESK_PAGES = new Set(['/dashboard', '/companies', '/pipeline', '/approvals', '/wallets', '/managers', '/warehouse', '/deliveries', '/ledger', '/activity'])
+const DESK_PAGES = new Set(['/dashboard', '/companies', '/pipeline', '/approvals', '/wallets', '/managers', '/tasks', '/warehouse', '/deliveries', '/ledger', '/activity'])
 
 export function isDeskPage(path: string): boolean {
   return DESK_PAGES.has(path)
@@ -366,23 +400,11 @@ export function accountExtras(): Pick<DeskAccount, 'stage' | 'stageSince' | 'man
   return { stage: 'active', stageSince: 0, manager: '', invitedBy: '', telegram: '', ips: [], wallets: [], agreements: [], caps: [], stageHistory: [] }
 }
 
-const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'mail.ru', 'yandex.ru', 'gmx.com'])
-
-export function overlapsOf(world: DeskWorld, account: DeskAccount): DeskOverlap[] {
-  const found: DeskOverlap[] = []
-  const domain = account.email.split('@')[1] ?? ''
-  for (const other of world.accounts) {
-    if (other.id === account.id) continue
-    for (const wallet of account.wallets) {
-      if (other.wallets.some((item) => item.address === wallet.address)) found.push({ kind: 'wallet', value: wallet.address, otherId: other.id })
-    }
-    if (account.telegram && other.telegram === account.telegram) found.push({ kind: 'telegram', value: account.telegram, otherId: other.id })
-    for (const ip of account.ips) {
-      if (other.ips.includes(ip)) found.push({ kind: 'ip', value: ip, otherId: other.id })
-    }
-    if (domain && domain !== world.ownDomain && !PUBLIC_DOMAINS.has(domain) && other.email.split('@')[1] === domain) found.push({ kind: 'domain', value: domain, otherId: other.id })
-  }
-  return found
+export function overlapsOf(world: DeskWorld, account: Pick<DeskAccount, 'id'>): DeskOverlap[] {
+  return world.overlaps
+    .filter((link) => link.firstId === account.id || link.secondId === account.id)
+    .map((link) => ({ kind: link.kind, value: link.value, otherId: link.firstId === account.id ? link.secondId : link.firstId }))
+    .filter((overlap) => world.accounts.some((other) => other.id === overlap.otherId))
 }
 
 export function checkKey(first: string, second: string): string {
@@ -607,7 +629,6 @@ export function shelfZoneOf(ageMinutes: number, zones: DeskShelfZone[] = SHELF_Z
 export function emptyWorld(now: number): DeskWorld {
   return {
     now,
-    ownDomain: '',
     horizonMinutes: SHELF_HORIZON_MINUTES,
     accounts: [],
     days: [],
@@ -621,7 +642,9 @@ export function emptyWorld(now: number): DeskWorld {
       buyer: DEFAULT_PIPELINES.buyer.map((stage) => ({ ...stage })),
     },
     managers: [],
+    overlaps: [],
     checks: [],
+    tasks: [],
     failed: [],
   }
 }
