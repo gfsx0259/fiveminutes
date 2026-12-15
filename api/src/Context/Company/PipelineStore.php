@@ -95,6 +95,49 @@ final readonly class PipelineStore
         return $stage;
     }
 
+    /**
+     * @param list<string> $passed
+     */
+    public function opens(Organization $organization, UserRole $role, array $passed, string $stage): bool
+    {
+        if ($stage === self::STALLED) {
+            return true;
+        }
+        $order = $this->order($organization, $role);
+        $at = array_search($stage, $order, true);
+
+        return $at !== false && $at <= $this->reached($order, $passed) + 1;
+    }
+
+    /**
+     * @param list<string> $passed
+     */
+    public function upcoming(Organization $organization, UserRole $role, array $passed): ?string
+    {
+        $order = $this->order($organization, $role);
+
+        return $order[$this->reached($order, $passed) + 1] ?? null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function order(Organization $organization, UserRole $role): array
+    {
+        return array_values(array_diff(array_column($this->stages($organization, $role), 'id'), [self::STALLED]));
+    }
+
+    /**
+     * @param list<string> $order
+     * @param list<string> $passed
+     */
+    private function reached(array $order, array $passed): int
+    {
+        $places = array_keys(array_intersect($order, $passed));
+
+        return $places === [] ? -1 : max($places);
+    }
+
     public function knows(Organization $organization, UserRole $role, string $stage): bool
     {
         return in_array($stage, array_column($this->stages($organization, $role), 'id'), true);

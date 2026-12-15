@@ -5,6 +5,7 @@ import {
   stageHint,
   lastLeadAt,
   overlapsOf,
+  passedStages,
   riskOf,
   type AccountRole,
   type AccountStatus,
@@ -27,6 +28,7 @@ export interface PipelineCard {
   role: AccountRole
   name: string
   stage: string
+  passed: string[]
   since: number
   manager: string
   status: AccountStatus | null
@@ -181,6 +183,7 @@ export function cardsOf(world: DeskWorld, role: AccountRole): PipelineCard[] {
       role,
       name: account.name,
       stage: account.stage,
+      passed: passedStages(account),
       since: account.stageSince || account.createdAt,
       manager: account.manager,
       status: account.status,
@@ -204,6 +207,7 @@ export function cardsOf(world: DeskWorld, role: AccountRole): PipelineCard[] {
       role,
       name: prospect.name,
       stage: prospect.stage,
+      passed: [prospect.stage],
       since: prospect.stageSince,
       manager: prospect.manager,
       status: null,

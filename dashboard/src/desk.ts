@@ -443,8 +443,36 @@ export interface StageHint {
   reason: string
 }
 
+function stageOrder(stages: DeskStage[]): string[] {
+  return stages.map((stage) => stage.id).filter((id) => id !== 'stalled')
+}
+
+function stageReached(order: string[], passed: string[]): number {
+  return Math.max(-1, ...passed.map((id) => order.indexOf(id)))
+}
+
+export function stageOpens(stages: DeskStage[], passed: string[], target: string): boolean {
+  if (target === 'stalled') return true
+  const order = stageOrder(stages)
+  const at = order.indexOf(target)
+  return at >= 0 && at <= stageReached(order, passed) + 1
+}
+
+export function upcomingStage(stages: DeskStage[], passed: string[]): DeskStage | null {
+  const order = stageOrder(stages)
+  const id = order[stageReached(order, passed) + 1]
+  return stages.find((stage) => stage.id === id) ?? null
+}
+
+export function passedStages(account: Pick<DeskAccount, 'stage' | 'stageHistory'>): string[] {
+  return [account.stage, ...account.stageHistory.map((move) => move.stage)]
+}
+
 export function stageHint(world: DeskWorld, account: DeskAccount): StageHint | null {
   if (account.status !== 'active') return null
+  const passed = passedStages(account)
+  const stages = world.pipelines[account.role]
+  const onward = stageOpens(stages, passed, 'active') ? 'active' : upcomingStage(stages, passed)?.id ?? 'active'
   const today = startOfDay(world.now)
   const week = daysOf(world, today - 6 * DAY, world.now + 1, account.id)
   const busy = week.filter((day) => day.sold > 0 || day.leads > 0).length
@@ -452,8 +480,8 @@ export function stageHint(world: DeskWorld, account: DeskAccount): StageHint | n
     ? account.api?.lastLeadAt !== null && account.api?.lastLeadAt !== undefined && world.now - account.api.lastLeadAt < DAY
     : week.some((day) => day.day >= today - DAY && day.sold > 0)
   const verb = account.role === 'partner' ? 'Bought' : 'Sent'
-  if (['invited', 'integration', 'api', 'first_order', 'first_traffic', 'kyc'].includes(account.stage) && busy >= 5) return { stage: 'active', reason: `${verb} leads on ${busy} of the last 7 days` }
-  if (account.stage === 'stalled' && recent) return { stage: 'active', reason: `${verb} leads again` }
+  if (['invited', 'integration', 'api', 'first_order', 'first_traffic', 'kyc'].includes(account.stage) && busy >= 5) return { stage: onward, reason: `${verb} leads on ${busy} of the last 7 days` }
+  if (account.stage === 'stalled' && recent) return { stage: onward, reason: `${verb} leads again` }
   if (account.stage === 'active' && !recent && busy > 0) return { stage: 'stalled', reason: `No ${account.role === 'partner' ? 'purchases' : 'leads'} for over a day` }
   return null
 }
