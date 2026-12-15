@@ -144,6 +144,10 @@
           <v-icon icon="mdi-lifebuoy" size="18" />
           <span>Help</span>
         </button>
+        <button v-if="role === 'partner' || role === 'buyer' || role === 'admin'" type="button" class="lm-help-button" title="Assistant" aria-label="Assistant" @click="assistantOpen = true">
+          <v-icon icon="mdi-message-text-outline" size="18" />
+          <span>Ask</span>
+        </button>
         <button type="button" class="lm-logout" title="Log out" aria-label="Log out" @click="emit('logout')">
           <v-icon icon="mdi-logout" size="18" />
           <span>Log out</span>
@@ -158,6 +162,7 @@ import { roleName } from '@/roles'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { paletteShortcut, useCommandPalette } from '@/composables/useCommandPalette'
 import { useHelp } from '@/composables/useHelp'
+import { useAssistant } from '@/composables/useAssistant'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
 import { BALANCES_PATH, fundsRoute } from '@/funds'
@@ -185,6 +190,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const { open: helpOpen } = useHelp()
+const { open: assistantOpen } = useAssistant()
 const { open: paletteOpen } = useCommandPalette()
 
 function openSearch(): void {

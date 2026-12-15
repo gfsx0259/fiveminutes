@@ -15,6 +15,7 @@
     "@codemirror/view": "^6.44.2",
     "@fontsource/inter": "^5.2.8",
     "@mdi/font": "7.4.47",
+    "centrifuge": "^5.8.0",
     "pinia": "^3.0.4",
     "vue": "^3.5.30",
     "vue-router": "^4.6.4",
