@@ -1,4 +1,4 @@
-"""Chunk interations markdown and store role-scoped embeddings."""
+"""Chunk the docs markdown and store role-scoped embeddings."""
 
 import re
 import sys

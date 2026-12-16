@@ -2,7 +2,7 @@
 
 `POST /assistant` on `api.<apex>`. Traefik sends only that path here. The rest of `api.<apex>` stays the PHP API.
 
-The service forwards the browser `Cookie` to the existing PHP routes. It has no login and no API key of its own. Answers come from `qwen2.5:7b` on local Ollama. Notes are chunked from `interations/*.md` with `nomic-embed-text` into this service's own Postgres.
+The service forwards the browser `Cookie` to the existing PHP routes. It has no login and no API key of its own. Answers come from `qwen2.5:7b` on local Ollama. Notes are chunked from `docs/*.md` with `nomic-embed-text` into this service's own Postgres.
 
 ```bash
 ollama pull qwen2.5:7b

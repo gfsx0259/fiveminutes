@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     centrifugo_api_url: str = "http://centrifugo:8000/api"
     centrifugo_api_key: str = "rider-dev-centrifugo-api-key"
     centrifugo_secret: str = "rider-dev-centrifugo-secret"
-    docs_dir: str = str(BASE_DIR.parent / "interations")
+    docs_dir: str = str(BASE_DIR.parent.parent / "docs")
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
