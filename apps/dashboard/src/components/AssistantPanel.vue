@@ -13,7 +13,7 @@
       </header>
       <div ref="log" class="lm-ask__log">
         <p v-if="!messages.length" class="lm-ask__hint">
-          Ask how something works, or how many leads came in today. The answer uses your session and the notes. It does not change anything.
+          Ask how something works, or how many leads came in today. The answer uses your session and the Rider guide. It does not change anything.
         </p>
         <article v-for="(message, index) in messages" :key="index" class="lm-ask__row" :class="`lm-ask__row--${message.role}`">
           <small v-if="message.role === 'assistant'">Assistant</small>

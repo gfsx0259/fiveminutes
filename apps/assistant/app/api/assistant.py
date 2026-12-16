@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app import rider
 from app.centrifugo import channel_for, connection_token, publish
 from app.ai.agent import build_agent
+from app.ai.catalog import ENDPOINTS, read
 from app.ai.llm import get_llm
 from app.ai.tools import account_balance, breakdown, list_offers, list_postbacks, period_stats, search_base, send_example, today_board, wallet_movements
 
@@ -100,8 +101,93 @@ def _wrong_language(question: str, answer: str) -> bool:
 def _fragment(question: str) -> bool:
     """A follow-up that names no subject of its own, so the previous turns still apply."""
     text = question.lower()
-    nouns = ("постбек", "постбэк", "postback", "оффер", "офер", "offer", "деманд", "выруч", "заработ", "лид", "lead", "баланс", "пополн", "транзак", "интегра")
+    nouns = ("постбек", "постбэк", "postback", "оффер", "офер", "offer", "деманд", "выруч", "заработ", "лид", "lead", "баланс", "пополн", "транзак", "интегра", *(word for words, _ in SECTIONS for word in words))
     return not any(word in text for word in nouns)
+
+
+SECTIONS = (
+    (("истори команд", "кто пригласил", "team history"), {"partner": "team_events", "buyer": "team_events"}),
+    (("заказ", "order"), {"partner": "orders", "admin": "orders"}),
+    (("склад", "сток", "stock", "в наличии"), {"partner": "stock", "admin": "stock_lots"}),
+    (("пресет", "preset"), {"partner": "presets", "buyer": "presets", "admin": "presets"}),
+    (("команд", "участник", "сотрудник", "team", "member"), {"partner": "team", "buyer": "team"}),
+    (("уведомлен", "колокол", "notification"), {"partner": "notifications", "buyer": "notifications", "admin": "notifications"}),
+    (("заявк", "вывод", "пополн", "withdraw", "request", "deposit", "top-up"), {"partner": "funds", "buyer": "funds", "admin": "balance_requests"}),
+    (("crm", "срм", "подключени", "доставк", "deliver"), {"partner": "crm_connections", "admin": "deliveries"}),
+    (("компани", "партнёр", "партнер", "аффилейт", "compan"), {"admin": "companies"}),
+    (("задач", "task"), {"admin": "tasks"}),
+    (("одобрени", "approval"), {"admin": "approvals"}),
+    (("журнал действий", "активност", "кто изменил", "activity"), {"admin": "activity"}),
+    (("менеджер", "пользовател", "manager", "user"), {"admin": "users"}),
+    (("адаптер", "adapter"), {"admin": "adapters"}),
+    (("спрос", "что покупают"), {"buyer": "demands"}),
+    (("профил", "часовой пояс", "timezone", "profile"), {"partner": "profile", "buyer": "profile", "admin": "profile"}),
+)
+
+STATUSES = (
+    (("пауз", "приостанов", "paused"), "paused"),
+    (("в работе", "running", "in progress"), "in_progress"),
+    (("активн", "active"), "in_progress"),
+    (("заверш", "закрыт", "finished"), "finished"),
+    (("ожида", "рассмотр", "ждут", "ждёт", "ждет", "waiting", "awaiting", "pending"), "pending"),
+    (("отклон", "rejected"), "rejected"),
+    (("одобрен", "approved"), "approved"),
+)
+
+ACTIVE_IS_ACTIVE = {"team", "companies", "users"}
+
+KINDS = (
+    (("вывод", "выплат", "withdraw", "payout"), "withdrawal"),
+    (("пополн", "депозит", "deposit", "top-up", "top up"), "deposit"),
+)
+
+KIND_LISTS = {"funds", "balance_requests"}
+
+ASKS_DATA = ("сколько", "какие", "какой", "какая", "покажи", "список", "есть ли", "мои", "мой", "моих", "сейчас", "статус", "how many", "which", "show", "list", "my ", "status")
+
+ASKS_ROWS = ("какие", "каких", "покажи", "список", "перечисли", "назови", "which", "show", "list", "name the")
+
+ASKS_COUNT = ("сколько", "how many", "how much")
+
+ASKS_HOW = ("как ", "где", "почему", "зачем", "что значит", "что такое", "how ", "where", "why", "what is", "what does")
+
+
+def _section(heard: str, role: str) -> str | None:
+    for words, names in SECTIONS:
+        if role in names and any(word in heard for word in words):
+            return names[role]
+    return None
+
+
+def _filters(heard: str, name: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for words, status in STATUSES:
+        if any(word in heard for word in words):
+            found["status"] = "active" if status == "in_progress" and name in ACTIVE_IS_ACTIVE else status
+            break
+    if name in KIND_LISTS:
+        for words, kind in KINDS:
+            if any(word in heard for word in words):
+                found["kind"] = kind
+                break
+    return found
+
+
+def _cabinet(question: str, heard: str, role: str) -> dict[str, dict]:
+    name = _section(heard, role)
+    if name is None or name not in ENDPOINTS:
+        return {}
+    latest = question.lower()
+    wants_data = any(word in latest for word in ASKS_DATA) or not any(word in latest for word in ASKS_HOW)
+    if not wants_data:
+        return {}
+    found = {"cabinet_read": read(name, where=_filters(heard, name))}
+    counting = any(word in latest for word in ASKS_COUNT) or "статус" in latest or "status" in latest
+    if counting and not any(word in latest for word in ASKS_ROWS if word not in ("каких",)):
+        found["cabinet_read"].pop("data", None)
+    if any(word in latest for word in ASKS_HOW):
+        found["search_base"] = json.loads(search_base.invoke({"question": question}))
+    return found
 
 
 def gather(question: str, role: str, today: str, history: list[str]) -> dict[str, dict]:
@@ -117,7 +203,7 @@ def gather(question: str, role: str, today: str, history: list[str]) -> dict[str
     about_wallet = any(word in heard for word in ("баланс", "денег", "деньги", "на счёте", "на счете", "остаток", "balance", "my money"))
     about_topup = any(word in heard for word in ("пополн", "deposit", "top up", "top-up", "topped", "зачисл"))
     asks_when = any(word in latest for word in ("когда", "when"))
-    if about_topup or (asks_when and about_wallet and "лид" not in heard):
+    if role != "admin" and (about_topup or (asks_when and about_wallet and "лид" not in heard)):
         return {"wallet_movements": json.loads(wallet_movements.invoke({"deposits_only": about_topup}))}
     about_revenue = any(word in latest for word in ("выруч", "заработ", "revenue", "earned"))
     if about_revenue:
@@ -137,7 +223,13 @@ def gather(question: str, role: str, today: str, history: list[str]) -> dict[str
                 group = name
         return {"breakdown": json.loads(breakdown.invoke({"from_day": today, "to_day": today, "group": group}))}
     if role == "buyer" and any(word in heard for word in ("слать", "отправ", "send", "пример", "sample", "is_test", "/v1/lead")):
-        return {"send_example": json.loads(send_example.invoke({}))}
+        found = {"send_example": json.loads(send_example.invoke({}))}
+        if any(word in latest for word in ASKS_HOW):
+            found["search_base"] = json.loads(search_base.invoke({"question": question}))
+        return found
+    cabinet = _cabinet(question, heard, role)
+    if cabinet:
+        return cabinet
     return {"search_base": json.loads(search_base.invoke({"question": question}))}
 
 
@@ -146,7 +238,8 @@ _LEDGER = re.compile(r"\d+\s+[A-Za-zА-Яа-яЁё]+")
 
 def _document(text: str) -> bool:
     stripped = text.lstrip()
-    return stripped.startswith("#") or "## " in text or "**" in text or "|---" in text or "| ---" in text
+    listed = re.search(r"(?m)^\s*(?:[-*•]|\d+[.)])\s", text) is not None
+    return listed or stripped.startswith("#") or "## " in text or "**" in text or "|---" in text or "| ---" in text
 
 
 def _ledger(text: str) -> bool:

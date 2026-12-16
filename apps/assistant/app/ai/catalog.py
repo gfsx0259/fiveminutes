@@ -18,7 +18,7 @@ SENSITIVE = re.compile(
 ROWS = 20
 STEPS = (20, 10, 5, 3)
 TEXT = 300
-LIMIT = 9000
+LIMIT = 6000
 
 
 @dataclass(frozen=True)
@@ -153,19 +153,25 @@ def _clean(value, where: dict[str, str], cut: dict[str, int], rows: int, path: s
     return value
 
 
-def _summary(value) -> dict:
-    found: dict = {}
+def _summary(value, where: dict[str, str]) -> str:
     if not isinstance(value, dict):
-        return found
+        return ""
+    if isinstance(value.get("total"), int):
+        rows = next((rows for rows in value.values() if isinstance(rows, list)), [])
+        return f"{value['total']} match the filters; the first {min(len(rows), ROWS)} are below."
+    parts = []
     for key, rows in value.items():
-        if isinstance(value.get("total"), int):
-            break
-        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
-            found[f"{key}Total"] = len(rows)
-            statuses = Counter(str(row.get("status")) for row in rows if row.get("status") is not None)
-            if statuses:
-                found[f"{key}ByStatus"] = dict(statuses)
-    return found
+        if not (isinstance(rows, list) and rows and isinstance(rows[0], dict)):
+            continue
+        line = f"{key}: {len(rows)} in total"
+        statuses = Counter(str(row.get("status")) for row in rows if row.get("status") is not None)
+        if statuses:
+            line += " (" + ", ".join(f"{status} {count}" for status, count in statuses.most_common()) + ")"
+        if where and any(all(field in row for field in where) for row in rows):
+            matching = sum(1 for row in rows if _matches(row, where))
+            line += f"; matching {', '.join(f'{field}={wanted}' for field, wanted in where.items())}: {matching}"
+        parts.append(line)
+    return "; ".join(parts)
 
 
 def read(name: str, params: dict[str, str] | None = None, where: dict[str, str] | None = None) -> dict:
@@ -180,17 +186,15 @@ def read(name: str, params: dict[str, str] | None = None, where: dict[str, str] 
         return {"error": str(error)}
     except rider.RiderError as error:
         return {"error": error.message, "page": endpoint.page}
-    summary = _summary(payload)
+    summary = _summary(payload, where or {})
     for rows in STEPS:
         cut: dict[str, int] = {}
-        body = {"data": _clean(payload, where or {}, cut, rows), **summary, "page": endpoint.page}
-        if where:
-            body["filteredBy"] = where
+        body = {"summary": summary, "data": _clean(payload, where or {}, cut, rows), "page": endpoint.page}
         if cut:
-            body["firstRowsOnly"] = {key.lstrip("."): {"shown": rows, "total": total} for key, total in cut.items()}
+            body["shownRows"] = rows
         if len(json.dumps(body, ensure_ascii=False, default=str)) <= LIMIT:
             return body
-    return {**summary, "note": "Too much to show at once. Narrow it with where or params.", "page": endpoint.page}
+    return {"summary": summary, "note": "Too much to show at once. Narrow it with where or params.", "page": endpoint.page}
 
 
 def read_tool(role: str) -> StructuredTool:
@@ -216,7 +220,7 @@ def read_tool(role: str) -> StructuredTool:
         name="cabinet_read",
         description=(
             "Read any list or page of this cabinet with the user's own rights, the same data the page shows. "
-            "Read only. Long lists come back with the first rows, counts and counts by status.\n" + "\n".join(lines)
+            "Read only. The summary line has the exact counts; data has only the first rows.\n" + "\n".join(lines)
         ),
         args_schema=Arguments,
     )

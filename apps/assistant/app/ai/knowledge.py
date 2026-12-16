@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.ai.embeddings import embed
@@ -25,12 +25,13 @@ def _roles(role: str) -> list[str]:
 
 def _guide(db: Session, vector: list[float], role: str, top_k: int) -> list[dict]:
     distance = Chunk.embedding.cosine_distance(vector)
+    ranked = distance - case((Chunk.role == role, settings.own_role_bonus), else_=0.0)
     query = (
         select(Chunk.source, Chunk.role, Chunk.page, Chunk.title, Chunk.content, distance.label("dist"))
         .where(Chunk.kind == "guide")
         .where(Chunk.role.in_(_roles(role)))
         .where(distance <= settings.guide_max_distance)
-        .order_by(distance)
+        .order_by(ranked)
         .limit(top_k)
     )
     return [
