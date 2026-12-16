@@ -28,8 +28,8 @@ local function local_day()
     return math.floor(utc_ts / 86400)
 end
 
-local function order_sold_key(order_id)
-    return key_prefix .. 'order:' .. order_id .. ':sold:' .. tostring(local_day())
+local function order_sold_key(order_id, day)
+    return key_prefix .. 'order:' .. order_id .. ':sold:' .. tostring(day)
 end
 
 local function is_available(availability_utc)
@@ -73,7 +73,10 @@ local function try_candidate(order_id)
         'geo',
         'date',
         'stock',
-        'meta'
+        'meta',
+        'opens_utc',
+        'closes_utc',
+        'day'
     )
     local partner_id = fields[1]
     local rate = fields[2]
@@ -83,22 +86,30 @@ local function try_candidate(order_id)
     local order_date = fields[6]
     local stock = fields[7]
     local order_meta = meta_key(fields[8])
+    local opens_utc = tonumber(fields[9])
+    local closes_utc = tonumber(fields[10])
+    local day = local_day()
 
-    if partner_id == false or rate == false or order_geo ~= geo or order_meta ~= wanted_meta or not is_available(availability_utc) then
+    if partner_id == false or rate == false or order_geo ~= geo or order_meta ~= wanted_meta then
         return nil
     end
 
     if mode == 'stock' then
-        if stock ~= '1' then
+        if stock ~= '1' or not is_available(availability_utc) then
             return nil
         end
-    else
-        if stock ~= '0' or order_date ~= today then
+    elseif stock ~= '0' then
+        return nil
+    elseif opens_utc ~= nil and closes_utc ~= nil then
+        if utc_ts < opens_utc or utc_ts >= closes_utc then
             return nil
         end
+        day = tonumber(fields[11]) or day
+    elseif order_date ~= today or not is_available(availability_utc) then
+        return nil
     end
 
-    local sold = tonumber(redis.call('GET', order_sold_key(order_id)) or '0')
+    local sold = tonumber(redis.call('GET', order_sold_key(order_id, day)) or '0')
     local cap = tonumber(capacity) or 0
     cap = cap - sold
     if cap <= 0 then
@@ -116,6 +127,7 @@ local function try_candidate(order_id)
         rate = tonumber(rate) or 0,
         sold = sold,
         weight = weight,
+        day = day,
     }
 end
 
@@ -163,7 +175,7 @@ if best == nil then
     return nil
 end
 
-local sold_key = order_sold_key(best.orderId)
+local sold_key = order_sold_key(best.orderId, best.day)
 local count = redis.call('INCR', sold_key)
 if count == 1 then
     redis.call('EXPIRE', sold_key, daily_ttl)
@@ -173,5 +185,5 @@ return {
     best.orderId,
     best.partner_id,
     tostring(best.rate),
-    tostring(local_day()),
+    tostring(best.day),
 }

@@ -45,6 +45,20 @@ final readonly class CallWindow
         return $this->closes->format('H:i');
     }
 
+    /**
+     * @return array{0: int, 1: int}
+     */
+    public function span(string $timezone, \DateTimeInterface $on): array
+    {
+        $zone = $this->zone($timezone);
+        $day = $on->format('Y-m-d');
+
+        return [
+            (new DateTimeImmutable($day . ' ' . $this->opens() . ':00', $zone))->getTimestamp(),
+            (new DateTimeImmutable($day . ' ' . $this->closes() . ':00', $zone))->getTimestamp(),
+        ];
+    }
+
     public function availabilityUtc(string $timezone = 'UTC', ?\DateTimeInterface $on = null): string
     {
         $ranges = $this->utcRanges($timezone, $on);
@@ -67,11 +81,7 @@ final readonly class CallWindow
      */
     private function utcRanges(string $timezone, ?\DateTimeInterface $on): array
     {
-        try {
-            $zone = new DateTimeZone($timezone);
-        } catch (\Exception) {
-            $zone = new DateTimeZone('UTC');
-        }
+        $zone = $this->zone($timezone);
         $utc = new DateTimeZone('UTC');
         $day = $on === null
             ? (new DateTimeImmutable('now', $zone))->format('Y-m-d')
@@ -88,6 +98,15 @@ final readonly class CallWindow
             [0, $start, 24 * 60],
             [1, 0, $end],
         ];
+    }
+
+    private function zone(string $timezone): DateTimeZone
+    {
+        try {
+            return new DateTimeZone($timezone);
+        } catch (\Exception) {
+            return new DateTimeZone('UTC');
+        }
     }
 
     private function clock(string $value): string

@@ -8,6 +8,7 @@ use App\Context\Market\CallWindow;
 use App\Context\Market\Order;
 use App\Value\MetaMap;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Redis;
@@ -33,6 +34,7 @@ final readonly class OrderPool
 
         $window = new CallWindow($order->getOpensAt(), $order->getClosesAt());
         $serviceOn = $order->getServiceOn();
+        [$opens, $closes] = $serviceOn === null || $order->isStock() ? ['', ''] : $window->span($order->getTimezone(), $serviceOn);
         $this->redis->hMSet($this->keys->data($organizationId, $order->getId()), [
             'partner_id' => $order->getPartnerId(),
             'preset_id' => $order->getPresetId(),
@@ -43,10 +45,13 @@ final readonly class OrderPool
             'date' => $serviceOn === null ? '' : $serviceOn->format('Y-m-d'),
             'stock' => $order->isStock() ? '1' : '0',
             'meta' => MetaMap::from($order->getMeta())->canonical(),
+            'opens_utc' => (string) $opens,
+            'closes_utc' => (string) $closes,
+            'day' => (string) $this->soldDay($order, $now),
         ]);
         $this->redis->sAdd($pool, $order->getId());
         $this->redis->setex(
-            $this->keys->sold($organizationId, $order->getId(), $this->localDay($now)),
+            $this->keys->sold($organizationId, $order->getId(), $this->soldDay($order, $now)),
             self::SOLD_TTL_SECONDS,
             (string) $order->getSuppliedCount(),
         );
@@ -98,5 +103,15 @@ final readonly class OrderPool
     public function localDay(DateTimeImmutable $at): int
     {
         return intdiv($at->getTimestamp(), 86400);
+    }
+
+    private function soldDay(Order $order, DateTimeImmutable $now): int
+    {
+        $serviceOn = $order->getServiceOn();
+        if ($serviceOn === null || $order->isStock()) {
+            return $this->localDay($now);
+        }
+
+        return $this->localDay(new DateTimeImmutable($serviceOn->format('Y-m-d'), new DateTimeZone('UTC')));
     }
 }
