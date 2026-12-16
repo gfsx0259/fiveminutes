@@ -51,3 +51,7 @@ ALTER TABLE leads ADD COLUMN IF NOT EXISTS meta String DEFAULT '{}';
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS vertical LowCardinality(String) DEFAULT '';
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS is_test UInt8 DEFAULT 0;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS team_id Nullable(UUID);
+ALTER TABLE leads ADD INDEX IF NOT EXISTS leads_buyer_id_idx buyer_id TYPE bloom_filter(0.01) GRANULARITY 1;
+ALTER TABLE leads ADD INDEX IF NOT EXISTS leads_seller_id_idx seller_id TYPE bloom_filter(0.01) GRANULARITY 1;
+ALTER TABLE leads ADD INDEX IF NOT EXISTS leads_status_idx status TYPE set(16) GRANULARITY 1;
+ALTER TABLE leads ADD INDEX IF NOT EXISTS leads_sold_at_idx sold_at TYPE minmax GRANULARITY 1;
