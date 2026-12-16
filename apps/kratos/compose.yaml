@@ -85,29 +85,6 @@ services:
     networks:
       - dev-leadmarket-network
 
-  # Custom UI kept in ./ui. The elements service below is the one Traefik publishes.
-  # ui:
-  #   image: node:22-alpine
-  #   depends_on:
-  #     rider-kratos:
-  #       condition: service_started
-  #   restart: unless-stopped
-  #   working_dir: /app
-  #   command: ["node", "server.js"]
-  #   environment:
-  #     KRATOS_PUBLIC_URL: http://rider-kratos:4433
-  #   volumes:
-  #     - ./ui:/app
-  #   labels:
-  #     - traefik.enable=true
-  #     - traefik.docker.network=dev-leadmarket-network
-  #     - traefik.http.routers.rider-id.rule=Host(`id.rider.io`) || Host(`id.chase.io`) || Host(`id.marshall.io`)
-  #     - traefik.http.routers.rider-id.entrypoints=https
-  #     - traefik.http.routers.rider-id.tls=true
-  #     - traefik.http.services.rider-id.loadbalancer.server.port=3000
-  #   networks:
-  #     - dev-leadmarket-network
-
   elements:
     image: node:24
     depends_on:
