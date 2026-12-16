@@ -36,6 +36,7 @@ final readonly class OrderEditor
         private LiveDayInjector $liveDayInject,
         private LiveDayInjectStore $liveDayInjectStore,
         private EntityManagerInterface $entityManager,
+        private OrganizationMarkup $markup,
     ) {}
 
     public function edit(User $actor, string $id, ?int $volume, ?string $opensAt, ?string $closesAt): Order
@@ -67,11 +68,12 @@ final readonly class OrderEditor
     private function assertFunded(Order $order, User $partner, int $newVolume, int $extra): void
     {
         $unitId = ($this->assets->byAssetOf($partner->getId(), AssetKind::Order)[$order->getId()] ?? null)?->getUnitId();
-        $this->budget->assertFits($partner, $unitId, fn (): int => $extra * $order->getPriceCents());
+        $pays = $this->markup->partnerPaysCents($order->getOrganizationId(), $partner->getId(), $order->getPriceCents());
+        $this->budget->assertFits($partner, $unitId, fn (): int => $extra * $pays);
         try {
             $this->settlement->assertPartnerCanAfford(
                 $partner,
-                new Money(($newVolume - $order->getSuppliedCount()) * $order->getPriceCents()),
+                new Money(($newVolume - $order->getSuppliedCount()) * $pays),
             );
         } catch (InsufficientBalanceException $exception) {
             throw new InvalidArgumentException($exception->getMessage(), 0, $exception);

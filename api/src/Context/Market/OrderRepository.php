@@ -33,6 +33,65 @@ class OrderRepository extends Repository
         ]);
     }
 
+    /**
+     * @param list<string> $ids
+     * @return Collection<int, Order>
+     */
+    public function findByIds(string $organizationId, array $ids): Collection
+    {
+        if ($ids === []) {
+            return new ArrayCollection([]);
+        }
+
+        /** @var list<Order> $entities */
+        $entities = array_values(
+            $this->select()
+                ->where(['organizationId' => $organizationId])
+                ->where('id', 'in', $ids)
+                ->fetchAll(),
+        );
+
+        return new ArrayCollection($entities);
+    }
+
+    /**
+     * In-progress day orders whose service day is exactly $day.
+     *
+     * @return Collection<int, Order>
+     */
+    public function findLiveOn(string $organizationId, ?string $partnerId, string $day): Collection
+    {
+        $scope = [
+            'organizationId' => $organizationId,
+            'stock' => false,
+            'status' => OrderStatus::InProgress->value,
+            'serviceOn' => $day,
+        ];
+        if ($partnerId !== null) {
+            $scope['partnerId'] = $partnerId;
+        }
+
+        return new ArrayCollection(array_values($this->select()->where($scope)->fetchAll()));
+    }
+
+    /**
+     * Day orders whose service day falls in the inclusive range. Stock orders stay out.
+     *
+     * @return Collection<int, Order>
+     */
+    public function findServiceDays(string $organizationId, string $from, string $to): Collection
+    {
+        /** @var list<Order> $entities */
+        $entities = array_values(
+            $this->select()
+                ->where(['organizationId' => $organizationId, 'stock' => false])
+                ->where('serviceOn', 'between', $from, $to)
+                ->fetchAll(),
+        );
+
+        return new ArrayCollection($entities);
+    }
+
     public function findById(string $id): ?Order
     {
         $found = $this->findByPK($id);

@@ -84,6 +84,37 @@ final readonly class LiveDayInjectStore
         ];
     }
 
+    /**
+     * @param list<string> $orderIds
+     * @return array<string, array{scheduled: int, nextDueAt: ?string}>
+     */
+    public function countsForOrders(array $orderIds): array
+    {
+        if ($orderIds === []) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
+        $rows = $this->db->database()->query(
+            'SELECT order_id::text AS order_id, count(*)::int AS scheduled, min(due_at) AS next_due
+             FROM live_day_inject_items
+             WHERE status = ? AND order_id IN (' . $placeholders . ')
+             GROUP BY order_id',
+            [LiveDayInjectStatus::Scheduled->value, ...$orderIds],
+        )->fetchAll();
+        $counts = [];
+        foreach ($rows as $row) {
+            $next = $row['next_due'] ?? null;
+            $counts[(string) $row['order_id']] = [
+                'scheduled' => (int) ($row['scheduled'] ?? 0),
+                'nextDueAt' => $next === null || trim((string) $next) === ''
+                    ? null
+                    : (new DateTimeImmutable((string) $next, new DateTimeZone('UTC')))->format(DATE_ATOM),
+            ];
+        }
+
+        return $counts;
+    }
+
     public function cancelScheduledForOrder(string $orderId): int
     {
         return $this->db->database()->execute(

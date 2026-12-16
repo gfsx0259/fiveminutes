@@ -357,7 +357,9 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const response = await api('/organization/rotation')
+    const today = dayIn(Date.now(), browserZone)
+    const tomorrow = shiftDay(today, 1)
+    const response = await api(`/organization/rotation?from=${today}&to=${tomorrow}`)
     const body = await response.json() as { error?: string; axes?: string[]; nodes?: RotationNode[] }
     if (!response.ok) {
       error.value = body.error ?? 'Could not load the rotation'

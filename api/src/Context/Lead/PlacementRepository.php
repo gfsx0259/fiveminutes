@@ -16,6 +16,25 @@ use Doctrine\Common\Collections\Collection;
  */
 class PlacementRepository extends Repository
 {
+    /**
+     * @param list<string> $leadUuids
+     * @return array<string, Placement>
+     */
+    public function forLeads(array $leadUuids): array
+    {
+        if ($leadUuids === []) {
+            return [];
+        }
+        $found = [];
+        foreach ($this->select()->where('leadUuid', 'in', $leadUuids)->fetchAll() as $placement) {
+            if ($placement instanceof Placement) {
+                $found[$placement->getLeadUuid()] = $placement;
+            }
+        }
+
+        return $found;
+    }
+
     public function findByLead(string $leadUuid): ?Placement
     {
         $found = $this->findByPK($leadUuid);

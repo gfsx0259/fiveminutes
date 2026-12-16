@@ -20,20 +20,26 @@ final readonly class Markup
         return $this->percent;
     }
 
-    /** Catalog price — what the partner pays. */
+    /** Catalog price — what the partner pays when there is no personal discount. */
     public function partnerPriceCents(int $catalogCents): int
     {
         return max(0, $catalogCents);
     }
 
-    /** Platform fee withheld from the buyer on a sold lead. */
-    public function platformFeeCents(int $catalogCents): int
+    /** Rounded share of an amount. 5% of 9500 cents is 475. */
+    public static function cut(int $cents, float $percent): int
     {
-        if ($catalogCents <= 0 || $this->percent <= 0) {
+        if ($cents <= 0 || $percent <= 0) {
             return 0;
         }
 
-        return intdiv($catalogCents * (int) round($this->percent * 100) + 5000, 10000);
+        return intdiv($cents * (int) round($percent * 100) + 5000, 10000);
+    }
+
+    /** Platform fee withheld from the buyer on a sold lead. */
+    public function platformFeeCents(int $catalogCents): int
+    {
+        return self::cut($catalogCents, $this->percent);
     }
 
     /** What the buyer receives after the platform fee. */

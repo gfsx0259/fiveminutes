@@ -53,7 +53,7 @@ final readonly class CompanyController
     public function change(CompanyChangeForm $form): ResponseInterface
     {
         return $this->answers->run(
-            fn (User $admin): string => $this->companies->change($admin, $this->id(), $form->name, $form->telegram, $form->manager, $form->note, $form->geos, $form->verticals, $form->markupPercent),
+            fn (User $admin): string => $this->companies->change($admin, $this->id(), $form->name, $form->telegram, $form->manager, $form->note, $form->geos, $form->verticals, $form->markupPercent, $form->discountPercent),
             AdminRole::Accounts,
             AdminRole::Fraud,
         );

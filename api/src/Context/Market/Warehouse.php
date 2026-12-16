@@ -20,6 +20,7 @@ final readonly class Warehouse
         private OrganizationShelfAge $shelfAge,
         private StockPickPlan $pickPlan,
         private LiveDayInjectStore $liveInject,
+        private OrganizationMarkup $markup,
     ) {}
 
     /**
@@ -130,12 +131,21 @@ final readonly class Warehouse
             $pick,
         );
 
+        $lines = [];
+        $total = 0;
+        foreach ($quote->lines as $line) {
+            $unit = $this->markup->partnerPaysCents($user->getOrganizationId(), $user->getId(), (int) $line['unitPriceCents']);
+            $lineTotal = $unit * (int) $line['count'];
+            $total += $lineTotal;
+            $lines[] = [...$line, 'unitPriceCents' => $unit, 'lineTotalCents' => $lineTotal];
+        }
+
         return [
             'presetId' => $presetId,
             'quantity' => $quantity,
-            'basePriceCents' => $quote->basePriceCents,
-            'lines' => $quote->lines,
-            'totalCents' => $quote->totalCents,
+            'basePriceCents' => $this->markup->partnerPaysCents($user->getOrganizationId(), $user->getId(), $quote->basePriceCents),
+            'lines' => $lines,
+            'totalCents' => $total,
             ...($pick ?? StockPickPreference::default())->toArray(),
         ];
     }
@@ -147,19 +157,14 @@ final readonly class Warehouse
     {
         $today = gmdate('Y-m-d');
         $organizationId = $user->getOrganizationId();
-        $source = $user->getRole() === UserRole::Partner
-            ? $this->orders->findByPartner($organizationId, $user->getId())
-            : $this->orders->findByOrganization($organizationId);
+        $source = $this->orders->findLiveOn(
+            $organizationId,
+            $user->getRole() === UserRole::Partner ? $user->getId() : null,
+            $today,
+        );
 
         $grouped = [];
         foreach ($source as $order) {
-            if ($order->isStock() || $order->getStatus() !== OrderStatus::InProgress) {
-                continue;
-            }
-            $serviceOn = $order->getServiceOn();
-            if ($serviceOn?->format('Y-m-d') !== $today) {
-                continue;
-            }
             $presetId = $order->getPresetId();
             if (!isset($grouped[$presetId])) {
                 $grouped[$presetId] = ['volume' => 0, 'supplied' => 0];

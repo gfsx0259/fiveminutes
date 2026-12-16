@@ -24,7 +24,7 @@ final readonly class Intake
         private ValidatorInterface $validator,
         private TeamUnitRepository $units,
         private AccountStanding $standing,
-        private LeadFingerprints $fingerprints,
+        private LeadDuplicates $duplicates,
     ) {}
 
     /**
@@ -110,6 +110,6 @@ final readonly class Intake
 
             return;
         }
-        $this->fingerprints->admit($lead, fn () => $this->queue->publish($lead));
+        $this->duplicates->admit($lead, fn () => $this->queue->publish($lead));
     }
 }

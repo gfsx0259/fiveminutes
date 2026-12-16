@@ -39,6 +39,7 @@ final readonly class OrderDesk
         private AccountOrders $accounts,
         private AccountStanding $standing,
         private AdminJournal $journal,
+        private OrganizationMarkup $markup,
     ) {}
 
     public function open(
@@ -96,7 +97,7 @@ final readonly class OrderDesk
             throw new DomainException('Partner was not found');
         }
         $stock ? $this->standing->requireActive($freshPartner) : $this->standing->requireNotBlocked($freshPartner);
-        $this->requireFunds($freshPartner, $quote?->totalCents ?? $priceCents * $volume);
+        $this->requireFunds($freshPartner, $this->dueCents($freshPartner, $priceCents, $volume, $quote));
 
         $order = new Order(
             $this->uuids->uuid4()->toString(),
@@ -169,6 +170,19 @@ final readonly class OrderDesk
         $this->switch->finish(new ArrayCollection([$order]));
 
         return $order;
+    }
+
+    private function dueCents(User $partner, int $priceCents, int $volume, ?StockPickQuote $quote): int
+    {
+        if ($quote === null) {
+            return $this->markup->partnerPaysCents($partner->getOrganizationId(), $partner->getId(), $priceCents) * $volume;
+        }
+        $due = 0;
+        foreach ($quote->picks as $pick) {
+            $due += $this->markup->partnerPaysCents($partner->getOrganizationId(), $partner->getId(), $pick['effectivePriceCents']);
+        }
+
+        return $due;
     }
 
     private function requireFunds(User $partner, int $cents): void

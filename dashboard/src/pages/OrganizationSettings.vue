@@ -47,19 +47,60 @@
       <span class="settings__sync" :data-tone="globalStatusTone">{{ globalStatus }}</span>
     </div>
 
-    <UiTableCard title="Markups" class="settings__card">
+    <UiTableCard title="Platform fee and discounts" class="settings__card">
       <template #actions>
         <span class="settings__card-status" :data-tone="markupStatus.tone">{{ markupStatus.text }}</span>
       </template>
       <p class="settings__hint">
-        The platform keeps this percent of the catalog price on each lead. The partner pays the catalog price, the affiliate gets the catalog price minus the fee.
+        A company uses the global fee and discount unless it has its own.
       </p>
-      <div class="settings__markup">
-        <UiField label="Platform fee, %" class="settings__field" :hint="markupExampleHint">
-          <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
-        </UiField>
+      <nav class="settings__tabs" role="tablist" aria-label="Platform fee and discounts">
+        <button type="button" role="tab" :aria-selected="feeTab === 'global'" :class="{ 'settings__tab--on': feeTab === 'global' }" @click="feeTab = 'global'">
+          Global
+        </button>
+        <button type="button" role="tab" :aria-selected="feeTab === 'individual'" :class="{ 'settings__tab--on': feeTab === 'individual' }" @click="feeTab = 'individual'">
+          Individual
+          <em>{{ overrideCount }}</em>
+        </button>
+      </nav>
+      <div v-show="feeTab === 'global'" class="settings__defaults-grid">
+        <div class="settings__default-fee">
+          <UiField label="Affiliate fee" class="settings__field">
+            <UiInput v-model="markupPercent" type="number" min="0" max="100" placeholder="10" />
+          </UiField>
+          <small>An affiliate pays the commission from the partner's effective price.</small>
+        </div>
+        <div class="settings__default-discount">
+          <p class="settings__rate-label">Partner discount</p>
+          <strong>0%</strong>
+          <small>A partner pays the catalog price unless the company has its own discount.</small>
+        </div>
       </div>
       <p v-if="markupError" class="settings__error">{{ markupError }}</p>
+      <section v-show="feeTab === 'individual'" class="settings__individuals">
+        <div class="settings__individuals-grid">
+          <div>
+            <p class="settings__rate-label">Affiliate fee</p>
+            <p v-if="!feeCompanies.length" class="settings__empty">Every affiliate uses the base fee.</p>
+            <ul v-else>
+              <li v-for="item in feeCompanies" :key="item.id">
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-account-outline" inplace @open="openCompany(item.id, 'settings')" />
+                <span>{{ item.markupPercent }}%</span>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <p class="settings__rate-label">Partner discount</p>
+            <p v-if="!discountCompanies.length" class="settings__empty">Every partner uses the base discount.</p>
+            <ul v-else>
+              <li v-for="item in discountCompanies" :key="item.id">
+                <AccountCell :account-id="item.id" :name="item.name" icon="mdi-domain" inplace @open="openCompany(item.id, 'settings')" />
+                <span>{{ item.discountPercent }}%</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
     </UiTableCard>
 
     <UiTableCard title="Zones" class="settings__card">
@@ -131,13 +172,61 @@
       </div>
       <p v-if="groupingError" class="settings__error">{{ groupingError }}</p>
     </UiTableCard>
+
+    <AccountSheet
+      v-model:tab="sheetTab"
+      :account="sheetAccount"
+      :period="period"
+      @close="closeCompany"
+      @action="run"
+      @member="runMember"
+    />
+
+    <AdjustBalanceDialog :account="adjusting" @close="adjusting = null" />
+
+    <ReasonDialog
+      :open="blocking !== null"
+      :title="blocking ? `Block ${blocking.name}?` : ''"
+      :hint="blocking?.email ?? ''"
+      icon="mdi-cancel"
+      :points="blockPoints"
+      submit-label="Block account"
+      submit-icon="mdi-cancel"
+      :placeholder="blocking?.role === 'buyer' ? 'Sends bot traffic: 40% of leads with fake phones' : 'Chargebacks on two top-ups, waiting for the partner to explain'"
+      @close="blocking = null"
+      @submit="blocking && block(blocking, $event)"
+    />
+
+    <ReasonDialog
+      :open="resetting !== null"
+      title="Reset two-factor sign-in?"
+      :hint="resetting?.member.email ?? ''"
+      icon="mdi-shield-refresh-outline"
+      :points="resetting ? [`Their authenticator app stops working for ${resetting.account.name} at once.`, 'At the next sign-in they enter the password and set up a new code.'] : []"
+      tone="info"
+      submit-label="Reset two-factor"
+      reason-label="How did you confirm it is them?"
+      placeholder="Video call with the owner, phone was lost"
+      @close="resetting = null"
+      @submit="resetting && resetTwoFactor(resetting.account, resetting.member, $event)"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
+import AccountCell from '@/components/AccountCell.vue'
+import AccountSheet from '@/components/admin/accounts/AccountSheet.vue'
+import AdjustBalanceDialog from '@/components/admin/accounts/AdjustBalanceDialog.vue'
+import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
+import { type SheetTab } from '@/components/admin/accounts/accountFacts'
+import { useAccountActions } from '@/components/admin/accounts/useAccountActions'
+import { useNow } from '@/components/admin/accounts/useNow'
 import ShelfAgePolicyPanel from '@/components/ShelfAgePolicyPanel.vue'
+import { usePeriodChoice } from '@/composables/usePeriod'
+import { dollars } from '@/money'
+import { choicePeriodOf } from '@/purchases'
 import StatCard from '@/components/ui/StatCard.vue'
 import StatGrid from '@/components/ui/StatGrid.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -147,6 +236,7 @@ import UiTableCard from '@/components/ui/UiTableCard.vue'
 import { showErrorToast } from '@/composables/useToast'
 import { rotationAxisLabel, rotationAxisOnLead, rotationAxisOptions } from '@/rotation'
 import { useMarketStore, type ShelfAgePolicy } from '@/stores/market'
+import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
 type SaveTone = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
@@ -155,10 +245,39 @@ const DEBOUNCE_MS = 650
 
 const session = useSessionStore()
 const market = useMarketStore()
+const desk = useDeskStore()
+const now = useNow()
+const choice = usePeriodChoice()
+const period = computed(() => choicePeriodOf(choice.value, now.value))
+
+const sheetId = ref<string | null>(null)
+const sheetTab = ref<SheetTab>('settings')
+const sheetAccount = computed(() => desk.account(sheetId.value))
+
+function openCompany(id: string, tab: SheetTab = 'overview'): void {
+  sheetTab.value = tab
+  sheetId.value = id
+}
+
+function closeCompany(): void {
+  sheetId.value = null
+}
+
+const { adjusting, blocking, resetting, run, runMember, block, resetTwoFactor } = useAccountActions(openCompany)
+
+const blockPoints = computed(() => {
+  const account = blocking.value
+  if (!account) return []
+  const balance = dollars(account.balanceCents / 100)
+  return account.role === 'partner'
+    ? ['Nobody on the team can sign in until you unblock.', 'Open orders stop and no new leads are delivered.', `The balance of ${balance} stays as it is.`]
+    : ['Nobody on the team can sign in until you unblock.', 'The API rejects their leads at once.', `Earnings of ${balance} stay on the balance, withdrawals wait.`]
+})
 
 const ready = ref(false)
 const loading = ref(true)
 
+const feeTab = ref<'global' | 'individual'>('global')
 const markupPercent = ref('10')
 const markupBusy = ref(false)
 const markupError = ref('')
@@ -191,12 +310,14 @@ const markupDisplay = computed(() => {
   const n = Number(markupPercent.value)
   return Number.isFinite(n) ? String(n) : '—'
 })
-const markupExampleHint = computed(() => {
-  const fee = Number(markupPercent.value)
-  const kept = Number.isFinite(fee) ? (fee / 100).toFixed(2) : '0.10'
-  const affiliate = Number.isFinite(fee) ? ((100 - fee) / 100).toFixed(2) : '1.00'
-  return `Example: catalog $1.00 → the partner pays $1.00, the affiliate gets $${affiliate}, the platform keeps $${kept}.`
-})
+const byName = (left: { name: string }, right: { name: string }) => left.name.localeCompare(right.name)
+const feeCompanies = computed(() => desk.accounts
+  .filter((account) => account.role === 'buyer' && account.markupPercent != null)
+  .sort(byName))
+const discountCompanies = computed(() => desk.accounts
+  .filter((account) => account.role === 'partner' && (account.discountPercent ?? 0) > 0)
+  .sort(byName))
+const overrideCount = computed(() => feeCompanies.value.length + discountCompanies.value.length)
 
 const globalStatus = computed(() => {
   const tones = [shelfStatus.value.tone, markupStatus.value.tone, groupingStatus.value.tone]
@@ -492,7 +613,7 @@ onMounted(async () => {
   const fromSession = session.payload?.user?.organization?.shelfAgePolicy as ShelfAgePolicy | undefined
   shelfDraft.value = fromSession?.zones?.length ? fromSession : defaultShelfPolicy()
   savedShelfJson.value = policyJson(shelfDraft.value)
-  await Promise.all([loadShelfPolicy(), loadGrouping()])
+  await Promise.all([loadShelfPolicy(), loadGrouping(), desk.load().catch(() => undefined)])
   savedShelfJson.value = policyJson(shelfDraft.value)
   savedMarkup.value = markupPercent.value
   ready.value = true
@@ -576,14 +697,160 @@ onUnmounted(() => {
   margin: 0 0 16px;
 }
 
-.settings__markup {
+.settings__tabs {
   display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0 0 6px;
+}
+
+.settings__tabs button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: var(--lm-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px;
+  position: relative;
+}
+
+.settings__tabs button:hover {
+  color: var(--lm-foreground);
+}
+
+.settings__tabs button.settings__tab--on {
+  background: #e8e8ed;
+  color: var(--lm-foreground);
+}
+
+.settings__tabs button.settings__tab--on::after {
+  background: var(--lm-foreground);
+  border-radius: 2px;
+  bottom: -6px;
+  content: '';
+  height: 2px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 22px;
+}
+
+.settings__tabs em {
+  align-items: center;
+  background: var(--lm-foreground);
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: 0;
+  line-height: 1;
+  min-width: 18px;
+  padding: 3px 6px;
+}
+
+.settings__defaults-grid {
+  display: grid;
+  gap: 16px 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings__individuals-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1fr;
+}
+
+.settings__default-fee,
+.settings__default-discount {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.settings__rate-label,
+.settings__default-fee :deep(.ui-field__label) {
+  color: var(--lm-muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.settings__rate-label {
+  margin: 0 0 8px;
+}
+
+.settings__default-fee :deep(.ui-field__label) {
+  margin: 0;
+}
+
+.settings__default-discount strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+
+.settings__default-fee small,
+.settings__default-discount small,
+.settings__empty {
+  color: var(--lm-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.settings__individuals {
+  margin-top: 0;
+}
+
+.settings__individuals ul {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings__individuals li {
+  align-items: center;
+  background: #f4f4f6;
+  border-radius: 10px;
+  display: flex;
+  font-size: 13.5px;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 7px 8px 7px 10px;
+}
+
+.settings__individuals li :deep(.account-cell) {
+  min-width: 0;
+}
+
+.settings__individuals li span {
+  background: #fff;
+  border-radius: 999px;
+  color: var(--lm-foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  padding: 2px 8px;
 }
 
 .settings__field {
-  flex: 0 0 auto;
-  min-width: 11rem;
-  width: 11rem;
+  max-width: 16rem;
 }
 
 .settings__error {
@@ -751,8 +1018,19 @@ onUnmounted(() => {
   width: 100%;
 }
 
+@media (max-width: 1100px) {
+  .settings__individuals ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 800px) {
-  .settings__grouping {
+  .settings__grouping,
+  .settings__defaults-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings__individuals ul {
     grid-template-columns: 1fr;
   }
 }

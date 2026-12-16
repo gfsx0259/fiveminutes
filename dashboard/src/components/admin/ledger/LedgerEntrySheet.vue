@@ -40,6 +40,10 @@
           <dt>Leads</dt>
           <dd>{{ row.leads.toLocaleString('en-US') }} <span class="entry-sheet__muted">· {{ centsText(Math.round(Math.abs(row.amountCents) / row.leads)) }} per lead on average</span></dd>
         </div>
+        <div v-if="row.discountCents">
+          <dt>Partner discount</dt>
+          <dd class="entry-sheet__fee">{{ centsText(row.discountCents) }} <span class="entry-sheet__muted">· {{ discountShare }}</span></dd>
+        </div>
         <div v-if="row.feeCents">
           <dt>Platform fee</dt>
           <dd class="entry-sheet__fee">{{ centsText(row.feeCents) }} <span class="entry-sheet__muted">· {{ feeShare }}</span></dd>
@@ -145,6 +149,13 @@ const statusTone = computed(() => {
   if (status === 'paused') return 'warning'
   if (status === 'blocked') return 'error'
   return 'lavender'
+})
+
+const discountShare = computed(() => {
+  const row = props.row
+  if (!row?.discountCents || !row.catalogCents) return ''
+  const share = (row.discountCents / row.catalogCents) * 100
+  return `${share.toFixed(1)}% off the ${centsText(row.catalogCents)} catalog`
 })
 
 const feeShare = computed(() => {

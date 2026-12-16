@@ -18,8 +18,8 @@ export interface LedgerTypeView {
 }
 
 export const LEDGER_TYPES: LedgerTypeView[] = [
-  { value: 'charge', label: 'Lead charge', plural: 'Partner charges', icon: 'mdi-cart-arrow-down', color: '#5b45e8', note: 'Partners pay the catalog price: CPL leads on delivery, CPA leads when sold to them' },
-  { value: 'buyer_credit', label: 'Lead payout', plural: 'Paid to affiliates', icon: 'mdi-cash-plus', color: '#4f8fe8', note: 'Affiliates get the price minus the platform fee for delivered CPL and approved CPA leads' },
+  { value: 'charge', label: 'Lead charge', plural: 'Partner charges', icon: 'mdi-cart-arrow-down', color: '#5b45e8', note: 'CPL leads on delivery, CPA leads when sold. A partner discount, if any, comes off the catalog price first' },
+  { value: 'buyer_credit', label: 'Lead payout', plural: 'Paid to affiliates', icon: 'mdi-cash-plus', color: '#4f8fe8', note: 'Affiliates get what the partner paid, minus the platform fee, for delivered CPL and approved CPA leads' },
   { value: 'deposit', label: 'Top-up', plural: 'Top-ups', icon: 'mdi-arrow-bottom-left', color: SUCCESS_STRONG, note: 'Money credited after a top-up request was checked' },
   { value: 'withdrawal', label: 'Withdrawal', plural: 'Withdrawals', icon: 'mdi-arrow-top-right', color: '#e0607e', note: 'Money paid out of an account' },
   { value: 'withdrawal_return', label: 'Withdrawal returned', plural: 'Returned withdrawals', icon: 'mdi-arrow-u-down-left', color: '#e0607e', note: 'A withdrawal was rejected or cancelled and the held money went back' },
@@ -54,6 +54,8 @@ export interface LedgerRow {
   type: LedgerType
   amountCents: number
   feeCents: number
+  catalogCents: number
+  discountCents: number
   leads: number
   reference: string
   note: string
@@ -92,6 +94,8 @@ export function ledgerRowsOf(entries: DeskLedgerEntry[], accounts: Map<string, D
       type: entry.type,
       amountCents: entry.amountCents,
       feeCents: entry.feeCents,
+      catalogCents: entry.catalogCents ?? 0,
+      discountCents: entry.discountCents ?? 0,
       leads: entry.leads,
       reference: entry.reference,
       note: entry.note,
@@ -220,6 +224,8 @@ export function groupRows(rows: LedgerRow[], view: LedgerView): LedgerRow[] {
     group.accountId = found.ids.size === 1 ? row.accountId : null
     found.row.amountCents += row.amountCents
     found.row.feeCents += row.feeCents
+    found.row.catalogCents += row.catalogCents
+    found.row.discountCents += row.discountCents
     found.row.leads += row.leads
   }
   const single = new Map([...groups.values()].filter((item) => item.row.group?.count === 1).map((item) => [item.row.id, item.first]))

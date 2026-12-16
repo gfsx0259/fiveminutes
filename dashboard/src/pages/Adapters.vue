@@ -5,7 +5,7 @@
         <h1>Adapters</h1>
         <p>Recipes for the CRMs partners connect: how to push a lead, how to read the answer, how to see a deposit.</p>
       </div>
-      <UiButton icon="mdi-plus" @click="startNew">New adapter</UiButton>
+      <UiButton icon="mdi-puzzle-outline" @click="startNew">New adapter</UiButton>
     </div>
 
     <p v-if="store.error" class="adapters-error" role="alert">{{ store.error }}</p>
@@ -79,7 +79,8 @@
         <UiSegmented v-model="tab" :items="tabs" class="editor__tabs" />
 
         <div v-show="tab === 'flow'" class="editor__body">
-          <AdapterFlow :fields="fields.value" :push="push.value" :pull="pull.value" :pull-text="draft.pull" />
+          <p class="schema-note">The schema diagram is not available on this screen.</p>
+          <AdapterFlow class="schema" :fields="fields.value" :push="push.value" :pull="pull.value" :pull-text="draft.pull" />
         </div>
 
         <div v-show="tab === 'push'" class="editor__body">
@@ -758,6 +759,51 @@ code {
 .verdict--bad {
   background: #fff1f1;
   color: #b3262c;
+}
+
+.schema-note {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .page-head {
+    flex-direction: column;
+  }
+
+  .adapters-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .list {
+    height: auto;
+    max-height: 280px;
+  }
+
+  .editor__head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .editor__names {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .editor__actions {
+    margin-bottom: 0;
+  }
+
+  .schema {
+    display: none;
+  }
+
+  .schema-note {
+    color: var(--lm-muted);
+    display: block;
+    font-size: 13px;
+    margin: 0;
+  }
 }
 </style>
 

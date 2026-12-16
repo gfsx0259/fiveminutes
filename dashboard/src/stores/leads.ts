@@ -37,12 +37,26 @@ export interface CabinetLead {
   paid?: boolean
   platformFeeCents?: number
   partnerPriceCents?: number
+  /** What the partner paid after a personal discount. Buyers and admins. */
+  soldForCents?: number
   createdAt: string
   updatedAt: string
   soldAt: string | null
   liveInjectStatus?: string
   liveInjectDueAt?: string
   liveInjectOrderId?: string
+  /** The order this lead was sold into. Present on a paged list, not on the unpaged journal. */
+  order?: {
+    id: string
+    presetId: string
+    paymentModel: string
+    geo: string
+    vertical: string
+    trafficSource: string
+    age: string
+    gender: string
+    priceCents: number
+  } | null
 }
 
 export const HIDDEN_CONTACT = 'Hidden'

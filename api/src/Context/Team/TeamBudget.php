@@ -57,9 +57,9 @@ final readonly class TeamBudget
         $direct = [];
         $spent = $this->db->database()->query(
             'SELECT p.unit_id::text AS unit,
-                    coalesce(sum(l.price_cents), 0)::bigint AS total,
-                    coalesce(sum(l.price_cents) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS month,
-                    coalesce(sum(l.price_cents) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS week
+                    coalesce(sum(coalesce(l.partner_pays_cents, l.price_cents)), 0)::bigint AS total,
+                    coalesce(sum(coalesce(l.partner_pays_cents, l.price_cents)) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS month,
+                    coalesce(sum(coalesce(l.partner_pays_cents, l.price_cents)) FILTER (WHERE l.sold_at >= ?), 0)::bigint AS week
              FROM lead_placements l
              JOIN team_assets p ON p.asset_id = l.order_id AND p.kind = ?
              WHERE p.account_id = ? AND l.sold_at IS NOT NULL AND p.unit_id IS NOT NULL
@@ -104,7 +104,7 @@ final readonly class TeamBudget
     public function orderCommitmentCents(string $orderId): int
     {
         $row = $this->db->database()->query(
-            "SELECT coalesce((SELECT sum(price_cents) FROM lead_placements WHERE order_id = o.id AND sold_at IS NOT NULL), 0)
+            "SELECT coalesce((SELECT sum(coalesce(partner_pays_cents, price_cents)) FROM lead_placements WHERE order_id = o.id AND sold_at IS NOT NULL), 0)
                   + CASE WHEN o.stock = false AND o.status <> 'finished' THEN greatest(0, o.volume - o.supplied_count) * o.price_cents ELSE 0 END
                     AS cents
              FROM orders o

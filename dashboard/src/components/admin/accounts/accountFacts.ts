@@ -540,7 +540,7 @@ export function csvOf(role: ListType, rows: AccountRow[], periodTitle: string): 
   }
   if (role === 'partner') {
     return [
-      ['Account', 'Email', 'Status', 'Problems', 'Balance', 'Runway', `Spend (${periodTitle})`, 'Leads bought', 'Approval rate', 'CRM', 'CRM state', 'Fee', 'Last lead', 'ID'],
+      ['Account', 'Email', 'Status', 'Problems', 'Balance', 'Runway', `Spend (${periodTitle})`, 'Leads bought', 'Approval rate', 'CRM', 'CRM state', 'Discount', 'Last lead', 'ID'],
       ...rows.map((row) => [
         row.name,
         row.email,
@@ -553,7 +553,7 @@ export function csvOf(role: ListType, rows: AccountRow[], periodTitle: string): 
         rateText(row.approvalRate),
         row.account.crm?.adapter ?? '',
         CRM_VIEW[row.crmState].label,
-        feeText(row.markupPercent),
+        row.account.discountPercent ? `${row.account.discountPercent}%` : '0%',
         row.lastLeadAt === null ? '' : stamp(row.lastLeadAt),
         row.id,
       ]),

@@ -33,4 +33,14 @@ final readonly class OrderPeople
             'openedBy' => $this->openers[$order->getId()] ?? '',
         ];
     }
+
+    public function label(string $partnerId): string
+    {
+        $company = $this->companies[$partnerId] ?? '';
+        if ($company !== '') {
+            return $company;
+        }
+
+        return $this->partners[$partnerId]?->getEmail() ?? '';
+    }
 }

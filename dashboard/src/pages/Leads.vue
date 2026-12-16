@@ -33,17 +33,44 @@
               placeholder="LD-… or uuid"
             />
           </UiLabeledField>
+          <UiLabeledField label="Vertical">
+            <UiSelect
+              v-model="filterVerticals"
+              :items="verticalItems"
+              placeholder="All verticals"
+              empty-label="All verticals"
+              multiple
+              clearable
+            >
+              <template #value="{ items }">
+                <span v-if="items.length === 0" class="stock-select__placeholder">All verticals</span>
+                <span v-else class="stock-select-picks">
+                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
+                    <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="14" />
+                    {{ item.title }}
+                  </span>
+                </span>
+              </template>
+              <template #option="{ item }">
+                <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
+                <span>{{ item.title }}</span>
+              </template>
+            </UiSelect>
+          </UiLabeledField>
           <UiLabeledField label="Country">
             <CountryMultiSelect v-model="filterCountries" />
           </UiLabeledField>
-          <UiLabeledField label="Name">
-            <UiInput v-model="filterName" placeholder="Contains…" />
-          </UiLabeledField>
-          <UiLabeledField label="Email">
-            <UiInput v-model="filterEmail" placeholder="Contains…" />
-          </UiLabeledField>
           <UiLabeledField label="Partner status">
             <UiInput v-model="filterClientStatus" placeholder="Contains…" />
+          </UiLabeledField>
+          <UiLabeledField label="Deposit">
+            <UiSelect
+              v-model="filterDeposit"
+              :items="depositFilterItems"
+              placeholder="Any"
+              empty-label="Any"
+              clearable
+            />
           </UiLabeledField>
         </div>
         <div v-else class="leads-filters__main">
@@ -95,82 +122,12 @@
       </div>
       <div
         v-show="filterPanelCompact || advancedOpen"
-        class="leads-filters__advanced"
-        :class="{ 'leads-filters__advanced--partner': isPartner, 'leads-filters__advanced--search': !isPartner }"
+        class="leads-filters__advanced leads-filters__advanced--search"
       >
-        <template v-if="isPartner">
-          <UiLabeledField label="Status">
-            <UiSelect
-              v-model="filterStatuses"
-              :items="statusFilterItems"
-              placeholder="All statuses"
-              empty-label="All statuses"
-              multiple
-              clearable
-            />
-          </UiLabeledField>
-          <UiLabeledField label="Deposit">
-            <UiSelect
-              v-model="filterDeposit"
-              :items="depositFilterItems"
-              placeholder="Any"
-              empty-label="Any"
-              clearable
-            />
-          </UiLabeledField>
-          <UiLabeledField label="Vertical">
-            <UiSelect
-              v-model="filterVerticals"
-              :items="verticalItems"
-              placeholder="All verticals"
-              empty-label="All verticals"
-              multiple
-              clearable
-            >
-              <template #value="{ items }">
-                <span v-if="items.length === 0" class="stock-select__placeholder">All verticals</span>
-                <span v-else class="stock-select-picks">
-                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
-                    <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="14" />
-                    {{ item.title }}
-                  </span>
-                </span>
-              </template>
-              <template #option="{ item }">
-                <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
-                <span>{{ item.title }}</span>
-              </template>
-            </UiSelect>
-          </UiLabeledField>
-          <UiLabeledField label="Traffic source">
-            <UiSelect
-              v-model="filterTraffics"
-              :items="trafficSources"
-              placeholder="All sources"
-              empty-label="All sources"
-              multiple
-              clearable
-            >
-              <template #value="{ items }">
-                <span v-if="items.length === 0" class="stock-select__placeholder">All sources</span>
-                <span v-else class="stock-select-picks">
-                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
-                    <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="14" />
-                    {{ item.title }}
-                  </span>
-                </span>
-              </template>
-              <template #option="{ item }">
-                <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="16" />
-                <span>{{ item.title }}</span>
-              </template>
-            </UiSelect>
-          </UiLabeledField>
-        </template>
         <LeadSearch
-          v-else
           v-model="searchRules"
           :admin="isAdmin"
+          :hide-fields="isPartner ? ['client_status'] : []"
           :partner-choices="partnerChoices"
           :affiliate-choices="affiliateChoices"
         />
@@ -193,7 +150,7 @@
             :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
             @click="advancedOpen = !advancedOpen"
           >
-            {{ isPartner ? 'More filters' : 'Universal search' }}
+            Universal search
             <span v-if="advancedFiltersCount > 0" class="leads-filters__badge">{{ advancedFiltersCount }}</span>
           </UiButton>
           <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
@@ -207,10 +164,24 @@
       :lead="detailLead"
       :loading="detailLoading"
       :error="detailError"
-      :open-reject="detailRejectFlow"
-      @update:model-value="onDetailOpenChange"
       @converted="onLeadConverted"
     />
+
+    <FormDialog
+      :model-value="rejectTarget !== null"
+      title="Reject this lead"
+      hint="The affiliate sees the reason."
+      submit-label="Reject"
+      submit-icon="mdi-close"
+      :loading="rejectBusy"
+      :error="rejectError"
+      @update:model-value="!$event && closeReject()"
+      @submit="confirmReject"
+    >
+      <UiField label="Reason">
+        <UiTextarea v-model="rejectReason" :rows="3" placeholder="Wrong number, not interested, duplicate" />
+      </UiField>
+    </FormDialog>
 
     <UiTableCard :title="pageTitle">
       <template #actions>
@@ -223,6 +194,7 @@
       </template>
 
       <div v-if="isAdmin && selectionActive" class="leads-bulk">
+        <v-icon class="leads-bulk__icon" icon="mdi-checkbox-marked-outline" size="20" />
         <span class="leads-bulk__text">
           <template v-if="selectAllMatching">
             <b>{{ total.toLocaleString('en-US') }}</b> matching filters
@@ -528,6 +500,7 @@ import { apiPost } from '@/api'
 import AccountCell from '@/components/AccountCell.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
+import FormDialog from '@/components/FormDialog.vue'
 import LeadDetailDialog from '@/components/LeadDetailDialog.vue'
 import LeadSearch from '@/components/LeadSearch.vue'
 import ReviewPresetDialog from '@/components/ReviewPresetDialog.vue'
@@ -542,6 +515,8 @@ import CollapsibleFilterPanel from '@/components/ui/CollapsibleFilterPanel.vue'
 import PeriodPicker from '@/components/PeriodPicker.vue'
 import TableFilterEmpty from '@/components/ui/TableFilterEmpty.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiLabeledField from '@/components/ui/UiLabeledField.vue'
@@ -570,7 +545,6 @@ import {
   trafficColor,
   trafficIcon,
   trafficLabel,
-  trafficSources,
   verticalColor,
   verticalIcon,
   verticalLabel,
@@ -594,7 +568,6 @@ import {
   zoneFromLink,
 } from '@/tableViewShare'
 import { HIDDEN_CONTACT, useLeadStore, type CabinetLead, type LeadListQuery } from '@/stores/leads'
-import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 
@@ -607,7 +580,6 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const leadStore = useLeadStore()
-const market = useMarketStore()
 const isBuyer = computed(() => session.payload?.user?.role === 'buyer')
 const isPartner = computed(() => session.payload?.user?.role === 'partner')
 const compactTableActions = useCompactTableActions()
@@ -659,25 +631,16 @@ const statusFilterItems = [
   { title: 'Expired', value: 'expired' },
 ]
 
-const advancedFiltersCount = computed(() => {
-  if (isPartner.value) {
-    return (filterDeposit.value ? 1 : 0)
-      + filterStatuses.value.length
-      + filterVerticals.value.length
-      + filterTraffics.value.length
-  }
-  return searchRules.value.length
-})
+const advancedFiltersCount = computed(() => searchRules.value.length)
 
 const activeFilterCount = computed(() => (
   countFilledFilters({
     leadId: filterLeadId.value,
+    verticals: filterVerticals.value,
     countries: filterCountries.value,
-    statuses: filterStatuses.value,
-    name: filterName.value,
-    email: filterEmail.value,
+    statuses: isPartner.value ? [] : filterStatuses.value,
     clientStatus: filterClientStatus.value,
-    phone: filterPhone.value,
+    deposit: filterDeposit.value ?? '',
     period: periodToToken(period.value) === periodToToken(defaultPeriod()) && zone.value === browserZone ? '' : 'on',
   }) + advancedFiltersCount.value
 ))
@@ -837,7 +800,10 @@ const detailOpen = ref(false)
 const detailLead = ref<CabinetLead | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
-const detailRejectFlow = ref(false)
+const rejectTarget = ref<CabinetLead | null>(null)
+const rejectReason = ref('')
+const rejectBusy = ref(false)
+const rejectError = ref('')
 const acting = ref('')
 const presetOpen = ref(false)
 const presetLead = ref<CabinetLead | null>(null)
@@ -982,22 +948,8 @@ function statusLabel(value: string): string {
   return statusLabels[value] ?? value.charAt(0).toUpperCase() + value.slice(1)
 }
 
-function resolveLeadVertical(
-  lead: CabinetLead,
-  orderById: Map<string, OrderRow>,
-  presetVertical: Map<string, string>,
-): string {
-  const orderId = lead.orderId
-  if (orderId) {
-    const order = orderById.get(orderId)
-    if (order) {
-      const fromOrder = order.vertical || presetVertical.get(order.presetId) || ''
-      if (fromOrder !== '') {
-        return fromOrder
-      }
-    }
-  }
-  return lead.vertical
+function resolveLeadVertical(lead: CabinetLead): string {
+  return lead.order?.vertical || lead.vertical
 }
 
 const pageLeads = ref<CabinetLead[]>([])
@@ -1028,11 +980,9 @@ const selectedModel = computed({
 })
 
 function tableRows(leads: CabinetLead[]): LeadTableRow[] {
-  const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
-  const orderById = new Map(market.orders.map((order) => [order.id, order]))
   return leads.map((lead) => ({
     ...lead,
-    vertical: resolveLeadVertical(lead, orderById, presetVertical),
+    vertical: resolveLeadVertical(lead),
   }))
 }
 
@@ -1113,7 +1063,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil(total.value / itemsPerPag
 function listQuery(pageNumber: number, perPage: number): LeadListQuery {
   const range = period.value === null ? null : zonedRange(period.value, Date.now(), zone.value)
   const sort = sortBy.value[0]
-  const search = isPartner.value ? '' : encodeLeadSearch(searchRules.value)
+  const search = encodeLeadSearch(searchRules.value)
   return {
     page: pageNumber,
     perPage,
@@ -1124,11 +1074,11 @@ function listQuery(pageNumber: number, perPage: number): LeadListQuery {
     order: routeOrderFilter.value,
     verticals: filterVerticals.value,
     countries: filterCountries.value,
-    traffics: isPartner.value ? filterTraffics.value : [],
+    traffics: [],
     statuses: filterStatuses.value,
-    phone: isPartner.value ? filterPhone.value : '',
-    name: isPartner.value ? filterName.value : '',
-    email: isPartner.value ? filterEmail.value : '',
+    phone: '',
+    name: '',
+    email: '',
     clientStatus: filterClientStatus.value,
     deposit: filterDeposit.value,
     partner: null,
@@ -1329,18 +1279,12 @@ function leadTableCellCopy(key: string, item: Record<string, unknown>): string |
   }
 }
 
-function onDetailOpenChange(open: boolean): void {
-  if (!open) {
-    detailRejectFlow.value = false
-  }
-}
-
 function leadCanConvert(lead: CabinetLead): boolean {
   if (lead.status !== 'sold' || lead.clientDeposit || lead.clientRejected || !session.can('leads.manage')) {
     return false
   }
   const role = session.payload?.user?.role
-  return role === 'partner' || role === 'buyer' || role === 'admin'
+  return role === 'partner' || role === 'admin'
 }
 
 function canCreatePreset(lead: CabinetLead): boolean {
@@ -1361,7 +1305,6 @@ function onPresetCreated(result: { id?: string, stamped?: number }): void {
   const stamped = result.stamped ?? 0
   showToast(stamped > 0 ? `Preset created · ${stamped} leads stamped` : 'Preset created')
   void reloadList()
-  void market.loadPresets()
 }
 
 async function copyWithLabel(value: string | null | undefined, label: string): Promise<void> {
@@ -1398,7 +1341,7 @@ async function approveLeadRow(item: CabinetLead): Promise<void> {
 }
 
 function canRequest(item: CabinetLead): boolean {
-  const model = item.orderId ? market.orders.find((order) => order.id === item.orderId)?.paymentModel : undefined
+  const model = item.order?.paymentModel
   return canRequestAgain(item, session.payload?.user?.role, model, session.can('leads.manage'))
 }
 
@@ -1419,11 +1362,42 @@ async function requestLeadAgain(item: CabinetLead): Promise<void> {
 }
 
 function openLeadReject(item: CabinetLead): void {
-  void openLead(item, { reject: true })
+  rejectTarget.value = item
+  rejectReason.value = ''
+  rejectError.value = ''
 }
 
-async function openLead(item: CabinetLead, options?: { reject?: boolean }): Promise<void> {
-  detailRejectFlow.value = options?.reject ?? false
+function closeReject(): void {
+  if (rejectBusy.value) return
+  rejectTarget.value = null
+  rejectReason.value = ''
+  rejectError.value = ''
+}
+
+async function confirmReject(): Promise<void> {
+  const lead = rejectTarget.value
+  const reason = rejectReason.value.trim()
+  if (!lead) return
+  if (reason === '') {
+    rejectError.value = 'Reason is required'
+    return
+  }
+  rejectBusy.value = true
+  rejectError.value = ''
+  try {
+    await apiPost(`/leads/${lead.uuid}/reject`, { reason })
+    rejectBusy.value = false
+    closeReject()
+    showToast('Lead rejected')
+    void reloadList()
+    void session.load()
+  } catch (error) {
+    rejectError.value = error instanceof Error ? error.message : 'The lead was not rejected'
+    rejectBusy.value = false
+  }
+}
+
+async function openLead(item: CabinetLead): Promise<void> {
   detailOpen.value = true
   detailLead.value = null
   detailError.value = ''
@@ -1499,13 +1473,6 @@ function csvRow(lead: LeadTableRow): string[] {
   return row
 }
 
-async function loadMarketContext(): Promise<void> {
-  if (isBuyer.value) {
-    return
-  }
-  await Promise.all([market.loadPresets(), market.loadOrders()])
-}
-
 watch([filterVerticals, filterCountries, filterTraffics, filterStatuses, filterDeposit, searchRules, period, zone, routeOrderFilter], () => {
   restartList()
 }, { deep: true })
@@ -1526,7 +1493,6 @@ watch([itemsPerPage, sortBy], () => {
 
 onMounted(() => {
   void reloadList()
-  void loadMarketContext()
 })
 </script>
 
@@ -1663,6 +1629,7 @@ onMounted(() => {
   background: #f6f4ff;
   border: 1px solid var(--lm-border);
   border-radius: 12px;
+  color: var(--lm-primary-deep);
   display: flex;
   gap: 10px;
   margin: 0 0 12px;
@@ -1670,8 +1637,13 @@ onMounted(() => {
   padding: 6px 8px 6px 14px;
 }
 
+.leads-bulk__icon {
+  flex: 0 0 auto;
+}
+
 .leads-bulk__text {
   align-items: center;
+  color: var(--lm-foreground);
   display: flex;
   flex: 1;
   flex-wrap: wrap;
@@ -1710,6 +1682,10 @@ onMounted(() => {
     align-items: stretch;
     flex-direction: column;
     padding: 10px 12px;
+  }
+
+  .leads-bulk__icon {
+    display: none;
   }
 }
 

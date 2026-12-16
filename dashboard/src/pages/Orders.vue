@@ -6,10 +6,10 @@
         <p v-if="isPartner">Day and stock orders you opened. Create new day orders from Buy leads.</p>
         <p v-else>Live day orders by rotation axes — or switch to Table for filters and export.</p>
       </div>
-      <UiButton v-if="!isPartner && canManageOrders" icon="mdi-playlist-plus" @click="show">Create</UiButton>
+      <UiButton v-if="!isPartner && canManageOrders" icon="mdi-clipboard-text-outline" @click="show">Create</UiButton>
     </div>
 
-    <OrderFormDialog v-if="!isPartner" v-model="open" />
+    <OrderFormDialog v-if="!isPartner" v-model="open" :reload-orders="false" @created="refresh" />
 
     <div v-if="isAdmin" class="orders-view-tabs">
       <UiSegmented
@@ -175,15 +175,15 @@
       <template #actions>
         <TableCardToolbar
           hide-refresh
-          :export-disabled="filteredOrders.length === 0 || !session.can('reports.export')"
+          :export-disabled="listedCount === 0 || !session.can('reports.export')"
           :extra-items="ordersMoreExtra"
           @export="exportCsv"
           @select="onOrdersMoreSelect"
         />
       </template>
       <UiDataTable
-        v-model:page="page"
-        v-model:items-per-page="itemsPerPage"
+        v-model:page="tablePage"
+        v-model:items-per-page="tablePerPage"
         class="orders-table"
         :headers="headers"
         :items="filteredOrders"
@@ -383,7 +383,7 @@
           <UiTablePagination
             :page="page"
             :page-count="pageCount"
-            :items-length="filteredOrders.length"
+            :items-length="listedCount"
             :items-per-page="itemsPerPage"
             :items-per-page-options="[100, 200, 500]"
             @update:page="page = $event"
@@ -461,7 +461,7 @@ import {
 import { dollars, wholeDollars } from '@/money'
 import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showErrorToast, showToast } from '@/composables/useToast'
-import { matchesOrderDisplayId, orderDisplayId, orderWhenDay } from '@/orderDisplay'
+import { orderDisplayId, orderWhenDay } from '@/orderDisplay'
 import { replacePageQuery, sameQuery } from '@/pageQuery'
 import { type PeriodChoice } from '@/purchases'
 import { browserZone, dayIn, zonedRange } from '@/zonedPeriod'
@@ -589,7 +589,7 @@ const rotationStatusItems = [
 const { tableListLayoutClass } = useTableListLayout(computed(() => layout.value !== 'tree'))
 
 const marketLoadError = computed(() => market.error)
-useLoadErrorToast(marketLoadError, () => { void market.loadOrders() })
+useLoadErrorToast(marketLoadError, () => { void refresh() })
 
 watch(actionError, (message) => {
   if (message) {
@@ -657,87 +657,70 @@ const verticalItems = computed(() => verticals.map((v) => ({ title: v.title, val
 
 type OrderTableRow = OrderRow & { whenDay: string, vertical: string }
 
-const ordersForTable = computed((): OrderTableRow[] => {
-  const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
-  return market.orders.map((row) => ({
+const tableShown = computed(() => !isAdmin.value || layout.value === 'table')
+
+function decorateOrder(row: OrderRow): OrderTableRow {
+  return {
     ...row,
-    vertical: row.vertical || presetVertical.get(row.presetId) || '',
+    vertical: row.vertical || '',
     partnerCompany: row.partnerCompany || row.partnerEmail,
     whenDay: orderWhenDay(row),
-  }))
-})
-
-const partnerItems = computed(() => {
-  const names = new Map<string, string>()
-  for (const row of ordersForTable.value) {
-    if (row.partnerId && !names.has(row.partnerId)) {
-      names.set(row.partnerId, row.partnerCompany || row.partnerEmail)
-    }
   }
-  return [...names].map(([value, title]) => ({ value, title })).sort((left, right) => left.title.localeCompare(right.title))
-})
-
-/** An order is for a day, so the range is compared by days, from the first to the last one. */
-function inPeriod(day: string): boolean {
-  if (period.value === null) {
-    return true
-  }
-  if (day === '') {
-    return false
-  }
-  const range = zonedRange(period.value, Date.now(), zone.value)
-  return day >= range.first && day <= range.last
 }
 
-function isUpcoming(row: OrderTableRow): boolean {
-  if (period.value === null || row.status === 'finished' || row.whenDay === '') {
-    return false
+const ordersForTable = computed((): OrderTableRow[] => market.orders.map(decorateOrder))
+
+function ordersListQuery(pageNumber = page.value, perPage = itemsPerPage.value): string {
+  const params = new URLSearchParams()
+  params.set('scope', filterScope.value)
+  if (period.value !== null) {
+    const range = zonedRange(period.value, Date.now(), zone.value)
+    params.set('from', range.first)
+    params.set('to', range.last)
+    if (range.last >= dayIn(Date.now(), zone.value)) {
+      params.set('upcoming', '1')
+    }
+  } else {
+    params.set('page', String(pageNumber))
+    params.set('perPage', String(perPage))
   }
-  const now = Date.now()
-  const { last } = zonedRange(period.value, now, zone.value)
-  return row.whenDay > last && last >= dayIn(now, zone.value)
+  const orderId = filterOrderId.value.trim()
+  if (orderId !== '') params.set('q', orderId)
+  if (filterVerticals.value.length > 0) params.set('vertical', filterVerticals.value.join(','))
+  if (filterCountries.value.length > 0) params.set('geo', filterCountries.value.join(','))
+  if (filterTraffics.value.length > 0) params.set('traffic', filterTraffics.value.join(','))
+  if (filterPaymentModel.value) params.set('payment', filterPaymentModel.value)
+  if (filterPartner.value) params.set('partner', filterPartner.value)
+  if (filterOrderType.value === 'live') params.set('stock', '0')
+  if (filterOrderType.value === 'stock') params.set('stock', '1')
+  return params.toString()
 }
 
-const filteredOrders = computed(() => {
-  return ordersForTable.value.filter((row) => {
-    if (filterScope.value === 'active' && row.status === 'finished') {
-      return false
+const partnerItems = computed(() => market.orderPartners)
+
+/** All time has no date bound, so the server returns one page. A dated range comes back whole. */
+const serverPaged = computed(() => period.value === null)
+const listedCount = computed(() => serverPaged.value ? market.ordersTotal : filteredOrders.value.length)
+const tablePage = computed({
+  get: () => (serverPaged.value ? 1 : page.value),
+  set: (value: number) => {
+    if (!serverPaged.value) {
+      page.value = value
     }
-    if (filterScope.value === 'past' && row.status !== 'finished') {
-      return false
+  },
+})
+const tablePerPage = computed({
+  get: () => (serverPaged.value ? -1 : itemsPerPage.value),
+  set: (value: number) => {
+    if (!serverPaged.value && value > 0) {
+      itemsPerPage.value = value
     }
-    if (!matchesOrderDisplayId(row.id, filterOrderId.value)) {
-      return false
-    }
-    if (filterVerticals.value.length > 0 && !filterVerticals.value.includes(row.vertical)) {
-      return false
-    }
-    if (filterCountries.value.length > 0 && !filterCountries.value.includes(row.geo)) {
-      return false
-    }
-    if (filterTraffics.value.length > 0 && !filterTraffics.value.includes(row.trafficSource)) {
-      return false
-    }
-    if (filterOrderType.value === 'live' && row.stock) {
-      return false
-    }
-    if (filterOrderType.value === 'stock' && !row.stock) {
-      return false
-    }
-    if (!inPeriod(row.whenDay) && !isUpcoming(row)) {
-      return false
-    }
-    if (filterPaymentModel.value && row.paymentModel !== filterPaymentModel.value) {
-      return false
-    }
-    if (filterPartner.value && row.partnerId !== filterPartner.value) {
-      return false
-    }
-    return true
-  })
+  },
 })
 
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredOrders.value.length / itemsPerPage.value)))
+const filteredOrders = computed(() => ordersForTable.value)
+
+const pageCount = computed(() => Math.max(1, Math.ceil(listedCount.value / itemsPerPage.value)))
 
 watch(filteredOrders, () => {
   if (page.value > pageCount.value) {
@@ -906,11 +889,27 @@ function orderDeliveryTone(item: OrderRow): string {
   return 'default'
 }
 
+async function rowsForExport(): Promise<OrderTableRow[]> {
+  if (!serverPaged.value) {
+    return filteredOrders.value
+  }
+  const rows: OrderTableRow[] = []
+  const perPage = 500
+  let total = market.ordersTotal
+  for (let pageNumber = 1; (pageNumber - 1) * perPage < total; pageNumber += 1) {
+    const result = await market.fetchOrders(ordersListQuery(pageNumber, perPage))
+    rows.push(...result.orders.map(decorateOrder))
+    total = result.total
+    if (result.orders.length < perPage) break
+  }
+  return rows
+}
+
 async function exportCsv(): Promise<void> {
-  if (!(await allowExport('orders', filteredOrders.value.length))) {
+  if (!(await allowExport('orders', listedCount.value))) {
     return
   }
-  exportTableCsv('orders.csv', headers.value, filteredOrders.value, orderExportCell)
+  exportTableCsv('orders.csv', headers.value, await rowsForExport(), orderExportCell)
 }
 
 function orderExportCell(key: string, item: OrderTableRow): string {
@@ -1033,8 +1032,10 @@ function orderCostLabel(item: OrderRow): string {
 
 
 async function refresh(): Promise<void> {
-  await market.loadPresets()
-  await market.loadOrders()
+  if (!tableShown.value) {
+    return
+  }
+  await market.loadOrders(ordersListQuery())
 }
 
 function show(): void {
@@ -1064,7 +1065,8 @@ async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<v
   acting.value = id
   actionError.value = ''
   try {
-    await market.actOrder(id, action)
+    await market.actOrder(id, action, false)
+    await refresh()
     showToast(orderActionToasts[action])
   } catch (error) {
     actionError.value = error instanceof Error ? error.message : 'The status was not changed'
@@ -1073,8 +1075,48 @@ async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<v
   }
 }
 
-onMounted(() => {
+watch(
+  [pageReady, layout, filterScope, filterVerticals, filterCountries, filterTraffics, filterPaymentModel, filterOrderType, filterPartner, period, zone],
+  () => {
+    if (!pageReady.value || !tableShown.value) {
+      return
+    }
+    if (page.value !== 1) {
+      page.value = 1
+      if (serverPaged.value) {
+        return
+      }
+    }
+    void refresh()
+  },
+  { immediate: true },
+)
+
+watch([page, itemsPerPage], () => {
+  if (!pageReady.value || !tableShown.value || !serverPaged.value) {
+    return
+  }
   void refresh()
+})
+
+let orderIdTimer: ReturnType<typeof setTimeout> | undefined
+watch(filterOrderId, () => {
+  clearTimeout(orderIdTimer)
+  orderIdTimer = setTimeout(() => {
+    if (!pageReady.value || !tableShown.value) {
+      return
+    }
+    if (page.value !== 1) {
+      page.value = 1
+      if (serverPaged.value) {
+        return
+      }
+    }
+    void refresh()
+  }, 300)
+})
+
+onMounted(() => {
   if (isPartner.value) {
     void team.load()
   }

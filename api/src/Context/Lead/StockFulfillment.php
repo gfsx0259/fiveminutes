@@ -6,6 +6,7 @@ namespace App\Context\Lead;
 
 use App\Clock;
 use App\Context\Market\Order;
+use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\PaymentModel;
 use App\Context\Market\StockPickQuote;
 use App\Context\User\AccountStanding;
@@ -26,6 +27,7 @@ final readonly class StockFulfillment
         private PlacementRepository $placements,
         private UserRepository $users,
         private AccountStanding $standing,
+        private OrganizationMarkup $markup,
         private SettlementDesk $settlement,
         private SaleBook $sales,
         private WalletLock $lock,
@@ -62,7 +64,11 @@ final readonly class StockFulfillment
             throw new DomainException('Partner was not found');
         }
         $this->standing->requireActive($partner);
-        $this->settlement->assertPartnerCanAfford($partner, new Money($quote->totalCents));
+        $due = 0;
+        foreach ($quote->picks as $pick) {
+            $due += $this->markup->partnerPaysCents($order->getOrganizationId(), $order->getPartnerId(), $pick['effectivePriceCents']);
+        }
+        $this->settlement->assertPartnerCanAfford($partner, new Money($due));
         $this->entityManager->persist($order);
         $this->entityManager->run();
 
@@ -77,6 +83,8 @@ final readonly class StockFulfillment
             $lead = $pick['lead']->withPreset($order->getPresetId())->sell($order->getPartnerId(), $order->getId(), $pick['effectivePriceCents'], $at);
             $placement ??= new Placement($lead->getUuid(), null, null, 0, null, $at);
             $placement->sell($order->getId(), $order->getPartnerId(), $pick['effectivePriceCents'], $at);
+            $split = $this->markup->quote($order->getOrganizationId(), $order->getPartnerId(), $lead->getBuyerId(), $pick['effectivePriceCents']);
+            $placement->rememberSplit($split->partnerPaysCents, $split->feeCents);
             $order->supply($at);
             $this->entityManager->persist($placement);
             $this->entityManager->persist($order);

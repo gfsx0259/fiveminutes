@@ -122,8 +122,9 @@ final readonly class CompanyDesk
      * @param list<string>|null $geos
      * @param list<string>|null $verticals
      * @param float|string|null $markupPercent the word "keep" leaves the fee as it is, null resets it to the default
+     * @param float|string|null $discountPercent the word "keep" leaves the partner discount, null means no discount
      */
-    public function change(User $admin, string $id, ?string $name, ?string $telegram, ?string $manager, ?string $note, ?array $geos, ?array $verticals, float|string|null $markupPercent): string
+    public function change(User $admin, string $id, ?string $name, ?string $telegram, ?string $manager, ?string $note, ?array $geos, ?array $verticals, float|string|null $markupPercent, float|string|null $discountPercent = 'keep'): string
     {
         $this->access($admin);
         $company = $this->lookup->company($admin, $id);
@@ -180,6 +181,21 @@ final readonly class CompanyDesk
                     EventCategory::Accounts,
                     $percent === null ? 'Reset the platform fee to default' : 'Set a custom platform fee',
                     [['field' => 'Platform fee', 'from' => $show($before), 'to' => $show($percent)]],
+                );
+            }
+        }
+        if ($discountPercent !== 'keep' && $company->getRole() === UserRole::Partner) {
+            $percent = $discountPercent === null ? null : $this->markup($discountPercent, 'discount');
+            if ($percent !== $company->getDiscountPercent()) {
+                $show = static fn (?float $value): string => $value === null || $value === 0.0 ? 'None (0%)' : rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.') . '%';
+                $before = $company->getDiscountPercent();
+                $company->discount($percent, $this->clock);
+                $this->audit->record(
+                    $admin,
+                    $company,
+                    EventCategory::Accounts,
+                    $percent === null || $percent === 0.0 ? 'Reset the partner discount' : 'Set a partner discount',
+                    [['field' => 'Partner discount', 'from' => $show($before), 'to' => $show($percent)]],
                 );
             }
         }
@@ -285,17 +301,17 @@ final readonly class CompanyDesk
         return $manager instanceof User ? $this->managers->nameOf($manager->getName(), $manager->getEmail()) : 'Nobody';
     }
 
-    private function markup(float|string $value): float
+    private function markup(float|string $value, string $name = 'fee'): float
     {
         if (!is_numeric($value)) {
-            throw new InvalidArgumentException('The fee must be a number');
+            throw new InvalidArgumentException(sprintf('The %s must be a number', $name));
         }
         $percent = (float) $value;
         if ($percent < 0 || $percent > self::MAX_MARKUP) {
-            throw new InvalidArgumentException('The fee must be between 0 and 50 percent');
+            throw new InvalidArgumentException(sprintf('The %s must be between 0 and 50 percent', $name));
         }
         if (abs($percent * 10 - round($percent * 10)) > 1e-9) {
-            throw new InvalidArgumentException('The fee can have one decimal at most');
+            throw new InvalidArgumentException(sprintf('The %s can have one decimal at most', $name));
         }
 
         return round($percent, 1);

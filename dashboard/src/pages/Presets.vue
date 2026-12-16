@@ -5,7 +5,7 @@
         <h1>Presets</h1>
         <p>Matching criteria, vertical and model. Base price is the catalog minimum for day orders and the current stock buy price.</p>
       </div>
-      <UiButton v-if="isAdmin" variant="outline" icon="mdi-plus" @click="show">Create</UiButton>
+      <UiButton v-if="isAdmin" icon="mdi-shape-outline" @click="show">Create</UiButton>
     </div>
 
     <FormDialog

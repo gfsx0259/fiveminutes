@@ -29,7 +29,7 @@ final readonly class RotationDesk
     /**
      * @return array{axes: list<string>, nodes: list<array<string, mixed>>}
      */
-    public function picture(User $user): array
+    public function picture(User $user, ?string $from = null, ?string $to = null): array
     {
         if ($user->getRole() !== UserRole::Admin) {
             throw new DomainException('Only an admin can see the rotation');
@@ -54,14 +54,21 @@ final readonly class RotationDesk
 
         $axes = $organization->getRotationAxes();
 
+        $orders = $from !== null && $to !== null
+            ? $this->orders->findServiceDays($user->getOrganizationId(), $from, $to)
+            : $this->orders->findByOrganization($user->getOrganizationId());
+        $offers = $from !== null && $to !== null
+            ? $this->offers->findCoveringDays($user->getOrganizationId(), $from, $to)
+            : $this->offers->findByOrganization($user->getOrganizationId());
+
         return [
             'axes' => $axes->toList(),
-            'nodes' =>             $this->picture->nodes(
+            'nodes' => $this->picture->nodes(
                 $axes,
                 $this->presets->findByOrganization($user->getOrganizationId()),
-                $this->orders->findByOrganization($user->getOrganizationId()),
+                $orders,
                 $people,
-                $this->offers->findByOrganization($user->getOrganizationId()),
+                $offers,
             ),
         ];
     }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Command\ClickHouseMigrateCommand;
 use App\Command\RebuildConversionStatsCommand;
 use App\Command\FailedMessagesCommand;
-use App\Command\LeadFingerprintsCommand;
 use App\Command\LeadShelfExpireCommand;
 use App\Command\LiveDayInjectCommand;
 use App\Command\MatchLeadsCommand;
@@ -49,7 +48,6 @@ return [
             'cron:offers:sync' => OfferDayCloseCommand::class,
             'cron:orders:sync' => OrderDayCloseCommand::class,
             'cron:leads:expire-stock' => LeadShelfExpireCommand::class,
-            'lead:fingerprints' => LeadFingerprintsCommand::class,
             'order:pool' => OrderPoolCommand::class,
             'queue:failed' => FailedMessagesCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
