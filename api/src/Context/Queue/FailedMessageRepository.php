@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Queue;
 
 use App\Infrastructure\Orm\Repository;
+use Cycle\ORM\Select;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
@@ -23,16 +24,17 @@ class FailedMessageRepository extends Repository
     /**
      * @return Collection<int, FailedMessage>
      */
-    public function latestOf(string $organizationId, int $limit): Collection
+    public function waitingOf(string $organizationId): Collection
     {
-        /** @var list<FailedMessage> $messages */
-        $messages = array_values($this->select()
-            ->where(static fn ($query) => $query->where('organizationId', $organizationId)->orWhere('organizationId', null))
-            ->orderBy('createdAt', 'DESC')
-            ->limit($limit)
-            ->fetchAll());
+        return new ArrayCollection(array_values($this->ofOrganization($organizationId)->where('resolvedAt', null)->fetchAll()));
+    }
 
-        return new ArrayCollection($messages);
+    /**
+     * @return Collection<int, FailedMessage>
+     */
+    public function resolvedOf(string $organizationId, int $limit): Collection
+    {
+        return new ArrayCollection(array_values($this->ofOrganization($organizationId)->where('resolvedAt', '!=', null)->limit($limit)->fetchAll()));
     }
 
     /**
@@ -41,5 +43,15 @@ class FailedMessageRepository extends Repository
     public function waiting(): Collection
     {
         return $this->ordered(['resolvedAt' => null]);
+    }
+
+    /**
+     * @return Select<FailedMessage>
+     */
+    private function ofOrganization(string $organizationId): Select
+    {
+        return $this->select()
+            ->where(static fn ($query) => $query->where('organizationId', $organizationId)->orWhere('organizationId', null))
+            ->orderBy('createdAt', 'DESC');
     }
 }

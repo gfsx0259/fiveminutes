@@ -197,10 +197,7 @@ final readonly class Cabinet
         }
         $presets = $this->presetIndex($user->getOrganizationId());
         $grouped = [];
-        foreach ($this->orders->findByOrganization($user->getOrganizationId()) as $order) {
-            if ($order->getStatus() !== OrderStatus::InProgress) {
-                continue;
-            }
+        foreach ($this->orders->findInProgressIn($user->getOrganizationId()) as $order) {
             $serviceOn = $order->getServiceOn();
             $day = $order->isStock() ? 'stock' : ($serviceOn?->format('Y-m-d') ?? '');
             $key = $order->getPresetId() . '|' . $order->getPaymentModel() . '|' . $order->getGeo() . '|' . $day;

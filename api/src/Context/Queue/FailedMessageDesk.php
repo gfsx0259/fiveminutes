@@ -92,11 +92,12 @@ final readonly class FailedMessageDesk
     public function list(User $admin): array
     {
         $this->gate->require($admin, AdminRole::Money);
-        $messages = $this->messages->latestOf($admin->getOrganizationId(), self::SHOWN);
+        $waiting = $this->messages->waitingOf($admin->getOrganizationId());
+        $resolved = $this->messages->resolvedOf($admin->getOrganizationId(), self::SHOWN);
 
         return [
-            'messages' => array_values($messages->map($this->row(...))->toArray()),
-            'waiting' => $messages->filter(static fn (FailedMessage $message): bool => $message->getResolvedAt() === null)->count(),
+            'messages' => array_map($this->row(...), [...$waiting, ...$resolved]),
+            'waiting' => $waiting->count(),
         ];
     }
 

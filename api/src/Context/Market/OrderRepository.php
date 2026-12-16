@@ -117,6 +117,17 @@ class OrderRepository extends Repository
     /**
      * @return Collection<int, Order>
      */
+    public function findInProgressIn(string $organizationId): Collection
+    {
+        return $this->ordered([
+            'organizationId' => $organizationId,
+            'status' => OrderStatus::InProgress->value,
+        ]);
+    }
+
+    /**
+     * @return Collection<int, Order>
+     */
     public function findInProgressOf(string $partnerId): Collection
     {
         return $this->ordered([

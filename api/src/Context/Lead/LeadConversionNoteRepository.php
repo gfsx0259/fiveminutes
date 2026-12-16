@@ -13,17 +13,21 @@ use Doctrine\Common\Collections\Collection;
  */
 class LeadConversionNoteRepository extends Repository
 {
+    private const int CHUNK = 1000;
+
     /**
      * @param list<string> $uuids
      * @return Collection<int, LeadConversionNote>
      */
     public function rejectionsOf(array $uuids): Collection
     {
-        /** @var list<LeadConversionNote> $notes */
-        $notes = $uuids === [] ? [] : array_values($this->select()
-            ->where(['leadUuid' => ['in' => $uuids], 'outcome' => 'rejected'])
-            ->orderBy('createdAt')
-            ->fetchAll());
+        $notes = [];
+        foreach (array_chunk($uuids, self::CHUNK) as $chunk) {
+            array_push($notes, ...array_values($this->select()
+                ->where(['leadUuid' => ['in' => $chunk], 'outcome' => 'rejected'])
+                ->orderBy('createdAt')
+                ->fetchAll()));
+        }
 
         return new ArrayCollection($notes);
     }
