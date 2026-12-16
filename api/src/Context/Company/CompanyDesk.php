@@ -34,6 +34,7 @@ final readonly class CompanyDesk
         private CompanyFactory $factory,
         private CompanyRepository $companies,
         private CompanyStages $stages,
+        private StageMoveRepository $moves,
         private CompanyAgreementRepository $agreements,
         private PipelineStore $pipelines,
         private ManagerRoster $managers,
@@ -217,6 +218,7 @@ final readonly class CompanyDesk
             throw new InvalidArgumentException('Say why the company stopped');
         }
         $before = $company->getStage();
+        $this->requireOrder($organization, $company, $stage);
         if ($this->stages->move($company, $stage, $admin->getEmail(), $note)) {
             $title = $this->pipelines->title($organization, $company->getRole(), $stage);
             $this->audit->record(
@@ -230,6 +232,20 @@ final readonly class CompanyDesk
         }
 
         return $this->lookup->frontId($company);
+    }
+
+    private function requireOrder(Organization $organization, Company $company, string $stage): void
+    {
+        $passed = [
+            $company->getStage(),
+            ...$this->moves->findByCompanies([$company->getId()])->map(static fn (StageMove $move): string => $move->getStage())->toArray(),
+        ];
+        if ($this->pipelines->opens($organization, $company->getRole(), $passed, $stage)) {
+            return;
+        }
+        $next = $this->pipelines->upcoming($organization, $company->getRole(), $passed);
+
+        throw new InvalidArgumentException('Stages go in order' . ($next === null ? '' : ': the next one is ' . $this->pipelines->title($organization, $company->getRole(), $next)));
     }
 
     public function agree(User $admin, string $id, string $text): string

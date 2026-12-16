@@ -18,7 +18,7 @@
     <RoleCoverage />
 
     <div v-if="managers.length" class="managers__grid">
-      <ManagerCard v-for="manager in managers" :key="manager.email" :manager="manager" :now="now" @toggle="toggleRole" @remove="remove" />
+      <ManagerCard v-for="manager in managers" :key="manager.email" :manager="manager" :now="now" @toggle="toggleRole" @remove="remove" @head="setHead" />
     </div>
     <UiEmpty v-else icon="mdi-account-group-outline" title="No managers yet" text="Add the first manager and give them a role.">
       <UiButton icon="mdi-account-plus-outline" @click="adding = true">Add manager</UiButton>
@@ -77,6 +77,12 @@ async function toggleRole(manager: DeskManager, role: ManagerRole): Promise<void
   const roles = had ? manager.roles.filter((item) => item !== role) : [...manager.roles, role]
   if (!await attempt(() => desk.saveManager(manager.id, manager.name, roles), 'The roles are not changed')) return
   showToast(`${manager.name}: ${roles.map((item) => roleInfo(item).title).join(', ') || 'no roles'}`)
+}
+
+async function setHead(manager: DeskManager, headId: string): Promise<void> {
+  if (!await attempt(() => desk.saveManager(manager.id, manager.name, manager.roles, headId), 'The head is not changed')) return
+  const head = managers.value.find((item) => item.id === headId)
+  showToast(head ? `${head.name} now sees the tasks of ${manager.name}` : `${manager.name} has no head now`)
 }
 
 async function add(name: string, email: string, roles: ManagerRole[]): Promise<void> {

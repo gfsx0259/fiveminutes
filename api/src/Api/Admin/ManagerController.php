@@ -31,7 +31,7 @@ final readonly class ManagerController
     public function change(ManagerChangeForm $form): ResponseInterface
     {
         return $this->answers->run(function (User $admin) use ($form): ?string {
-            $this->managers->update($admin, $this->id(), $form->name, $form->roles);
+            $this->managers->update($admin, $this->id(), $form->name, $form->roles, $form->head);
 
             return null;
         });

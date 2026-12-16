@@ -127,6 +127,7 @@ return [
         Route::post('/admin/stock/remove-old')->action([MarketController::class, 'adminStockRemoveOld'])->name('admin-stock-remove-old'),
         ...require __DIR__ . '/routes/clients.php',
         ...require __DIR__ . '/routes/control.php',
+        ...require __DIR__ . '/routes/tasks.php',
         ...require __DIR__ . '/routes/reads.php',
         ...require __DIR__ . '/routes/money.php',
         ...require __DIR__ . '/routes/account.php',

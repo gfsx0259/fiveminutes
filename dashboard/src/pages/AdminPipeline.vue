@@ -60,6 +60,7 @@
         :dragging-key="draggingKey"
         :filtered="filtersOn"
         :single="mobile"
+        :closed="closedFor(column.stage.id)"
         :touch="mobile"
         :manager-label="managerLabel"
         :manager-full="managerFull"
@@ -98,7 +99,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ROLE_PLURAL, ROLE_TITLE, type AccountRole, type DeskProspect, type DeskStage } from '@/desk'
+import { ROLE_PLURAL, ROLE_TITLE, stageOpens, type AccountRole, type DeskProspect, type DeskStage } from '@/desk'
 import { attempt } from '@/components/admin/attempt'
 import AddCompanyDialog, { type AddedCompany } from '@/components/admin/accounts/AddCompanyDialog.vue'
 import CreateOwnerDialog from '@/components/admin/pipeline/CreateOwnerDialog.vue'
@@ -252,8 +253,14 @@ function move(card: PipelineCard, stageId: string): void {
   stageMove.request({ id: card.id, name: card.name, role: card.role, stage: card.stage }, stageId)
 }
 
+const dragged = computed(() => cards.value.find((item) => item.key === draggingKey.value) ?? null)
+
+function closedFor(stageId: string): boolean {
+  return dragged.value !== null && !stageOpens(stages.value, dragged.value.passed, stageId)
+}
+
 function drop(stageId: string): void {
-  const card = cards.value.find((item) => item.key === draggingKey.value)
+  const card = dragged.value
   draggingKey.value = null
   if (card) move(card, stageId)
 }

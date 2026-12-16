@@ -1,7 +1,7 @@
 <template>
   <article class="manager-card">
     <header class="manager-card__head">
-      <span class="manager-card__avatar" aria-hidden="true">{{ initials(manager.name) }}</span>
+      <span class="manager-card__avatar" :class="{ 'manager-card__avatar--online': manager.online }" :title="manager.online ? 'Online' : 'Offline'">{{ initials(manager.name) }}</span>
       <div class="manager-card__who">
         <strong>{{ manager.name }}</strong>
         <small>{{ manager.email }}</small>
@@ -12,6 +12,10 @@
 
     <RoleChips :model-value="manager.roles" @toggle="emit('toggle', manager, $event)" />
     <p v-if="manager.roles.length === 0" class="manager-card__warn"><v-icon icon="mdi-alert-outline" size="15" />No roles: this person gets no work.</p>
+
+    <UiLabeledField v-if="manager.status !== 'invited'" label="Head: also sees their tasks">
+      <UiSelect :model-value="manager.headId" :items="heads" placeholder="Admins with every role" empty-label="Admins with every role" clearable @update:model-value="emit('head', manager, $event ?? '')" />
+    </UiLabeledField>
 
     <section class="manager-card__block">
       <h3>
@@ -51,6 +55,8 @@ import AccountLink from '@/components/admin/AccountLink.vue'
 import RoleChips from '@/components/admin/managers/RoleChips.vue'
 import { agoText, assignedTo, initials, lastActionOf, workOf } from '@/components/admin/managers/managersModel'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
+import UiLabeledField from '@/components/ui/UiLabeledField.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import { useDeskStore } from '@/stores/desk'
 import { useSessionStore } from '@/stores/session'
 
@@ -62,6 +68,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggle: [manager: DeskManager, role: ManagerRole]
   remove: [manager: DeskManager]
+  head: [manager: DeskManager, headId: string]
 }>()
 
 const desk = useDeskStore()
@@ -69,6 +76,9 @@ const session = useSessionStore()
 const me = computed(() => session.payload?.user?.email ?? '')
 const mine = computed(() => assignedTo(desk.world, props.manager))
 const work = computed(() => workOf(desk.world, props.manager, props.now))
+const heads = computed(() => desk.world.managers
+  .filter((item) => item.status !== 'invited' && item.id !== props.manager.id)
+  .map((item) => ({ title: item.name, value: item.id })))
 const last = computed(() => lastActionOf(desk.world, props.manager))
 </script>
 
@@ -103,6 +113,10 @@ const last = computed(() => lastActionOf(desk.world, props.manager))
   height: 42px;
   justify-content: center;
   width: 42px;
+}
+
+.manager-card__avatar--online {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--success-strong);
 }
 
 .manager-card__state {

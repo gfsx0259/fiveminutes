@@ -24,6 +24,7 @@ use App\Command\DevStockCommand;
 use App\Command\DevTeamCommand;
 use App\Command\OfferDayCloseCommand;
 use App\Command\OrderDayCloseCommand;
+use App\Command\DeskTasksCommand;
 use App\Command\TeamBudgetAlertsCommand;
 use App\Command\UserCompanyCommand;
 use App\Command\WipePipelineCommand;
@@ -50,6 +51,7 @@ return [
             'order:pool' => OrderPoolCommand::class,
             'queue:failed' => FailedMessagesCommand::class,
             'team:budget-alerts' => TeamBudgetAlertsCommand::class,
+            'desk:tasks' => DeskTasksCommand::class,
             'dev:org' => DevOrgCommand::class,
             'dev:orders-health' => DevOrdersHealthDemoCommand::class,
             'dev:seed' => DevSeedCommand::class,

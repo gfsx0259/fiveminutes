@@ -1,9 +1,9 @@
 <template>
   <section
     class="pcol"
-    :class="{ 'pcol--over': over, 'pcol--single': single }"
+    :class="{ 'pcol--over': over, 'pcol--single': single, 'pcol--closed': closed }"
     :aria-label="column.stage.title"
-    @dragover.prevent="onOver"
+    @dragover="onOver"
     @dragleave="onLeave"
     @drop.prevent="onDrop"
   >
@@ -63,6 +63,7 @@ const props = defineProps<{
   draggingKey: string | null
   filtered: boolean
   single: boolean
+  closed: boolean
   touch: boolean
   managerLabel: (email: string) => string
   managerFull: (email: string) => string
@@ -83,7 +84,9 @@ const emptyText = computed(() => (props.column.stage.id === STOPPED_STAGE
   ? 'Good news: nobody has stopped.'
   : 'Drag a card here or use Move to in the card menu.'))
 
-function onOver(): void {
+function onOver(event: DragEvent): void {
+  if (props.closed) return
+  event.preventDefault()
   if (props.draggingKey) over.value = true
 }
 
@@ -122,6 +125,10 @@ function onDrop(): void {
 .pcol--over {
   background: var(--lm-lavender);
   border-color: var(--lm-primary);
+}
+
+.pcol--closed {
+  opacity: 0.45;
 }
 
 .pcol__head {

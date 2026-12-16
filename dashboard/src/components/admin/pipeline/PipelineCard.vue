@@ -65,7 +65,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DeskStage } from '@/desk'
+import { stageOpens, type DeskStage } from '@/desk'
 import UiActionMenu, { type UiActionMenuItem } from '@/components/ui/UiActionMenu.vue'
 import { ago, daysIn, ROLE_TERMS, STOPPED_STAGE, type PipelineCard } from '@/components/admin/pipeline/pipelineModel'
 
@@ -99,7 +99,7 @@ const hintTitle = computed(() => props.stages.find((stage) => stage.id === hint.
 
 const menu = computed((): UiActionMenuItem[] => [
   { id: 'open', title: props.card.kind === 'account' ? 'Open company card' : 'Open details', icon: 'mdi-open-in-new' },
-  ...props.stages.filter((stage) => stage.id !== props.stage.id).map((stage) => ({ id: `move:${stage.id}`, title: `Move to ${stage.title}`, icon: 'mdi-arrow-right-bold-outline' })),
+  ...props.stages.filter((stage) => stage.id !== props.stage.id).map((stage) => ({ id: `move:${stage.id}`, title: `Move to ${stage.title}`, icon: 'mdi-arrow-right-bold-outline', disabled: !stageOpens(props.stages, props.card.passed, stage.id) })),
 ])
 
 function onMenu(id: string): void {

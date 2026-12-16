@@ -29,6 +29,7 @@ import AdminAccounts from '@/pages/AdminAccounts.vue'
 import AdminActivity from '@/pages/AdminActivity.vue'
 import AdminApprovals from '@/pages/AdminApprovals.vue'
 import AdminManagers from '@/pages/AdminManagers.vue'
+import AdminTasks from '@/pages/AdminTasks.vue'
 import AdminPipeline from '@/pages/AdminPipeline.vue'
 import AdminWallets from '@/pages/AdminWallets.vue'
 import AdminDeliveries from '@/pages/AdminDeliveries.vue'
@@ -53,6 +54,7 @@ const adminRoutes: RouteRecordRaw[] = [
   { path: '/approvals', component: AdminApprovals, beforeEnter: adminOnly },
   { path: '/wallets', component: AdminWallets, beforeEnter: adminOnly },
   { path: '/managers', component: AdminManagers, beforeEnter: adminOnly },
+  { path: '/tasks', component: AdminTasks, beforeEnter: adminOnly },
   { path: '/warehouse', component: AdminStock, beforeEnter: adminOnly },
   { path: '/deliveries', component: AdminDeliveries, beforeEnter: adminOnly },
   { path: '/ledger', component: AdminLedger, beforeEnter: adminOnly },

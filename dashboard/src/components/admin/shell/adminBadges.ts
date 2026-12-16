@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
 import { pendingApprovals, type DeskWorld } from '@/desk'
+import { openTasks } from '@/components/admin/tasks/taskModel'
 import { daysIn } from '@/components/admin/pipeline/pipelineModel'
 import { useDeskStore } from '@/stores/desk'
 
@@ -34,6 +35,8 @@ export function useAdminBadges(enabled: ComputedRef<boolean>): ComputedRef<Recor
     if (!enabled.value) return {}
     const world = useDeskStore().world
     const badges: Record<string, NavBadge> = {}
+    const tasks = openTasks(world).filter((task) => task.mine)
+    if (tasks.length > 0) badges['/tasks'] = { count: tasks.length, tone: tasks.some((task) => task.severity === 'danger') ? 'danger' : 'warning', label: `${plural(tasks.length, 'task', 'tasks')} on you` }
     const approvals = pendingApprovals(world).total
     if (approvals > 0) badges['/approvals'] = { count: approvals, tone: 'warning', label: `${plural(approvals, 'item', 'items')} waiting for a decision` }
     const stuck = stuckCompanies(world, Date.now())

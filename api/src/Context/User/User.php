@@ -11,6 +11,7 @@ use App\Value\Email;
 use App\Value\Money;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
+use DateTimeImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
 use JsonException;
@@ -33,6 +34,12 @@ class User
     /** @var list<string>|null */
     #[Column(type: 'jsonb', name: 'admin_roles', nullable: true, typecast: 'json')]
     private ?array $adminRoles = null;
+
+    #[Column(type: 'uuid', name: 'head_id', nullable: true)]
+    private ?string $headId = null;
+
+    #[Column(type: 'datetime', name: 'seen_at', nullable: true, typecast: 'datetime')]
+    private ?DateTimeInterface $seenAt = null;
 
     public function __construct(
         #[Column(type: 'uuid', primary: true)]
@@ -139,6 +146,32 @@ class User
     {
         $this->adminRoles = array_map(static fn (AdminRole $role): string => $role->value, $roles);
         $this->updatedAt = $clock->now();
+    }
+
+    public function getHeadId(): ?string
+    {
+        return $this->headId;
+    }
+
+    public function putUnder(?User $head, Clock $clock): void
+    {
+        $this->headId = $head?->getId();
+        $this->updatedAt = $clock->now();
+    }
+
+    public function seen(DateTimeImmutable $now): bool
+    {
+        if ($this->seenAt !== null && $this->seenAt > $now->modify('-1 minute')) {
+            return false;
+        }
+        $this->seenAt = $now;
+
+        return true;
+    }
+
+    public function isOnline(DateTimeImmutable $now): bool
+    {
+        return $this->seenAt !== null && $this->seenAt > $now->modify('-5 minutes');
     }
 
     public function apiKey(): ?string

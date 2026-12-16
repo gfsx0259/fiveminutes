@@ -143,6 +143,39 @@ export interface DeskManager {
   name: string
   roles: ManagerRole[]
   status: 'active' | 'invited'
+  headId: string | null
+  online: boolean
+}
+
+export type TaskKind = 'crm_failing' | 'low_balance' | 'funds_request' | 'cap_request' | 'wallet_request' | 'overlap' | 'silent' | 'stuck_stage' | 'failed_messages'
+export type TaskStatus = 'new' | 'taken' | 'done'
+
+export interface DeskTask {
+  id: string
+  kind: TaskKind
+  role: ManagerRole
+  status: TaskStatus
+  severity: 'danger' | 'warning'
+  title: string
+  detail: string
+  path: string
+  accountId: string | null
+  accountLabel: string
+  mine: boolean
+  assignee: string
+  createdAt: number
+  assignedAt: number
+  takenAt: number | null
+  doneAt: number | null
+  doneBy: string | null
+  note: string
+}
+
+export interface DeskOverlapLink {
+  kind: DeskOverlap['kind']
+  value: string
+  firstId: string
+  secondId: string
 }
 
 export type ManagerRole = 'accounts' | 'money' | 'fraud' | 'presets'
@@ -304,7 +337,6 @@ export interface DeskFailedMessage {
 
 export interface DeskWorld {
   now: number
-  ownDomain: string
   horizonMinutes: number
   accounts: DeskAccount[]
   days: DeskDay[]
@@ -315,7 +347,9 @@ export interface DeskWorld {
   prospects: DeskProspect[]
   pipelines: Record<AccountRole, DeskStage[]>
   managers: DeskManager[]
+  overlaps: DeskOverlapLink[]
   checks: DeskCheck[]
+  tasks: DeskTask[]
   failed: DeskFailedMessage[]
 }
 
@@ -337,7 +371,7 @@ export const SHELF_HORIZON_MINUTES = 2880
 export const DEFAULT_MARKUP = 10
 export const VERTICALS = verticals.map((item) => item.title)
 
-const DESK_PAGES = new Set(['/dashboard', '/companies', '/pipeline', '/approvals', '/wallets', '/managers', '/warehouse', '/deliveries', '/ledger', '/activity'])
+const DESK_PAGES = new Set(['/dashboard', '/companies', '/pipeline', '/approvals', '/wallets', '/managers', '/tasks', '/warehouse', '/deliveries', '/ledger', '/activity'])
 
 export function isDeskPage(path: string): boolean {
   return DESK_PAGES.has(path)
@@ -369,23 +403,11 @@ export function accountExtras(): Pick<DeskAccount, 'stage' | 'stageSince' | 'man
   return { stage: 'active', stageSince: 0, manager: '', invitedBy: '', telegram: '', ips: [], wallets: [], agreements: [], caps: [], stageHistory: [] }
 }
 
-const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'mail.ru', 'yandex.ru', 'gmx.com'])
-
-export function overlapsOf(world: DeskWorld, account: DeskAccount): DeskOverlap[] {
-  const found: DeskOverlap[] = []
-  const domain = account.email.split('@')[1] ?? ''
-  for (const other of world.accounts) {
-    if (other.id === account.id) continue
-    for (const wallet of account.wallets) {
-      if (other.wallets.some((item) => item.address === wallet.address)) found.push({ kind: 'wallet', value: wallet.address, otherId: other.id })
-    }
-    if (account.telegram && other.telegram === account.telegram) found.push({ kind: 'telegram', value: account.telegram, otherId: other.id })
-    for (const ip of account.ips) {
-      if (other.ips.includes(ip)) found.push({ kind: 'ip', value: ip, otherId: other.id })
-    }
-    if (domain && domain !== world.ownDomain && !PUBLIC_DOMAINS.has(domain) && other.email.split('@')[1] === domain) found.push({ kind: 'domain', value: domain, otherId: other.id })
-  }
-  return found
+export function overlapsOf(world: DeskWorld, account: Pick<DeskAccount, 'id'>): DeskOverlap[] {
+  return world.overlaps
+    .filter((link) => link.firstId === account.id || link.secondId === account.id)
+    .map((link) => ({ kind: link.kind, value: link.value, otherId: link.firstId === account.id ? link.secondId : link.firstId }))
+    .filter((overlap) => world.accounts.some((other) => other.id === overlap.otherId))
 }
 
 export function checkKey(first: string, second: string): string {
@@ -446,8 +468,36 @@ export interface StageHint {
   reason: string
 }
 
+function stageOrder(stages: DeskStage[]): string[] {
+  return stages.map((stage) => stage.id).filter((id) => id !== 'stalled')
+}
+
+function stageReached(order: string[], passed: string[]): number {
+  return Math.max(-1, ...passed.map((id) => order.indexOf(id)))
+}
+
+export function stageOpens(stages: DeskStage[], passed: string[], target: string): boolean {
+  if (target === 'stalled') return true
+  const order = stageOrder(stages)
+  const at = order.indexOf(target)
+  return at >= 0 && at <= stageReached(order, passed) + 1
+}
+
+export function upcomingStage(stages: DeskStage[], passed: string[]): DeskStage | null {
+  const order = stageOrder(stages)
+  const id = order[stageReached(order, passed) + 1]
+  return stages.find((stage) => stage.id === id) ?? null
+}
+
+export function passedStages(account: Pick<DeskAccount, 'stage' | 'stageHistory'>): string[] {
+  return [account.stage, ...account.stageHistory.map((move) => move.stage)]
+}
+
 export function stageHint(world: DeskWorld, account: DeskAccount): StageHint | null {
   if (account.status !== 'active') return null
+  const passed = passedStages(account)
+  const stages = world.pipelines[account.role]
+  const onward = stageOpens(stages, passed, 'active') ? 'active' : upcomingStage(stages, passed)?.id ?? 'active'
   const today = startOfDay(world.now)
   const week = daysOf(world, today - 6 * DAY, world.now + 1, account.id)
   const busy = week.filter((day) => day.sold > 0 || day.leads > 0).length
@@ -455,8 +505,8 @@ export function stageHint(world: DeskWorld, account: DeskAccount): StageHint | n
     ? account.api?.lastLeadAt !== null && account.api?.lastLeadAt !== undefined && world.now - account.api.lastLeadAt < DAY
     : week.some((day) => day.day >= today - DAY && day.sold > 0)
   const verb = account.role === 'partner' ? 'Bought' : 'Sent'
-  if (['invited', 'integration', 'api', 'first_order', 'first_traffic', 'kyc'].includes(account.stage) && busy >= 5) return { stage: 'active', reason: `${verb} leads on ${busy} of the last 7 days` }
-  if (account.stage === 'stalled' && recent) return { stage: 'active', reason: `${verb} leads again` }
+  if (['invited', 'integration', 'api', 'first_order', 'first_traffic', 'kyc'].includes(account.stage) && busy >= 5) return { stage: onward, reason: `${verb} leads on ${busy} of the last 7 days` }
+  if (account.stage === 'stalled' && recent) return { stage: onward, reason: `${verb} leads again` }
   if (account.stage === 'active' && !recent && busy > 0) return { stage: 'stalled', reason: `No ${account.role === 'partner' ? 'purchases' : 'leads'} for over a day` }
   return null
 }
@@ -582,7 +632,6 @@ export function shelfZoneOf(ageMinutes: number, zones: DeskShelfZone[] = SHELF_Z
 export function emptyWorld(now: number): DeskWorld {
   return {
     now,
-    ownDomain: '',
     horizonMinutes: SHELF_HORIZON_MINUTES,
     accounts: [],
     days: [],
@@ -596,7 +645,9 @@ export function emptyWorld(now: number): DeskWorld {
       buyer: DEFAULT_PIPELINES.buyer.map((stage) => ({ ...stage })),
     },
     managers: [],
+    overlaps: [],
     checks: [],
+    tasks: [],
     failed: [],
   }
 }

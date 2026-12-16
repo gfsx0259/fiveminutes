@@ -105,6 +105,7 @@ const admin: NavSection[] = [
   {
     title: 'Control',
     pages: [
+      { title: 'Tasks', to: '/tasks', icon: 'mdi-checkbox-marked-circle-outline', note: '' },
       { title: 'Approvals', to: '/approvals', icon: 'mdi-shield-check-outline', note: '' },
       { title: 'Wallets', to: '/wallets', icon: 'mdi-wallet-outline', note: '' },
       { title: 'Activity', to: '/activity', icon: 'mdi-history', note: '' },
