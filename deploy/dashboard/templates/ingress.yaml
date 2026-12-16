@@ -1,0 +1,37 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: dashboard-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: dashboard
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: 'HostRegexp(`^(admin|partner|buyer)\..+$`) || Host(`owner.rider.io`)'
+      kind: Rule
+      services:
+        - name: dashboard
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: dashboard-http
+spec:
+  entryPoints: [web]
+  routes:
+    - match: 'HostRegexp(`^(admin|partner|buyer)\..+$`) || Host(`owner.rider.io`)'
+      kind: Rule
+      middlewares:
+        - name: dashboard-https
+      services:
+        - name: dashboard
+          port: 80

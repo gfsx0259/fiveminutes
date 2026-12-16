@@ -1,0 +1,8 @@
+secretName: rider-env
+imagePullPolicy: IfNotPresent
+
+images:
+  kratos: oryd/kratos:v25.4.0
+  kratosUi:
+    repository: ghcr.io/gfsx0259/fiveminutes/kratos-ui
+    tag: main

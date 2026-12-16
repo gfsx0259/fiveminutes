@@ -1,0 +1,113 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-general
+spec:
+  rateLimit:
+    average: 100
+    period: 1s
+    burst: 300
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-lead
+spec:
+  rateLimit:
+    average: 20
+    period: 1s
+    burst: 100
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-import
+spec:
+  rateLimit:
+    average: 30
+    period: 1m
+    burst: 10
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-hook
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+      - ::1/128
+      - 172.16.0.0/12
+      - 10.42.0.0/16
+      - 10.43.0.0/16
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: api
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: 'HostRegexp(`^api\..+$`) && Path(`/user/registration`)'
+      priority: 300
+      kind: Rule
+      middlewares:
+        - name: api-hook
+      services:
+        - name: rider-api
+          port: 80
+    - match: 'HostRegexp(`^api\..+$`) && Method(`POST`) && Path(`/v1/lead`)'
+      priority: 200
+      kind: Rule
+      middlewares:
+        - name: api-lead
+      services:
+        - name: rider-api
+          port: 80
+    - match: 'HostRegexp(`^api\..+$`) && Path(`/v1/leads/csv`)'
+      priority: 200
+      kind: Rule
+      middlewares:
+        - name: api-import
+      services:
+        - name: rider-api
+          port: 80
+    - match: 'HostRegexp(`^api\..+$`) && (ClientIP(`127.0.0.1/32`) || ClientIP(`10.42.0.0/16`) || ClientIP(`10.43.0.0/16`) || ClientIP(`172.16.0.0/12`))'
+      priority: 1000
+      kind: Rule
+      services:
+        - name: rider-api
+          port: 80
+    - match: 'HostRegexp(`^api\..+$`)'
+      priority: 10
+      kind: Rule
+      middlewares:
+        - name: api-general
+      services:
+        - name: rider-api
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: api-http
+spec:
+  entryPoints: [web]
+  routes:
+    - match: 'HostRegexp(`^api\..+$`)'
+      kind: Rule
+      middlewares:
+        - name: api-https
+      services:
+        - name: rider-api
+          port: 80

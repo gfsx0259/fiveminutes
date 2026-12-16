@@ -3,32 +3,71 @@ name: images
 on:
   push:
     branches: [main]
+    paths:
+      - "apps/**"
+      - ".github/workflows/images.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: set
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            files=$(git ls-files apps)
+          else
+            before="${{ github.event.before }}"
+            if [ "$before" = "0000000000000000000000000000000000000000" ]; then
+              files=$(git ls-files apps)
+            else
+              files=$(git diff --name-only "$before" "${{ github.sha }}")
+            fi
+          fi
+          python3 - "$files" <<'PY'
+          import json, os, sys
+          files = sys.argv[1].splitlines()
+          catalog = [
+              ("api", "apps/api/", "apps/api", "apps/api/Dockerfile", "prod", "deploy/envs/dev/images/api.yaml", "api"),
+              ("dashboard", "apps/dashboard/", "apps/dashboard", "apps/dashboard/Dockerfile", "runner", "deploy/envs/dev/images/dashboard.yaml", "dashboard"),
+              ("kratos-ui", "apps/kratos/", "apps/kratos/elements", "apps/kratos/elements/Dockerfile", "runner", "deploy/envs/dev/images/kratos.yaml", "kratosUi"),
+          ]
+          include = []
+          for name, prefix, context, dockerfile, target, tag_file, tag_key in catalog:
+              if any(path == prefix[:-1] or path.startswith(prefix) for path in files):
+                  include.append({
+                      "name": name,
+                      "context": context,
+                      "file": dockerfile,
+                      "target": target,
+                      "tagFile": tag_file,
+                      "tagKey": tag_key,
+                  })
+          payload = json.dumps({"include": include}, separators=(",", ":"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + payload + "\n")
+          print(payload)
+          PY
+
   build:
+    needs: changes
+    if: needs.changes.outputs.matrix != '{"include":[]}'
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: api
-            context: apps/api
-            file: apps/api/Dockerfile
-            target: prod
-          - name: dashboard
-            context: apps/dashboard
-            file: apps/dashboard/Dockerfile
-            target: runner
-          - name: kratos-ui
-            context: apps/kratos/elements
-            file: apps/kratos/elements/Dockerfile
-            target: runner
+      matrix: ${{ fromJson(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,3 +93,43 @@ jobs:
           tags: |
             ghcr.io/${{ steps.repo.outputs.name }}/${{ matrix.name }}:${{ github.sha }}
             ghcr.io/${{ steps.repo.outputs.name }}/${{ matrix.name }}:main
+
+  publish:
+    needs: [changes, build]
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Write the tags of the images this run built
+        env:
+          MATRIX: ${{ needs.changes.outputs.matrix }}
+          SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          matrix = json.loads(os.environ["MATRIX"])
+          sha = os.environ["SHA"]
+          for item in matrix["include"]:
+              path = Path(item["tagFile"])
+              path.write_text(
+                  "images:\n"
+                  f"  {item['tagKey']}:\n"
+                  f"    tag: {sha}\n"
+              )
+              print(f"{path} -> {sha}")
+          PY
+
+      - name: Commit the tags
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/envs/dev/images
+          git diff --cached --quiet && exit 0
+          git commit -m "Roll the images built from ${GITHUB_SHA}."
+          git pull --rebase origin main
+          git push origin main

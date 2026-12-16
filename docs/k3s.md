@@ -65,25 +65,31 @@ GitHub Actions собирает образы, кладёт их в GHCR и за�
 Чарты и values лежат здесь же, не в отдельном репозитории и не в `local`. `local` остаётся compose для ноутбука. На стенде в compose остаётся только инфра: Postgres приложения, Postgres Kratos, Redis, ClickHouse, Kafka, ZooKeeper, Mailpit. API, воркеры, кабинет, Kratos и экран входа катятся в кластер. Контейнеры инфры не останавливаем.
 
 ```text
-deploy/rider/                 чарт всего релиза: API, воркеры, CronJob, кабинет, Kratos, Ingress
-deploy/rider/values.yaml      общее, без секретов и без тегов
-deploy/envs/dev/values.yaml   текущий кластер: хосты LeadMarket, апексы
-deploy/envs/dev/images.yaml   только три SHA. Этот файл переписывает Actions
+deploy/api/                         HTTP, воркеры, CronJob
+deploy/dashboard/                   кабинет
+deploy/kratos/                      Kratos и экран входа
+deploy/envs/dev/values.yaml         адрес инфры для API
+deploy/envs/dev/images/api.yaml     SHA образа API. Переписывает Actions
+deploy/envs/dev/images/dashboard.yaml
+deploy/envs/dev/images/kratos.yaml  SHA экрана входа. Сам Kratos — oryd/kratos, не наш образ
+deploy/argocd/api.yaml
+deploy/argocd/dashboard.yaml
+deploy/argocd/kratos.yaml
 ```
 
-Сейчас окружение одно, `dev`: тот кластер, который поднимаем рядом с compose. Отдельный `stage` не заводим. Если позже появится настоящий прод, а этот кластер останется стендом, рядом кладётся `deploy/envs/prod/` с теми же двумя файлами и второе Application в Argo. Чарт тот же. Пока этой пары нет, второй файл не создаём.
+Три Application, у каждого свой синк. Воркеры живут в приложении `api`: у них тот же образ, и новый SHA катит HTTP и воркеры вместе. Правка кабинета меняет только `images/dashboard.yaml`, и Argo перезапускает только `dashboard`.
 
-Один чарт на релиз, потому что воркеры берут тот же образ, что и API, а Ingress и Kratos выкладываются вместе с ним. Argo Application смотрит на `deploy/rider` и подключает `values.yaml` и `images.yaml` своего окружения.
+Сейчас окружение одно, `dev`. Отдельный `stage` не заводим. Если позже появится настоящий прод, а этот кластер останется стендом, рядом кладётся `deploy/envs/prod/` и второе Application на каждый чарт. Пока этой пары нет, второй файл не создаём.
 
-Секреты в git не пишем. Чарт читает уже существующий в кластере Secret.
+Секреты в git не пишем. Чарты читают уже существующий в кластере Secret.
 
-После успешной сборки workflow ставит три SHA в `deploy/envs/dev/images.yaml` и коммитит. Argo видит коммит и синкает. Тег `main` не используем как единственную метку. Коммит с тегами не должен снова запускать сборку образов, иначе получится петля. Workflow собирает только при изменении `apps/` и самого workflow. Когда появится прод, тот же workflow допишет SHA и в `deploy/envs/prod/images.yaml`.
+После сборки workflow записывает SHA только тех образов, чей каталог в `apps/` изменился, и коммитит эти файлы. Коммит с тегами не запускает сборку снова: workflow смотрит на `apps/` и на себя. Тег `main` не используем как единственную метку.
 
 Пакеты GHCR для приватного репозитория закрытые. Кластеру нужен `imagePullSecret` с правом чтения. Токен на запись пакетов из Actions не нужен: хватает `GITHUB_TOKEN` этого репозитория.
 
 ## Образы
 
-Workflow `.github/workflows/images.yml` на `main` и по ручному запуску собирает три образа. Теги: SHA коммита и `main`.
+Workflow `.github/workflows/images.yml` на `main` собирает только тот образ, чей каталог изменился. Ручной запуск собирает все три. Теги: SHA коммита и `main`.
 
 | Образ | Контекст | Имя |
 |---|---|---|
@@ -187,7 +193,7 @@ ssh root@HOST 'bash -s' < local/scripts/provision-k3s.sh
 4. Ставится Argo CD (`local/scripts/install-argocd.sh`). UI: `https://argo.chase.io`.
 5. Секреты стенда кладутся в кластер скриптом `local/scripts/stage-cluster-secrets.sh`. В git их нет.
 6. Контейнеры приложений останавливаются (`docker stop`, без удаления). Postgres, Redis, ClickHouse, Kafka, ZooKeeper, Mailpit и Postgres Kratos остаются.
-7. Argo CD синкает `deploy/argocd/application.yaml`: чарт `deploy/rider` и values `deploy/envs/dev`. Поды ходят в compose-инфру по `10.42.0.1`.
+7. Argo CD синкает три приложения из `deploy/argocd/`: `api`, `dashboard`, `kratos`. Поды ходят в compose-инфру по `10.42.0.1`.
 8. Если кластер не отвечает, остановленные контейнеры запускаются снова (`docker start`). `down -v` не делаем.
 
 Пока воркеры живут и в compose, и в кластере, они читают одну группу Kafka и одну базу. Сообщения разойдутся пополам, почасовые задачи спишут и протухнут дважды. Старые воркеры гасятся до старта новых.

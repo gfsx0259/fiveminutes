@@ -1,18 +1,17 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: rider
+  name: dashboard
   namespace: argocd
 spec:
   project: default
   sources:
     - repoURL: git@github.com:gfsx0259/fiveminutes.git
       targetRevision: main
-      path: deploy/rider
+      path: deploy/dashboard
       helm:
         valueFiles:
-          - $values/deploy/envs/dev/values.yaml
-          - $values/deploy/envs/dev/images.yaml
+          - $values/deploy/envs/dev/images/dashboard.yaml
     - repoURL: git@github.com:gfsx0259/fiveminutes.git
       targetRevision: main
       ref: values

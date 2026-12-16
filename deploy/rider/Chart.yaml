@@ -1,6 +1,0 @@
-apiVersion: v2
-name: rider
-description: API, workers, dashboard, Kratos and the login UI
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

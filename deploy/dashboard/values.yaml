@@ -1,0 +1,6 @@
+imagePullPolicy: IfNotPresent
+
+images:
+  dashboard:
+    repository: ghcr.io/gfsx0259/fiveminutes/dashboard
+    tag: main

@@ -1,0 +1,92 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: id-general
+spec:
+  rateLimit:
+    average: 100
+    period: 1s
+    burst: 300
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: id-submit
+spec:
+  rateLimit:
+    average: 30
+    period: 1m
+    burst: 30
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: id-flow
+spec:
+  rateLimit:
+    average: 120
+    period: 1m
+    burst: 60
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: id-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: id
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: 'HostRegexp(`^id\..+$`) && Method(`POST`) && (PathPrefix(`/self-service/login`) || PathPrefix(`/self-service/registration`) || PathPrefix(`/self-service/recovery`) || PathPrefix(`/self-service/verification`))'
+      priority: 200
+      kind: Rule
+      middlewares:
+        - name: id-submit
+      services:
+        - name: rider-kratos
+          port: 4433
+    - match: 'HostRegexp(`^id\..+$`) && Method(`GET`) && (PathPrefix(`/self-service/login`) || PathPrefix(`/self-service/registration`) || PathPrefix(`/self-service/recovery`) || PathPrefix(`/self-service/verification`))'
+      priority: 190
+      kind: Rule
+      middlewares:
+        - name: id-flow
+      services:
+        - name: rider-kratos
+          port: 4433
+    - match: 'HostRegexp(`^id\..+$`) && (PathPrefix(`/self-service`) || PathPrefix(`/sessions/whoami`))'
+      priority: 100
+      kind: Rule
+      services:
+        - name: rider-kratos
+          port: 4433
+    - match: 'HostRegexp(`^id\..+$`)'
+      priority: 10
+      kind: Rule
+      middlewares:
+        - name: id-general
+      services:
+        - name: kratos-ui
+          port: 3000
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: id-http
+spec:
+  entryPoints: [web]
+  routes:
+    - match: 'HostRegexp(`^id\..+$`)'
+      kind: Rule
+      middlewares:
+        - name: id-https
+      services:
+        - name: kratos-ui
+          port: 3000

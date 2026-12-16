@@ -1,5 +1,5 @@
-# Shared defaults. No passwords and no image tags.
 secretName: rider-env
+imagePullPolicy: IfNotPresent
 
 env:
   postgresHost: 10.42.0.1
@@ -17,15 +17,6 @@ images:
   api:
     repository: ghcr.io/gfsx0259/fiveminutes/api
     tag: main
-  dashboard:
-    repository: ghcr.io/gfsx0259/fiveminutes/dashboard
-    tag: main
-  kratosUi:
-    repository: ghcr.io/gfsx0259/fiveminutes/kratos-ui
-    tag: main
-  kratos: oryd/kratos:v25.4.0
-
-imagePullPolicy: IfNotPresent
 
 workers:
   - name: matcher
