@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Api\BlockedFailure;
 use App\Api\NotFoundMiddleware;
+use App\Api\RequestIdMiddleware;
 use App\Api\ValidationFailure;
 use App\Context\User\AccountBlockedException;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -31,6 +32,7 @@ return [
                 'class' => MiddlewareDispatcher::class,
                 'withMiddlewares()' => [
                     [
+                        RequestIdMiddleware::class,
                         static fn() => new ContentNegotiatorDataResponseMiddleware(
                             formatters: [
                                 'application/json' => new JsonFormatter(),
