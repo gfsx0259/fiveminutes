@@ -139,7 +139,6 @@ import { dollars } from '@/money'
 import { formatLeadMeta } from '@/metaFields'
 import { leadDisplayId, offerDisplayId, orderDisplayId } from '@/orderDisplay'
 import { HIDDEN_CONTACT, type CabinetLead } from '@/stores/leads'
-import { useMarketStore } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { computed, ref, watch } from 'vue'
 
@@ -160,7 +159,6 @@ interface DetailSection {
 }
 
 const session = useSessionStore()
-const market = useMarketStore()
 const role = computed(() => session.payload?.user?.role)
 
 const props = defineProps<{
@@ -184,38 +182,27 @@ watch(() => props.modelValue, (open) => {
   }
 })
 
+const grain = computed(() => props.lead?.order ?? null)
+
 const canRequest = computed(() => props.lead !== null
-  && canRequestAgain(props.lead, role.value, matchedOrder.value?.paymentModel, session.can('leads.manage')))
-
-const matchedOrder = computed(() => {
-  const orderId = props.lead?.orderId
-  if (!orderId) return null
-  return market.orders.find((order) => order.id === orderId) ?? null
-})
-
-const matchedPreset = computed(() => {
-  const order = matchedOrder.value
-  if (!order) return null
-  return market.presets.find((preset) => preset.id === order.presetId) ?? null
-})
+  && canRequestAgain(props.lead, role.value, grain.value?.paymentModel, session.can('leads.manage')))
 
 const presetValues = computed(() => {
   const lead = props.lead
-  const order = matchedOrder.value
-  const preset = matchedPreset.value
+  const order = grain.value
   if (!lead) {
     return null
   }
-  const vertical = order?.vertical || preset?.vertical || lead.vertical
   return {
-    vertical: vertical || '—',
-    country: order?.geo || preset?.country || '—',
-    trafficSource: order?.trafficSource || preset?.trafficSource || '—',
-    age: order?.age || preset?.age || '—',
-    gender: order?.gender || preset?.gender || '—',
-    paymentModel: order?.paymentModel || preset?.paymentModel || '—',
+    vertical: order?.vertical || lead.vertical || '—',
+    country: order?.geo || lead.country || '—',
+    trafficSource: order?.trafficSource || lead.trafficSource || '—',
+    age: order?.age || lead.age || '—',
+    gender: order?.gender || lead.gender || '—',
+    paymentModel: order?.paymentModel || '—',
     priceCents: order?.priceCents ?? lead.priceCents,
     orderDisplay: order ? orderDisplayId(order.id) : '—',
+    presetId: order?.presetId || lead.presetId || '',
   }
 })
 
@@ -381,7 +368,7 @@ function rowValue(row: DetailRow): string {
     const preset = presetValues.value
     if (!preset || !row.field) return '—'
     if (row.field === 'offerId') {
-      const id = matchedPreset.value?.id
+      const id = preset.presetId
       return id ? offerDisplayId(id) : '—'
     }
     if (row.field === 'trafficSource') return trafficLabel(preset.trafficSource)
@@ -443,8 +430,8 @@ function rowCopyValue(row: DetailRow): string | null {
   if (row.field === 'orderId' && lead?.orderId) {
     return lead.orderId
   }
-  if (row.field === 'offerId' && matchedPreset.value) {
-    return matchedPreset.value.id
+  if (row.field === 'offerId' && presetValues.value?.presetId) {
+    return presetValues.value.presetId
   }
   if (row.field === 'priceCents') {
     if (row.source === 'preset') {

@@ -249,6 +249,8 @@ const props = defineProps<{
   initialVolume?: number | null
   initialPriceDollars?: number | null
   initialServiceOn?: string | null
+  /** Orders page reloads its own filtered list. Other screens keep the full reload. */
+  reloadOrders?: boolean
 }>()
 
 export type OrderFormDraft = {
@@ -801,7 +803,7 @@ async function create(): Promise<void> {
       team_id: teamId.value ?? '',
       partner_id: isAdminOrder.value ? (partnerId.value ?? '') : '',
       meta: metaFromRows(metaRows.value),
-    })
+    }, props.reloadOrders !== false)
     showToast({
       title: 'Order created',
       lines: [

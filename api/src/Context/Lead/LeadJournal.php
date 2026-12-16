@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Context\Lead;
 
+use App\Context\Market\OrderRepository;
 use App\Context\Market\OrganizationMarkup;
+use App\Context\Market\PresetRepository;
 use App\Context\Market\SaleSplit;
 use App\Context\Team\Permission;
 use App\Context\Team\Seat;
@@ -28,6 +30,8 @@ final readonly class LeadJournal
         private LeadConversionNoteRepository $notes,
         private LeadPayouts $payouts,
         private PlacementRepository $placements,
+        private OrderRepository $orders,
+        private PresetRepository $presets,
     ) {}
 
     /**
@@ -81,7 +85,7 @@ final readonly class LeadJournal
             ? []
             : $this->payouts->ofLeads(array_map(static fn (Lead $lead): string => $lead->getUuid(), $leadList));
 
-        $page = ['leads' => $this->rows($seat, $leadList, $emails, $paid), 'total' => $total];
+        $page = ['leads' => $this->rows($seat, $leadList, $emails, $paid, $this->grains($organizationId, $leadList)), 'total' => $total];
         if ($user->getRole() === UserRole::Admin) {
             $page['reviewCount'] = $this->leads->listTotal(new LeadScope($organizationId), new LeadListQuery(review: true));
             $page['partners'] = $this->emailsOf($organizationId, UserRole::Partner);
@@ -187,11 +191,53 @@ final readonly class LeadJournal
 
     /**
      * @param list<Lead> $leadList
-     * @param array<string, string> $emails
-     * @param array<string, int> $paid
-     * @return list<array<string, mixed>>
+     * @return array<string, array<string, mixed>>
      */
-    private function rows(Seat $seat, array $leadList, array $emails, array $paid): array
+    private function grains(string $organizationId, array $leadList): array
+    {
+        $orderIds = [];
+        foreach ($leadList as $lead) {
+            $orderId = $lead->getOrderId();
+            if ($orderId !== null && $orderId !== '') {
+                $orderIds[$orderId] = $orderId;
+            }
+        }
+        if ($orderIds === []) {
+            return [];
+        }
+        $presetIds = [];
+        $orders = [];
+        foreach ($this->orders->findByIds($organizationId, array_values($orderIds)) as $order) {
+            $orders[$order->getId()] = $order;
+            $presetIds[$order->getPresetId()] = $order->getPresetId();
+        }
+        $presets = [];
+        foreach ($this->presets->findByIds($organizationId, array_values($presetIds)) as $preset) {
+            $presets[$preset->getId()] = $preset;
+        }
+        $grains = [];
+        foreach ($orders as $order) {
+            $preset = $presets[$order->getPresetId()] ?? null;
+            $grains[$order->getId()] = [
+                'id' => $order->getId(),
+                'presetId' => $order->getPresetId(),
+                'paymentModel' => $order->getPaymentModel(),
+                'geo' => $order->getGeo(),
+                'vertical' => $preset?->getVertical() ?? '',
+                'trafficSource' => $preset?->getTrafficSource() ?? '',
+                'age' => $preset?->getAge() ?? '',
+                'gender' => $preset?->getGender() ?? '',
+                'priceCents' => $order->getPriceCents(),
+            ];
+        }
+
+        return $grains;
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $grains
+     */
+    private function rows(Seat $seat, array $leadList, array $emails, array $paid, array $grains = []): array
     {
         $user = $seat->getAccount();
         $overlay = $user->getRole() === UserRole::Admin
@@ -209,6 +255,7 @@ final readonly class LeadJournal
                 $paid[$lead->getUuid()] ?? null,
                 $overlay[$lead->getUuid()] ?? null,
                 $reasons[$lead->getUuid()] ?? '',
+                $grains[$lead->getOrderId() ?? ''] ?? null,
             );
         }
 
@@ -246,6 +293,8 @@ final readonly class LeadJournal
             ? $this->liveInject->overlayByLeadUuids([$uuid])[$uuid] ?? null
             : null;
 
+        $grains = $this->grains($user->getOrganizationId(), [$lead]);
+
         return $this->row(
             $lead,
             $this->emails($user->getOrganizationId()),
@@ -254,6 +303,7 @@ final readonly class LeadJournal
             $this->payouts->ofLead($uuid),
             $overlay,
             $this->reasons([$lead])[$uuid] ?? '',
+            $grains[$lead->getOrderId() ?? ''] ?? null,
         );
     }
 
@@ -302,6 +352,7 @@ final readonly class LeadJournal
     /**
      * @param array<string, string> $emails
      * @param ?array{status: string, due_at: string, order_id: string} $inject
+     * @param ?array<string, mixed> $order
      * @return array<string, mixed>
      */
     private function row(
@@ -312,6 +363,7 @@ final readonly class LeadJournal
         ?int $paidCents,
         ?array $inject = null,
         string $rejectReason = '',
+        ?array $order = null,
     ): array {
         $viewer = $seat->getAccount();
         $sellerId = $lead->getSellerId();
@@ -343,6 +395,7 @@ final readonly class LeadJournal
             'createdAt' => $lead->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $lead->getUpdatedAt()->format(DATE_ATOM),
             'soldAt' => $lead->getSoldAt()?->format(DATE_ATOM),
+            'order' => $order,
             'isDelivered' => $lead->isDelivered(),
             'deliveryError' => $lead->hasDeliveryError(),
             'clientStatus' => $lead->getClientStatus(),

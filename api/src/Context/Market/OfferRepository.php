@@ -25,6 +25,25 @@ class OfferRepository extends Repository
     /**
      * @return Collection<int, Offer>
      */
+    /**
+     * Approved and pending day offers on the given service days. Coverage ignores the rest.
+     *
+     * @return Collection<int, Offer>
+     */
+    public function findCoveringDays(string $organizationId, string $from, string $to): Collection
+    {
+        /** @var list<Offer> $entities */
+        $entities = array_values(
+            $this->select()
+                ->where(['organizationId' => $organizationId, 'stock' => false])
+                ->where('status', 'in', [OfferStatus::Approved->value, OfferStatus::Pending->value])
+                ->where('serviceOn', 'between', $from, $to)
+                ->fetchAll(),
+        );
+
+        return new ArrayCollection($entities);
+    }
+
     public function findByBuyer(string $organizationId, string $buyerId): Collection
     {
         return $this->ordered([

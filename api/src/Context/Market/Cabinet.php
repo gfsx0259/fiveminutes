@@ -32,6 +32,7 @@ final readonly class Cabinet
         private Clock $clock,
         private CompanyRepository $companies,
         private TeamAssetRepository $assets,
+        private OrderIndex $orderIndex,
     ) {}
 
     /**
@@ -73,17 +74,68 @@ final readonly class Cabinet
         $source = $user->getRole() === UserRole::Partner
             ? $this->orders->findByPartner($user->getOrganizationId(), $user->getId())
             : $this->orders->findByOrganization($user->getOrganizationId());
-        $presets = $this->presetIndex($user->getOrganizationId());
+
+        return $this->rowsOf($user, iterator_to_array($source));
+    }
+
+    /**
+     * The orders table: the database applies the same filters the screen shows, then one page comes back.
+     *
+     * @param list<string>|null $onlyIds
+     * @return array{rows: list<array<string, mixed>>, total: int, partners: list<array{value: string, title: string}>}
+     */
+    public function orderPage(User $user, OrderListQuery $query, ?array $onlyIds): array
+    {
+        if ($user->getRole() === UserRole::Buyer) {
+            throw new DomainException('An affiliate sees demands, not orders');
+        }
+        $partnerId = $user->getRole() === UserRole::Partner ? $user->getId() : null;
+        $page = $this->orderIndex->page($user->getOrganizationId(), $partnerId, $onlyIds, $query);
+        $byId = [];
+        foreach ($this->orders->findByIds($user->getOrganizationId(), $page['ids']) as $order) {
+            $byId[$order->getId()] = $order;
+        }
+        $ordered = [];
+        foreach ($page['ids'] as $id) {
+            if (isset($byId[$id])) {
+                $ordered[] = $byId[$id];
+            }
+        }
         $people = $this->people($user);
+
+        return [
+            'rows' => $this->rowsOf($user, $ordered, $people),
+            'total' => $page['total'],
+            'partners' => $this->partnerChoices($people, $page['partnerIds']),
+        ];
+    }
+
+    /**
+     * @param list<Order> $orderList
+     * @return list<array<string, mixed>>
+     */
+    private function rowsOf(User $user, array $orderList, ?OrderPeople $people = null): array
+    {
+        $orderList = array_values($orderList);
+        $ids = [];
+        $liveIds = [];
+        foreach ($orderList as $order) {
+            $ids[] = $order->getId();
+            if (!$order->isStock()) {
+                $liveIds[] = $order->getId();
+            }
+        }
+        $totals = $this->orderCost->soldTotals($ids);
+        $liveCounts = $this->liveInject->countsForOrders($liveIds);
+        $presets = $this->presetIndex($user->getOrganizationId());
+        $people ??= $this->people($user);
         $rows = [];
-        foreach ($source as $order) {
+        foreach ($orderList as $order) {
             $preset = $presets[$order->getPresetId()] ?? null;
             $serviceOn = $order->getServiceOn();
             $catalogCents = $order->getPriceCents();
-            $soldTotal = $this->orderCost->soldTotalCents($order->getId());
-            $live = !$order->isStock()
-                ? $this->liveInject->countsForOrder($order->getId())
-                : ['scheduled' => 0, 'nextDueAt' => null];
+            $soldTotal = $totals[$order->getId()] ?? 0;
+            $live = $liveCounts[$order->getId()] ?? ['scheduled' => 0, 'nextDueAt' => null];
             $rows[] = [
                 'id' => $order->getId(),
                 'presetId' => $order->getPresetId(),
@@ -114,6 +166,25 @@ final readonly class Cabinet
         }
 
         return $rows;
+    }
+
+    /**
+     * @param list<string> $partnerIds
+     * @return list<array{value: string, title: string}>
+     */
+    private function partnerChoices(OrderPeople $people, array $partnerIds): array
+    {
+        $choices = [];
+        foreach ($partnerIds as $id) {
+            $title = $people->label($id);
+            if ($title === '') {
+                continue;
+            }
+            $choices[] = ['value' => $id, 'title' => $title];
+        }
+        usort($choices, static fn (array $left, array $right): int => strcasecmp($left['title'], $right['title']));
+
+        return $choices;
     }
 
     /**

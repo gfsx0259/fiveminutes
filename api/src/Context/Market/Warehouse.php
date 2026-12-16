@@ -157,19 +157,14 @@ final readonly class Warehouse
     {
         $today = gmdate('Y-m-d');
         $organizationId = $user->getOrganizationId();
-        $source = $user->getRole() === UserRole::Partner
-            ? $this->orders->findByPartner($organizationId, $user->getId())
-            : $this->orders->findByOrganization($organizationId);
+        $source = $this->orders->findLiveOn(
+            $organizationId,
+            $user->getRole() === UserRole::Partner ? $user->getId() : null,
+            $today,
+        );
 
         $grouped = [];
         foreach ($source as $order) {
-            if ($order->isStock() || $order->getStatus() !== OrderStatus::InProgress) {
-                continue;
-            }
-            $serviceOn = $order->getServiceOn();
-            if ($serviceOn?->format('Y-m-d') !== $today) {
-                continue;
-            }
             $presetId = $order->getPresetId();
             if (!isset($grouped[$presetId])) {
                 $grouped[$presetId] = ['volume' => 0, 'supplied' => 0];

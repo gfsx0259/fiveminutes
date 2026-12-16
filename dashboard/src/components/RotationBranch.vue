@@ -365,7 +365,7 @@ function orderPct(order: RotationOrder): number {
 async function act(id: string, action: 'pause' | 'resume' | 'finish'): Promise<void> {
   acting.value = id
   try {
-    await market.actOrder(id, action)
+    await market.actOrder(id, action, false)
     showToast(actionToasts[action])
     emit('changed')
   } catch (error) {

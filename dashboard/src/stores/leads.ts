@@ -45,6 +45,18 @@ export interface CabinetLead {
   liveInjectStatus?: string
   liveInjectDueAt?: string
   liveInjectOrderId?: string
+  /** The order this lead was sold into. Present on a paged list, not on the unpaged journal. */
+  order?: {
+    id: string
+    presetId: string
+    paymentModel: string
+    geo: string
+    vertical: string
+    trafficSource: string
+    age: string
+    gender: string
+    priceCents: number
+  } | null
 }
 
 export const HIDDEN_CONTACT = 'Hidden'

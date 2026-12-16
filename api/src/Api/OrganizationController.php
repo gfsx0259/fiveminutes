@@ -6,6 +6,7 @@ namespace App\Api;
 
 use App\Api\Form\OrganizationMarkupForm;
 use App\Api\Form\RotationAxesForm;
+use App\Api\Form\RotationDaysForm;
 use App\Api\Form\ShelfAgePolicyForm;
 use App\Context\Identity\CurrentUser;
 use App\Context\Identity\NoAccountException;
@@ -77,12 +78,12 @@ final readonly class OrganizationController
         ]);
     }
 
-    public function rotation(): ResponseInterface
+    public function rotation(RotationDaysForm $form): ResponseInterface
     {
         try {
-            $picture = $this->rotations->picture(
-                $this->currentUser->require($this->requests->get()->getHeaderLine('Cookie')),
-            );
+            $user = $this->currentUser->require($this->requests->get()->getHeaderLine('Cookie'));
+            [$from, $to] = $form->range();
+            $picture = $this->rotations->picture($user, $from, $to);
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }

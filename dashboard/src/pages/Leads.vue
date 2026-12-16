@@ -568,7 +568,6 @@ import {
   zoneFromLink,
 } from '@/tableViewShare'
 import { HIDDEN_CONTACT, useLeadStore, type CabinetLead, type LeadListQuery } from '@/stores/leads'
-import { useMarketStore, type OrderRow } from '@/stores/market'
 import { useSessionStore } from '@/stores/session'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 
@@ -581,7 +580,6 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const leadStore = useLeadStore()
-const market = useMarketStore()
 const isBuyer = computed(() => session.payload?.user?.role === 'buyer')
 const isPartner = computed(() => session.payload?.user?.role === 'partner')
 const compactTableActions = useCompactTableActions()
@@ -950,22 +948,8 @@ function statusLabel(value: string): string {
   return statusLabels[value] ?? value.charAt(0).toUpperCase() + value.slice(1)
 }
 
-function resolveLeadVertical(
-  lead: CabinetLead,
-  orderById: Map<string, OrderRow>,
-  presetVertical: Map<string, string>,
-): string {
-  const orderId = lead.orderId
-  if (orderId) {
-    const order = orderById.get(orderId)
-    if (order) {
-      const fromOrder = order.vertical || presetVertical.get(order.presetId) || ''
-      if (fromOrder !== '') {
-        return fromOrder
-      }
-    }
-  }
-  return lead.vertical
+function resolveLeadVertical(lead: CabinetLead): string {
+  return lead.order?.vertical || lead.vertical
 }
 
 const pageLeads = ref<CabinetLead[]>([])
@@ -996,11 +980,9 @@ const selectedModel = computed({
 })
 
 function tableRows(leads: CabinetLead[]): LeadTableRow[] {
-  const presetVertical = new Map(market.presets.map((preset) => [preset.id, preset.vertical]))
-  const orderById = new Map(market.orders.map((order) => [order.id, order]))
   return leads.map((lead) => ({
     ...lead,
-    vertical: resolveLeadVertical(lead, orderById, presetVertical),
+    vertical: resolveLeadVertical(lead),
   }))
 }
 
@@ -1323,7 +1305,6 @@ function onPresetCreated(result: { id?: string, stamped?: number }): void {
   const stamped = result.stamped ?? 0
   showToast(stamped > 0 ? `Preset created · ${stamped} leads stamped` : 'Preset created')
   void reloadList()
-  void market.loadPresets()
 }
 
 async function copyWithLabel(value: string | null | undefined, label: string): Promise<void> {
@@ -1360,7 +1341,7 @@ async function approveLeadRow(item: CabinetLead): Promise<void> {
 }
 
 function canRequest(item: CabinetLead): boolean {
-  const model = item.orderId ? market.orders.find((order) => order.id === item.orderId)?.paymentModel : undefined
+  const model = item.order?.paymentModel
   return canRequestAgain(item, session.payload?.user?.role, model, session.can('leads.manage'))
 }
 
@@ -1492,13 +1473,6 @@ function csvRow(lead: LeadTableRow): string[] {
   return row
 }
 
-async function loadMarketContext(): Promise<void> {
-  if (isBuyer.value) {
-    return
-  }
-  await Promise.all([market.loadPresets(), market.loadOrders()])
-}
-
 watch([filterVerticals, filterCountries, filterTraffics, filterStatuses, filterDeposit, searchRules, period, zone, routeOrderFilter], () => {
   restartList()
 }, { deep: true })
@@ -1519,7 +1493,6 @@ watch([itemsPerPage, sortBy], () => {
 
 onMounted(() => {
   void reloadList()
-  void loadMarketContext()
 })
 </script>
 

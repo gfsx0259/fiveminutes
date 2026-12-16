@@ -23,6 +23,7 @@ use App\Context\Market\OfferCanceller;
 use App\Context\Market\OfferDesk;
 use App\Context\Market\OfferMissingException;
 use App\Context\Market\Order;
+use App\Context\Market\OrderListQuery;
 use App\Context\Market\OrganizationMarkup;
 use App\Context\Market\OrderDesk;
 use App\Context\Market\OrderEditor;
@@ -153,9 +154,23 @@ final readonly class MarketController
     {
         try {
             $seat = $this->seat();
+            $query = OrderListQuery::fromParams($this->requests->get()->getQueryParams());
+            if ($query === null) {
+                return $this->responses->createResponse([
+                    'orders' => $this->teamOrders->present($seat, $this->cabinet->orders($seat->getAccount())),
+                ]);
+            }
+            $visible = $this->teamOrders->visibleOrderIds($seat);
+            $page = $this->cabinet->orderPage(
+                $seat->getAccount(),
+                $query,
+                $visible === null ? null : array_map('strval', array_keys($visible)),
+            );
 
             return $this->responses->createResponse([
-                'orders' => $this->teamOrders->present($seat, $this->cabinet->orders($seat->getAccount())),
+                'orders' => $this->teamOrders->present($seat, $page['rows']),
+                'total' => $page['total'],
+                'partners' => $page['partners'],
             ]);
         } catch (Throwable $exception) {
             return $this->failure($exception);

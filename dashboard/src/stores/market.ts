@@ -150,6 +150,8 @@ export const useMarketStore = defineStore('market', () => {
   const presets = ref<PresetRow[]>([])
   const activePresets = computed(() => presets.value.filter((preset) => !preset.archived))
   const orders = ref<OrderRow[]>([])
+  const ordersTotal = ref(0)
+  const orderPartners = ref<{ value: string, title: string }[]>([])
   const caps = ref<CapRow[]>([])
   const offers = ref<OfferRow[]>([])
   const stock = ref<StockOfferRow[]>([])
@@ -161,8 +163,29 @@ export const useMarketStore = defineStore('market', () => {
     await load('/presets', 'presets', presets, 'Failed to load presets')
   }
 
-  async function loadOrders(): Promise<void> {
-    await load('/orders', 'orders', orders, 'Failed to load orders')
+  async function fetchOrders(query = ''): Promise<{ orders: OrderRow[], total: number, partners: { value: string, title: string }[] }> {
+    const response = await api(query === '' ? '/orders' : `/orders?${query}`)
+    if (!response.ok) {
+      throw new Error(`Failed to load orders: ${response.status}`)
+    }
+    const body = await response.json() as { orders?: OrderRow[], total?: number, partners?: { value: string, title: string }[] }
+    const rows = body.orders ?? []
+    return { orders: rows, total: body.total ?? rows.length, partners: body.partners ?? [] }
+  }
+
+  async function loadOrders(query = ''): Promise<void> {
+    loading.value = true
+    error.value = ''
+    try {
+      const page = await fetchOrders(query)
+      orders.value = page.orders
+      ordersTotal.value = page.total
+      orderPartners.value = page.partners
+    } catch (failure) {
+      error.value = failure instanceof Error ? failure.message : 'Failed to load orders'
+    } finally {
+      loading.value = false
+    }
   }
 
   async function loadCaps(): Promise<void> {
@@ -233,7 +256,6 @@ export const useMarketStore = defineStore('market', () => {
 
   async function editOrder(id: string, change: { volume?: number, opensAt?: string, closesAt?: string }): Promise<void> {
     await apiPatch(`/orders/${id}`, change)
-    await loadOrders()
   }
 
   async function cancelOffer(id: string): Promise<void> {
@@ -241,9 +263,11 @@ export const useMarketStore = defineStore('market', () => {
     await loadOffers()
   }
 
-  async function createOrder(body: OrderBody): Promise<string> {
+  async function createOrder(body: OrderBody, reload = true): Promise<string> {
     const payload = await submit('/orders', body)
-    await loadOrders()
+    if (reload) {
+      await loadOrders()
+    }
     return payload.id ?? ''
   }
 
@@ -283,9 +307,11 @@ export const useMarketStore = defineStore('market', () => {
     }
   }
 
-  async function actOrder(id: string, action: 'pause' | 'resume' | 'finish'): Promise<void> {
+  async function actOrder(id: string, action: 'pause' | 'resume' | 'finish', reload = true): Promise<void> {
     await submit(`/orders/${id}/${action}`, {})
-    await loadOrders()
+    if (reload) {
+      await loadOrders()
+    }
   }
 
   async function createOffer(body: Record<string, string | number>): Promise<void> {
@@ -330,6 +356,9 @@ export const useMarketStore = defineStore('market', () => {
     presets,
     activePresets,
     orders,
+    ordersTotal,
+    orderPartners,
+    fetchOrders,
     caps,
     offers,
     stock,
