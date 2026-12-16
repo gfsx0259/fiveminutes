@@ -8,7 +8,7 @@ export interface Geo {
 
 /** Countries of the cabinet, as its country picker lists them. */
 function countries(): Geo[] {
-  const source = readFileSync(fileURLToPath(new URL('../../dashboard/src/countries.ts', import.meta.url)), 'utf8')
+  const source = readFileSync(fileURLToPath(new URL('../../apps/dashboard/src/countries.ts', import.meta.url)), 'utf8')
   return [...source.matchAll(/\{ code: '([A-Z]{2})', name: '([^']+)' \}/g)].map((m) => ({ code: m[1], name: m[2] }))
 }
 

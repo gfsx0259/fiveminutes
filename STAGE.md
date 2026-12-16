@@ -102,7 +102,7 @@ curl -X POST https://api.marshall.io/v1/lead \
 
 ```bash
 cd /path/to/rider
-./scripts/deploy-stage.sh
+./local/scripts/deploy-stage.sh
 ```
 
 Скрипт по умолчанию делает `git fetch` на стенде. Если deploy key ещё не добавлен в GitHub, он сам переключится на `rsync`.
@@ -113,7 +113,7 @@ cd /path/to/rider
 
 ```bash
 export GITHUB_TOKEN='classic PAT с scope repo'
-./scripts/register-github-deploy-key.sh
+./local/scripts/register-github-deploy-key.sh
 ```
 
 Либо вручную: [Deploy keys](https://github.com/gfsx0259/fiveminutes/settings/keys) — публичный ключ:
@@ -131,7 +131,7 @@ ssh root@2.29.205.3 'cd /opt/rider && git fetch origin && git log -1 --oneline o
 ### Принудительный rsync
 
 ```bash
-RIDER_DEPLOY_RSYNC=1 ./scripts/deploy-stage.sh
+RIDER_DEPLOY_RSYNC=1 ./local/scripts/deploy-stage.sh
 ```
 
 Серты Traefik (mkcert) — в `meta/cert` рядом с репо; скрипт докинет их в `traefik/cert/`, если на стенде нет wildcard-файлов.
@@ -142,9 +142,9 @@ RIDER_DEPLOY_RSYNC=1 ./scripts/deploy-stage.sh
 
 Письма Kratos и API на стенде ловит Mailpit, ящик `http://localhost:8025` (порт открыт только на самой тачке, снаружи через `ssh -L 8025:localhost:8025`). Адрес SMTP у Kratos `smtp://mailpit:1025`, меняется переменной `COURIER_SMTP_CONNECTION_URI` у контейнера `rider-kratos`; у API это `RIDER_MAILER_DSN`.
 
-При выкате `scripts/deploy-stage.sh` до перезапуска Kratos вызывает `scripts/kratos-verify-existing.sh`: уже заведённые identity получают подтверждённый адрес, иначе они не войдут. Скрипт повторяемый.
+При выкате `local/scripts/deploy-stage.sh` до перезапуска Kratos вызывает `local/scripts/kratos-verify-existing.sh`: уже заведённые identity получают подтверждённый адрес, иначе они не войдут. Скрипт повторяемый.
 
-Лимиты запросов на один IP, Traefik, метки в `api/compose.yaml` и `kratos/compose.yaml`. Запросы с самой тачки и из docker-сетей (`127.0.0.1`, `::1`, `172.16.0.0/12`) не ограничиваются, скрипты стенда не упираются в них.
+Лимиты запросов на один IP, Traefik, метки в `local/api/compose.yaml` и `local/kratos/compose.yaml`. Запросы с самой тачки и из docker-сетей (`127.0.0.1`, `::1`, `172.16.0.0/12`) не ограничиваются, скрипты стенда не упираются в них.
 
 | Что | Среднее | Всплеск |
 | --- | --- | --- |
@@ -156,12 +156,12 @@ RIDER_DEPLOY_RSYNC=1 ./scripts/deploy-stage.sh
 
 `POST /user/registration` снаружи закрыт (403), его зовёт только Kratos внутри сети. Заголовки `X-Forwarded-*` Traefik принимает только с `127.0.0.1` и `::1`.
 
-Порты Postgres, Redis, ClickHouse, Kafka и Kafka UI на тачке слушают только `127.0.0.1`. Kafka UI по адресу `https://kafka.rider.io` закрыт паролем: логин и пароль генерирует `scripts/infra-env.sh` (его зовут `make -C infra up` и `scripts/stage-ensure-env.sh`) в файл `infra/.env`, в git он не попадает. Запасной вход `http://localhost:8088` пароля не просит, он доступен только с самой тачки.
+Порты Postgres, Redis, ClickHouse, Kafka и Kafka UI на тачке слушают только `127.0.0.1`. Kafka UI по адресу `https://kafka.rider.io` закрыт паролем: логин и пароль генерирует `local/scripts/infra-env.sh` (его зовут `make -C local/infra up` и `local/scripts/stage-ensure-env.sh`) в файл `local/infra/.env`, в git он не попадает. Запасной вход `http://localhost:8088` пароля не просит, он доступен только с самой тачки.
 
-У каждого воркера из `api/compose.yaml` есть healthcheck: воркер обновляет `/tmp/worker.heartbeat` раз в пять секунд, контейнер становится `unhealthy`, если файл старше пяти минут (у `crm-pull` порог вдвое больше периода опроса). Статус смотрит `docker ps`; сам Docker нездоровый контейнер не перезапускает.
+У каждого воркера из `local/api/compose.yaml` есть healthcheck: воркер обновляет `/tmp/worker.heartbeat` раз в пять секунд, контейнер становится `unhealthy`, если файл старше пяти минут (у `crm-pull` порог вдвое больше периода опроса). Статус смотрит `docker ps`; сам Docker нездоровый контейнер не перезапускает.
 
 Бэкап баз: `scripts/backup-postgres.sh` кладёт дампы `app` и базы Kratos в `/var/backups/rider` (`RIDER_BACKUP_DIR`), проверяет их `pg_restore --list` и удаляет дампы старше 14 дней (`RIDER_BACKUP_KEEP_DAYS`). Расписание, строка в `crontab -e` под root на тачке:
 
 ```cron
-15 2 * * * /opt/rider/scripts/backup-postgres.sh >>/var/log/rider-backup.log 2>&1
+15 2 * * * /opt/rider/local/scripts/backup-postgres.sh >>/var/log/rider-backup.log 2>&1
 ```

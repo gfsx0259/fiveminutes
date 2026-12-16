@@ -18,16 +18,16 @@ jobs:
       matrix:
         include:
           - name: api
-            context: api
-            file: api/Dockerfile
+            context: apps/api
+            file: apps/api/Dockerfile
             target: prod
           - name: dashboard
-            context: dashboard
-            file: dashboard/Dockerfile
+            context: apps/dashboard
+            file: apps/dashboard/Dockerfile
             target: runner
           - name: kratos-ui
-            context: kratos/elements
-            file: kratos/elements/Dockerfile
+            context: apps/kratos/elements
+            file: apps/kratos/elements/Dockerfile
             target: runner
     steps:
       - uses: actions/checkout@v4

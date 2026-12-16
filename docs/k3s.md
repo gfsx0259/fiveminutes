@@ -72,15 +72,15 @@ Workflow `.github/workflows/images.yml` на `main` и по ручному за�
 
 | Образ | Контекст | Имя |
 |---|---|---|
-| API, воркеры, CronJob | `api/`, цель `prod` | `ghcr.io/gfsx0259/fiveminutes/api` |
-| Кабинет | `dashboard/` | `ghcr.io/gfsx0259/fiveminutes/dashboard` |
-| Экран входа | `kratos/elements/` | `ghcr.io/gfsx0259/fiveminutes/kratos-ui` |
+| API, воркеры, CronJob | `apps/api/`, цель `prod` | `ghcr.io/gfsx0259/fiveminutes/api` |
+| Кабинет | `apps/dashboard/` | `ghcr.io/gfsx0259/fiveminutes/dashboard` |
+| Экран входа | `apps/kratos/elements/` | `ghcr.io/gfsx0259/fiveminutes/kratos-ui` |
 
 Кабинет собран как дашборд LeadMarket. Node делает `npm run build`, nginx раздаёт `dist`. Файлы из `/assets/` кэшируются, остальные пути Vue Router попадают в `index.html`. Адрес API в образ не зашит: кабинет собирает `api.<apex>` из хоста страницы.
 
 Экран входа не зашит на один апекс. Публичный адрес Kratos страница берёт из хоста запроса.
 
-`oryd/kratos:v25.4.0` не собираем. Конфиг — ConfigMap из `kratos/kratos/kratos.yaml`. Флаг `--dev` на стенде не ставим.
+`oryd/kratos:v25.4.0` не собираем. Конфиг — ConfigMap из `apps/kratos/kratos/kratos.yaml`. Флаг `--dev` на стенде не ставим.
 
 ## Что крутится в кластере
 

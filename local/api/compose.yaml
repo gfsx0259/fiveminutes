@@ -1,0 +1,316 @@
+name: rider-api
+
+x-worker-health: &worker-health
+  healthcheck:
+    test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/worker.heartbeat 2>/dev/null || echo 0) )) -lt 300"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 90s
+
+services:
+  api:
+    build:
+      dockerfile: Dockerfile
+      context: ../../apps/api
+      target: dev
+      args:
+        USER_ID: ${UID-1000}
+        GROUP_ID: ${GID-1000}
+    hostname: rider-api
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.rider-api.rule=Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)
+      - traefik.http.routers.rider-api.tls=true
+      - traefik.http.routers.rider-api.entrypoints=https
+      - traefik.http.services.rider-api.loadbalancer.server.port=80
+      - traefik.docker.network=dev-leadmarket-network
+      - ofelia.enabled=true
+      - ofelia.job-exec.offers-sync.schedule=@hourly
+      - ofelia.job-exec.offers-sync.command=php yii cron:offers:sync
+      - ofelia.job-exec.offers-sync.user=appuser
+      - ofelia.job-exec.offers-sync.no-overlap=true
+      - ofelia.job-exec.orders-sync.schedule=@hourly
+      - ofelia.job-exec.orders-sync.command=php yii cron:orders:sync
+      - ofelia.job-exec.orders-sync.user=appuser
+      - ofelia.job-exec.orders-sync.no-overlap=true
+      - ofelia.job-exec.leads-expire-stock.schedule=@hourly
+      - ofelia.job-exec.leads-expire-stock.command=php yii cron:leads:expire-stock
+      - ofelia.job-exec.leads-expire-stock.user=appuser
+      - ofelia.job-exec.leads-expire-stock.no-overlap=true
+      - traefik.http.routers.rider-api.priority=10
+      - traefik.http.routers.rider-api.middlewares=rider-api-general
+      - traefik.http.middlewares.rider-api-general.ratelimit.average=100
+      - traefik.http.middlewares.rider-api-general.ratelimit.period=1s
+      - traefik.http.middlewares.rider-api-general.ratelimit.burst=300
+      - traefik.http.middlewares.rider-api-lead.ratelimit.average=20
+      - traefik.http.middlewares.rider-api-lead.ratelimit.period=1s
+      - traefik.http.middlewares.rider-api-lead.ratelimit.burst=100
+      - traefik.http.middlewares.rider-api-import.ratelimit.average=30
+      - traefik.http.middlewares.rider-api-import.ratelimit.period=1m
+      - traefik.http.middlewares.rider-api-import.ratelimit.burst=10
+      - traefik.http.middlewares.rider-api-hook.ipallowlist.sourcerange=127.0.0.1/32,::1/128,172.16.0.0/12
+      - traefik.http.routers.rider-api-lead.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && Method(`POST`) && Path(`/v1/lead`)
+      - traefik.http.routers.rider-api-lead.priority=200
+      - traefik.http.routers.rider-api-lead.entrypoints=https
+      - traefik.http.routers.rider-api-lead.tls=true
+      - traefik.http.routers.rider-api-lead.service=rider-api
+      - traefik.http.routers.rider-api-lead.middlewares=rider-api-lead
+      - traefik.http.routers.rider-api-import.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && Path(`/v1/leads/csv`)
+      - traefik.http.routers.rider-api-import.priority=200
+      - traefik.http.routers.rider-api-import.entrypoints=https
+      - traefik.http.routers.rider-api-import.tls=true
+      - traefik.http.routers.rider-api-import.service=rider-api
+      - traefik.http.routers.rider-api-import.middlewares=rider-api-import
+      - traefik.http.routers.rider-api-hook.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && Path(`/user/registration`)
+      - traefik.http.routers.rider-api-hook.priority=300
+      - traefik.http.routers.rider-api-hook.entrypoints=https
+      - traefik.http.routers.rider-api-hook.tls=true
+      - traefik.http.routers.rider-api-hook.service=rider-api
+      - traefik.http.routers.rider-api-hook.middlewares=rider-api-hook
+      - traefik.http.routers.rider-api-trusted.rule=(Host(`api.rider.io`) || Host(`api.chase.io`) || Host(`api.marshall.io`) || Host(`api.e2e.io`)) && (ClientIP(`127.0.0.1/32`) || ClientIP(`::1/128`) || ClientIP(`172.16.0.0/12`))
+      - traefik.http.routers.rider-api-trusted.priority=1000
+      - traefik.http.routers.rider-api-trusted.entrypoints=https
+      - traefik.http.routers.rider-api-trusted.tls=true
+      - traefik.http.routers.rider-api-trusted.service=rider-api
+    environment:
+      - PHP_IDE_CONFIG=serverName=rider-api
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    expose:
+      - 80
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+      - ../../apps/api/runtime:/app/runtime
+      - ../../apps/api/etc/frankenphp/Caddyfile.dev:/etc/frankenphp/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    tty: true
+
+  matcher:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-matcher
+    entrypoint: ["php", "yii", "lead:match"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  live-inject:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-live-inject
+    entrypoint: ["php", "yii", "live-day:inject"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  team-alerts:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-team-alerts
+    entrypoint: ["php", "yii", "team:budget-alerts"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  desk-tasks:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-desk-tasks
+    entrypoint: ["php", "yii", "desk:tasks"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  postbacks-dispatch:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks-dispatch
+    entrypoint: ["php", "yii", "postback:dispatch"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  postbacks:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks
+    entrypoint: ["php", "yii", "postback:deliver", "deliveries"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  postbacks-retry:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-postbacks-retry
+    entrypoint: ["php", "yii", "postback:deliver", "retry.1m"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  crm-dispatch:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-dispatch
+    entrypoint: ["php", "yii", "crm:dispatch"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  crm-push:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-push
+    entrypoint: ["php", "yii", "crm:push", "deliveries"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  crm-push-retry:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-push-retry
+    entrypoint: ["php", "yii", "crm:push", "retry.1m"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+  crm-pull:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-crm-pull
+    entrypoint: ["php", "yii", "crm:pull"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    healthcheck:
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/worker.heartbeat 2>/dev/null || echo 0) )) -lt $$(( 2 * $${RIDER_CRM_PULL_EVERY:-600} + 120 ))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    tty: true
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    hostname: rider-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - dev-leadmarket-network
+
+  ofelia:
+    image: mcuadros/ofelia:latest
+    command: daemon --docker
+    hostname: rider-ofelia
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      - ofelia.enabled=false
+    depends_on:
+      - api
+
+  balance:
+    image: rider-api-api
+    pull_policy: never
+    hostname: rider-balance
+    entrypoint: ["php", "yii", "wallet:settle"]
+    env_file:
+      - ../../apps/api/.env
+    restart: unless-stopped
+    networks:
+      - dev-leadmarket-network
+    volumes:
+      - ../../apps/api:/app
+    <<: *worker-health
+    tty: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  dev-leadmarket-network:
+    external: true
+    name: dev-leadmarket-network

@@ -2,7 +2,7 @@
 
 Бизнес-схема в `BUSINESS.md`, домены и Kratos в `PLAN.md`. Здесь закрытый стенд, на котором эти домены открываются до публичного DNS.
 
-Локально, пока тачки нет, Postgres, Redis, ClickHouse и Kafka описаны в `infra/compose.yaml` (проект `rider-infra`). Kratos по-прежнему на своём Postgres из `kratos/compose.yaml` и к новой базе `kratos` не подключён.
+Локально, пока тачки нет, Postgres, Redis, ClickHouse и Kafka описаны в `local/infra/compose.yaml` (проект `rider-infra`). Kratos по-прежнему на своём Postgres из `local/kratos/compose.yaml` и к новой базе `kratos` не подключён.
 
 | Сервис | Откуда |
 | --- | --- |
