@@ -117,32 +117,6 @@ export interface StockOfferRow {
   updatedAt: string | null
 }
 
-const warehouseDemoDailyCaps: ReadonlyArray<{ volume: number, supplied: number }> = [
-  { volume: 70, supplied: 10 },
-  { volume: 100, supplied: 35 },
-  { volume: 50, supplied: 50 },
-]
-
-function applyWarehouseDemoDailyCaps(rows: StockOfferRow[]): StockOfferRow[] {
-  if (!import.meta.env.DEV) {
-    return rows
-  }
-  if (rows.some((row) => row.dailyCapVolume > 0)) {
-    return rows
-  }
-  return rows.map((row, index) => {
-    const sample = warehouseDemoDailyCaps[index]
-    if (!sample) {
-      return row
-    }
-    return {
-      ...row,
-      dailyCapVolume: sample.volume,
-      dailyCapSupplied: sample.supplied,
-    }
-  })
-}
-
 export interface OfferRow {
   id: string
   presetId: string
@@ -219,7 +193,7 @@ export const useMarketStore = defineStore('market', () => {
             })),
           }
         : null
-      stock.value = applyWarehouseDemoDailyCaps(body.stock ?? [])
+      stock.value = body.stock ?? []
     } catch {
       error.value = 'Failed to load stock'
     } finally {
