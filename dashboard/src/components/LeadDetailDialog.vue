@@ -20,9 +20,9 @@
           {{ error }}
         </v-alert>
         <div v-else-if="lead" class="lead-detail__sections">
-          <v-alert v-if="lead.status === 'expired'" type="info" variant="tonal" density="compact" class="lead-detail__reason">
+          <div v-if="lead.status === 'expired'" class="ui-notice ui-notice--warning lead-detail__reason" role="status">
             Nobody bought this lead in time, it left the stock.
-          </v-alert>
+          </div>
           <v-alert v-if="lead.clientRejected" type="error" variant="tonal" density="compact" class="lead-detail__reason">
             <strong>Rejected.</strong> {{ lead.rejectReason || 'No reason was given.' }}
           </v-alert>
