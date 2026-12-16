@@ -1028,29 +1028,6 @@ final readonly class LeadRepository
         return new ArrayCollection($found);
     }
 
-    /**
-     * @return Collection<int, Lead>
-     */
-    public function receivedSince(DateTimeInterface $since, ?Lead $after, int $limit): Collection
-    {
-        $where = 'is_test = 0 AND created_at >= :since';
-        $parameters = ['since' => $this->format($since)];
-        if ($after !== null) {
-            $where .= ' AND (created_at, uuid) > (toDateTime64(:after_at, 6, \'UTC\'), toUUID(:after_uuid))';
-            $parameters += ['after_at' => $this->format($after->getCreatedAt()), 'after_uuid' => $after->getUuid()];
-        }
-        $rows = $this->clickhouse->query(
-            'SELECT ' . self::SELECT_COLUMNS . '
-             FROM leads FINAL
-             WHERE ' . $where . '
-             ORDER BY created_at, uuid
-             LIMIT ' . max(1, $limit),
-            $parameters,
-        )->rows();
-
-        return new ArrayCollection(array_map($this->lead(...), $rows));
-    }
-
     public function findByUuid(string $uuid): ?Lead
     {
         $rows = $this->clickhouse->query(

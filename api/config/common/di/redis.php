@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Context\Lead\LeadDuplicates;
+
 return [
     \Redis::class => static function (): \Redis {
         $redis = new \Redis();
@@ -13,4 +15,8 @@ return [
 
         return $redis;
     },
+    LeadDuplicates::class => static fn (\Redis $redis): LeadDuplicates => new LeadDuplicates(
+        $redis,
+        max(1, (int) ($_ENV['RIDER_DEDUP_WINDOW_DAYS'] ?? 7)),
+    ),
 ];
