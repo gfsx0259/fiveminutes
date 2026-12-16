@@ -766,11 +766,9 @@ onUnmounted(() => {
 }
 
 .settings__individuals-grid {
-  align-items: start;
   display: grid;
-  gap: 16px 28px;
-  grid-template-columns: repeat(2, minmax(0, 320px));
-  justify-content: start;
+  gap: 18px;
+  grid-template-columns: 1fr;
 }
 
 .settings__default-fee,
@@ -819,9 +817,9 @@ onUnmounted(() => {
 }
 
 .settings__individuals ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1020,11 +1018,20 @@ onUnmounted(() => {
   width: 100%;
 }
 
+@media (max-width: 1100px) {
+  .settings__individuals ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 800px) {
   .settings__grouping,
-  .settings__defaults-grid,
-  .settings__individuals-grid {
+  .settings__defaults-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings__individuals ul {
+    grid-template-columns: 1fr;
   }
 }
 </style>
