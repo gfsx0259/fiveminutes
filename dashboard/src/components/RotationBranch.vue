@@ -889,6 +889,50 @@ a.rt-order__partner:focus-visible {
 }
 
 /* Card width, not viewport: nested tree leaves are narrower than the page. */
+/* Mid-width cards: the window time collides with the fill bar. Drop the bar and tighten the row. */
+@container rt-orders (max-width: 1120px) {
+  .rt-order {
+    gap: 10px 16px;
+    padding: 12px 14px;
+  }
+
+  .rt-order__facts {
+    gap: 6px 18px;
+    /* Bar is gone: Fill and Window hug the text, Partner takes the rest. */
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+  }
+
+  .rt-order__cap-track,
+  .rt-order__cap-pct {
+    display: none;
+  }
+
+  .rt-order__company {
+    flex-wrap: nowrap;
+  }
+
+  .rt-order__company > :first-child {
+    flex: 0 1 auto;
+  }
+
+  .rt-order__who {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rt-order[data-health='red'] .rt-order__cap strong {
+    color: #c42f50;
+  }
+
+  .rt-order[data-health='yellow'] .rt-order__cap strong {
+    color: #c9952a;
+  }
+
+  .rt-order[data-health='green'] .rt-order__cap strong {
+    color: var(--success-strong, #2f9e6b);
+  }
+}
+
 @container rt-orders (max-width: 760px) {
   .rt-order {
     grid-template-columns: minmax(0, 1fr);
@@ -906,6 +950,20 @@ a.rt-order__partner:focus-visible {
 @container rt-orders (max-width: 420px) {
   .rt-order__facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-order__cap-track {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rt-order__cap-pct {
+    display: inline;
+  }
+
+  .rt-order .rt-order__cap strong {
+    color: inherit;
   }
 }
 

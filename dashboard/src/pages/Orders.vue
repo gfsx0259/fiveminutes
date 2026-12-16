@@ -6,7 +6,7 @@
         <p v-if="isPartner">Day and stock orders you opened. Create new day orders from Buy leads.</p>
         <p v-else>Live day orders by rotation axes — or switch to Table for filters and export.</p>
       </div>
-      <UiButton v-if="!isPartner && canManageOrders" icon="mdi-playlist-plus" @click="show">Create</UiButton>
+      <UiButton v-if="!isPartner && canManageOrders" icon="mdi-clipboard-text-outline" @click="show">Create</UiButton>
     </div>
 
     <OrderFormDialog v-if="!isPartner" v-model="open" />
