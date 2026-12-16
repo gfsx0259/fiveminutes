@@ -102,5 +102,5 @@
 
 ## Ссылки
 
-- Предыдущий scope: `interations/day-18-11-2026-partner-cabinet.md`
+- Предыдущий scope: `docs/day-18-11-2026-partner-cabinet.md`
 - Деплой: `make deploy-stage` из корня `rider`
