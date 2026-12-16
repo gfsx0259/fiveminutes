@@ -1,0 +1,39 @@
+{{- range .Values.workers }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .name }}
+    spec:
+      containers:
+        - name: worker
+          image: {{ $.Values.images.api.repository }}:{{ $.Values.images.api.tag }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          workingDir: /app
+          command: ["php", "yii"]
+          args:
+            {{- toYaml .args | nindent 12 }}
+          env:
+            {{- include "rider.env" $ | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.secretName }}
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test $(( $(date +%s) - $(stat -c %Y /tmp/worker.heartbeat 2>/dev/null || echo 0) )) -lt {{ .heartbeat | default 300 }}
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            failureThreshold: 3
+{{- end }}

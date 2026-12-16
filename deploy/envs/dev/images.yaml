@@ -1,0 +1,8 @@
+# Tags only. Actions rewrites this file with the commit SHA after a build.
+images:
+  api:
+    tag: main
+  dashboard:
+    tag: main
+  kratosUi:
+    tag: main

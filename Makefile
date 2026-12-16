@@ -1,4 +1,6 @@
 .PHONY: up local deploy-stage traefik infra kratos api dummy dashboard ps
+
+include local/bind-addr.mk
 .DEFAULT_GOAL := up
 
 # Stage: certificates are already on disk, dnsmasq is not started.

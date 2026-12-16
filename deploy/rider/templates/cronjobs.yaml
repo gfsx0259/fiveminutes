@@ -1,0 +1,31 @@
+{{- range .Values.crons }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .name }}
+spec:
+  schedule: {{ .schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: cron
+              image: {{ $.Values.images.api.repository }}:{{ $.Values.images.api.tag }}
+              imagePullPolicy: {{ $.Values.imagePullPolicy }}
+              workingDir: /app
+              command: ["php", "yii"]
+              args:
+                {{- toYaml .args | nindent 16 }}
+              env:
+                {{- include "rider.env" $ | nindent 16 }}
+              envFrom:
+                - secretRef:
+                    name: {{ $.Values.secretName }}
+{{- end }}

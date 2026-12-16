@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: rider
       POSTGRES_DB: rider
     ports:
-      - "127.0.0.1:5434:5432"
+      - "${RIDER_BIND_ADDR:-127.0.0.1}:5434:5432"
     volumes:
       - rider-kratos:/var/lib/postgresql
     healthcheck:

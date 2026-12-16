@@ -1,6 +1,8 @@
 .PHONY: up wipe-pipeline
 .DEFAULT_GOAL := up
 
+include ../../local/bind-addr.mk
+
 USER_ID := $(shell if [ "$$(id -u)" = 0 ]; then echo 1000; else id -u; fi)
 GROUP_ID := $(shell if [ "$$(id -g)" = 0 ]; then echo 1000; else id -g; fi)
 

@@ -1,0 +1,66 @@
+# Shared defaults. No passwords and no image tags.
+secretName: rider-env
+
+env:
+  postgresHost: 10.42.0.1
+  postgresPort: "5432"
+  redisHost: 10.42.0.1
+  redisPort: "6382"
+  clickhouseHost: 10.42.0.1
+  clickhousePort: "8124"
+  kafkaBrokers: 10.42.0.1:9092
+  kratosPublic: http://rider-kratos:4433
+  kratosAdmin: http://rider-kratos:4434
+  mailerDsn: "null://null"
+
+images:
+  api:
+    repository: ghcr.io/gfsx0259/fiveminutes/api
+    tag: main
+  dashboard:
+    repository: ghcr.io/gfsx0259/fiveminutes/dashboard
+    tag: main
+  kratosUi:
+    repository: ghcr.io/gfsx0259/fiveminutes/kratos-ui
+    tag: main
+  kratos: oryd/kratos:v25.4.0
+
+imagePullPolicy: IfNotPresent
+
+workers:
+  - name: matcher
+    args: ["lead:match"]
+  - name: live-inject
+    args: ["live-day:inject"]
+  - name: team-alerts
+    args: ["team:budget-alerts"]
+  - name: desk-tasks
+    args: ["desk:tasks"]
+  - name: postbacks-dispatch
+    args: ["postback:dispatch"]
+  - name: postbacks
+    args: ["postback:deliver", "deliveries"]
+  - name: postbacks-retry
+    args: ["postback:deliver", "retry.1m"]
+  - name: crm-dispatch
+    args: ["crm:dispatch"]
+  - name: crm-push
+    args: ["crm:push", "deliveries"]
+  - name: crm-push-retry
+    args: ["crm:push", "retry.1m"]
+  - name: crm-pull
+    args: ["crm:pull"]
+    heartbeat: 1320
+  - name: balance
+    args: ["wallet:settle"]
+
+crons:
+  - name: offers-sync
+    schedule: "0 * * * *"
+    args: ["cron:offers:sync"]
+  - name: orders-sync
+    schedule: "0 * * * *"
+    args: ["cron:orders:sync"]
+  - name: leads-expire-stock
+    schedule: "0 * * * *"
+    args: ["cron:leads:expire-stock"]

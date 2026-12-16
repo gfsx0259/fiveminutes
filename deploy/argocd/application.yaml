@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rider
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: git@github.com:gfsx0259/fiveminutes.git
+      targetRevision: main
+      path: deploy/rider
+      helm:
+        valueFiles:
+          - $values/deploy/envs/dev/values.yaml
+          - $values/deploy/envs/dev/images.yaml
+    - repoURL: git@github.com:gfsx0259/fiveminutes.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rider
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

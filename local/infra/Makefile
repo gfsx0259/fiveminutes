@@ -1,6 +1,8 @@
 .PHONY: up
 .DEFAULT_GOAL := up
 
+include ../bind-addr.mk
+
 up:
 	../scripts/infra-env.sh
 	docker network inspect dev-leadmarket-network >/dev/null 2>&1 || docker network create dev-leadmarket-network

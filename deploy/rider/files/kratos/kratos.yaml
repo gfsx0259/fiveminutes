@@ -1,0 +1,189 @@
+version: v0.13.0
+
+serve:
+  public:
+    host: 0.0.0.0
+    port: 4433
+    # base_url is omitted on purpose. Kratos builds flow and redirect URLs
+    # from the request host, so one process can serve id.chase.io and id.marshall.io.
+    cors:
+      enabled: true
+      allowed_origins:
+        - https://id.rider.io
+        - https://id.chase.io
+        - https://id.marshall.io
+        - https://id.e2e.io
+        - https://buyer.chase.io
+        - https://partner.chase.io
+        - https://admin.chase.io
+        - https://buyer.marshall.io
+        - https://partner.marshall.io
+        - https://admin.marshall.io
+        - https://buyer.e2e.io
+        - https://partner.e2e.io
+        - https://admin.e2e.io
+        - https://owner.rider.io
+      allowed_methods:
+        - GET
+        - POST
+        - OPTIONS
+      allowed_headers:
+        - Accept
+        - Cookie
+        - Content-Type
+        - X-CSRF-Token
+      exposed_headers:
+        - Content-Type
+        - Set-Cookie
+      allow_credentials: true
+  admin:
+    host: 0.0.0.0
+    port: 4434
+
+selfservice:
+  # One static URL. The elements UI passes return_to for the host that started the flow.
+  default_browser_return_url: https://id.rider.io/session
+  allowed_return_urls:
+    - https://id.rider.io
+    - https://id.chase.io
+    - https://id.marshall.io
+    - https://id.e2e.io
+    - https://buyer.chase.io
+    - https://partner.chase.io
+    - https://admin.chase.io
+    - https://buyer.marshall.io
+    - https://partner.marshall.io
+    - https://admin.marshall.io
+    - https://buyer.e2e.io
+    - https://partner.e2e.io
+    - https://admin.e2e.io
+    - https://owner.rider.io
+
+  methods:
+    password:
+      enabled: true
+      config:
+        haveibeenpwned_enabled: false
+    # The email is the login and stays as issued. Nobody edits traits through the settings flow.
+    profile:
+      enabled: false
+    # The second factor: a code from an authenticator app. An admin sets it up at the first sign-in, anyone else turns it on in the cabinet profile.
+    totp:
+      enabled: true
+      config:
+        issuer: Rider
+    link:
+      enabled: false
+    code:
+      enabled: true
+      config:
+        passwordless_enabled: false
+        lifespan: 30m
+    lookup_secret:
+      enabled: true
+
+  flows:
+    error:
+      ui_url: /auth/error
+    settings:
+      ui_url: /settings
+      privileged_session_max_age: 15m
+      required_aal: highest_available
+    recovery:
+      enabled: true
+      use: code
+      ui_url: /auth/recovery
+      lifespan: 1h
+      notify_unknown_recipients: false
+      after:
+        hooks:
+          - hook: web_hook
+            config:
+              url: http://rider-api/user/registration
+              method: POST
+              body: file:///etc/config/kratos/webhook-recovery.jsonnet
+    verification:
+      enabled: true
+      use: code
+      ui_url: /auth/verification
+      lifespan: 1h
+      notify_unknown_recipients: false
+      after:
+        hooks:
+          - hook: web_hook
+            config:
+              url: http://rider-api/user/registration
+              method: POST
+              body: file:///etc/config/kratos/webhook-verification.jsonnet
+    logout:
+      after:
+        default_browser_return_url: /auth/login
+    login:
+      ui_url: /auth/login
+      lifespan: 30m
+      after:
+        password:
+          hooks:
+            - hook: require_verified_address
+            - hook: web_hook
+              config:
+                url: http://rider-api/user/registration
+                method: POST
+                body: file:///etc/config/kratos/webhook-login.jsonnet
+    registration:
+      lifespan: 30m
+      ui_url: /auth/registration
+      after:
+        password:
+          hooks:
+            - hook: web_hook
+              config:
+                url: http://rider-api/user/registration
+                method: POST
+                body: file:///etc/config/kratos/webhook.jsonnet
+                response:
+                  parse: true
+            - hook: show_verification_ui
+
+courier:
+  smtp:
+    # Mail stays off until Postmark. This address is not published; courier retries and the process still serves.
+    connection_uri: smtp://10.42.0.1:1025/?disable_starttls=true
+    from_address: no-reply@rider.io
+    from_name: Rider
+
+log:
+  level: info
+  format: text
+  leak_sensitive_values: false
+
+secrets:
+  cookie:
+    - rider-local-cookie-secret-change-me
+  cipher:
+    - 0123456789abcdef0123456789abcdef
+
+ciphers:
+  algorithm: xchacha20-poly1305
+
+hashers:
+  algorithm: bcrypt
+  bcrypt:
+    cost: 8
+
+session:
+  # Whoever has a second factor passes it on every sign-in; a password alone opens no session for them.
+  whoami:
+    required_aal: highest_available
+  cookie:
+    # Host-only. A session opened on id.chase.io is not sent to id.marshall.io.
+    name: ory_kratos_session
+    path: /
+    same_site: Lax
+    persistent: true
+
+identity:
+  default_schema_id: default
+  schemas:
+    - id: default
+      url: file:///etc/config/kratos/identity.schema.json

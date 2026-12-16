@@ -1,0 +1,78 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-db
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Replace=true
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ .Values.images.api.repository }}:{{ .Values.images.api.tag }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          workingDir: /app
+          command: ["php", "yii", "migrate:up", "--no-interaction"]
+          env:
+            {{- include "rider.env" . | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-clickhouse
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Replace=true
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ .Values.images.api.repository }}:{{ .Values.images.api.tag }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          workingDir: /app
+          command: ["php", "yii", "clickhouse:migrate", "--no-interaction"]
+          env:
+            {{- include "rider.env" . | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-kratos
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Replace=true
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ .Values.images.kratos }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["kratos", "migrate", "sql", "-c", "/etc/config/kratos/kratos.yaml", "-e", "--yes"]
+          env:
+            - name: DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: KRATOS_DSN
+          volumeMounts:
+            - name: config
+              mountPath: /etc/config/kratos
+      volumes:
+        - name: config
+          configMap:
+            name: kratos

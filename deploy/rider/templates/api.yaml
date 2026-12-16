@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-caddy
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  Caddyfile: |
+{{ .Files.Get "files/Caddyfile" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: {{ .Values.images.api.repository }}:{{ .Values.images.api.tag }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          workingDir: /app
+          env:
+            - name: SERVER_NAME
+              value: ":80"
+            {{- include "rider.env" . | nindent 12 }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          ports:
+            - name: http
+              containerPort: 80
+          securityContext:
+            capabilities:
+              add: ["NET_BIND_SERVICE"]
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: caddy
+              mountPath: /etc/frankenphp/Caddyfile
+              subPath: Caddyfile
+      volumes:
+        - name: caddy
+          configMap:
+            name: api-caddy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rider-api
+spec:
+  selector:
+    app: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

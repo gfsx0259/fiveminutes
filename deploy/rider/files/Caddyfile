@@ -1,0 +1,65 @@
+(cors) {
+       @cors_preflight_{args[0]} {
+           method OPTIONS
+           header Origin {args[0]}
+       }
+       handle @cors_preflight_{args[0]} {
+           header {
+               Access-Control-Allow-Origin "{args[0]}"
+               Access-Control-Allow-Credentials "true"
+               Access-Control-Allow-Methods "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+               Access-Control-Allow-Headers "Content-Type,Accept,Authorization"
+               Access-Control-Max-Age "86400"
+               Vary "Origin"
+           }
+           respond 204
+       }
+
+       @cors_request_{args[0]} {
+           not method OPTIONS
+           header Origin {args[0]}
+       }
+       handle @cors_request_{args[0]} {
+           header {
+               Access-Control-Allow-Origin "{args[0]}"
+               Access-Control-Allow-Credentials "true"
+               Access-Control-Allow-Methods "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+               Access-Control-Allow-Headers "Content-Type,Accept,Authorization"
+               Vary "Origin"
+           }
+       }
+}
+
+:80 {
+    import cors https://id.rider.io
+    import cors https://id.chase.io
+    import cors https://id.marshall.io
+    import cors https://buyer.chase.io
+    import cors https://partner.chase.io
+    import cors https://admin.chase.io
+    import cors https://buyer.marshall.io
+    import cors https://partner.marshall.io
+    import cors https://admin.marshall.io
+    import cors https://id.e2e.io
+    import cors https://buyer.e2e.io
+    import cors https://partner.e2e.io
+    import cors https://admin.e2e.io
+    import cors https://owner.rider.io
+
+    root /app/public
+
+    file_server
+
+    php_server {
+        worker {
+             file /app/worker.php
+             match *
+             num 2
+        }
+    }
+
+    log {
+        output stdout
+        format console
+    }
+}

@@ -1,0 +1,12 @@
+# This cluster. Pods reach compose infra on the host address of the pod network.
+env:
+  postgresHost: 10.42.0.1
+  postgresPort: "5432"
+  redisHost: 10.42.0.1
+  redisPort: "6382"
+  clickhouseHost: 10.42.0.1
+  clickhousePort: "8124"
+  kafkaBrokers: 10.42.0.1:9092
+  kratosPublic: http://rider-kratos:4433
+  kratosAdmin: http://rider-kratos:4434
+  mailerDsn: "null://null"

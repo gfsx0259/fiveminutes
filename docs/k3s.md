@@ -31,7 +31,7 @@ flowchart LR
       ing --> kratos
       ing --> api
     end
-    compose[compose остановлен, тома на месте]
+    compose[compose: Postgres, Redis, ClickHouse, Kafka, Mailpit]
   end
 
   subgraph lm [LeadMarket]
@@ -62,7 +62,7 @@ GitHub Actions собирает образы, кладёт их в GHCR и за�
 
 Выкладывает Argo CD. Он стоит внутри k3s, читает этот репозиторий и подтягивает образы из GHCR.
 
-Чарты и values лежат здесь же, не в отдельном репозитории и не в `local`. `local` остаётся compose для ноутбука и текущего стенда.
+Чарты и values лежат здесь же, не в отдельном репозитории и не в `local`. `local` остаётся compose для ноутбука. На стенде в compose остаётся только инфра: Postgres приложения, Postgres Kratos, Redis, ClickHouse, Kafka, ZooKeeper, Mailpit. API, воркеры, кабинет, Kratos и экран входа катятся в кластер. Контейнеры инфры не останавливаем.
 
 ```text
 deploy/rider/                 чарт всего релиза: API, воркеры, CronJob, кабинет, Kratos, Ingress
@@ -147,9 +147,19 @@ Traefik, который ставится вместе с k3s. Правило н�
 
 Порт 4434 Kratos наружу не открывается. PHP ходит на него по имени сервиса.
 
-Сертификат правилом не заменяется. На каждый апекс нужен `*.<apex>` через DNS-01. Пока сертификата нет, хост в кластер не попадает.
+Сертификат правилом не заменяется. На каждый апекс нужен `*.<apex>` через DNS-01. Пока сертификата нет, хост приложения в кластер не попадает.
 
-Пока compose держит 443, Ingress k3s смотрит на временное имя или port-forward.
+## Argo CD
+
+UI: `https://argo.chase.io`. Сертификат — уже лежащий на стенде `*.chase.io` (mkcert). Traefik кластера терминирует TLS, Argo CD за ним слушает HTTP (`server.insecure`). Секрет `chase-wildcard` в namespace `argocd` собирается из этих файлов. Ключ в git не кладётся.
+
+Постановка: `local/scripts/install-argocd.sh`. С ноутбука:
+
+```bash
+ssh root@HOST 'bash -s' < local/scripts/install-argocd.sh
+```
+
+На ноутбуке dnsmasq отдаёт `*.chase.io` на `127.0.0.1`. Чтобы браузер открыл стенд, а не локальный Traefik, в `/etc/hosts` нужна строка `2.29.205.3 argo.chase.io`.
 
 ## Как поставить кластер
 
@@ -169,17 +179,19 @@ ssh root@HOST 'bash -s' < local/scripts/provision-k3s.sh
 
 Повторный запуск ничего не переустанавливает, если `k3s` уже работает. API кластера слушает 6443. Kubeconfig: `/etc/rancher/k3s/k3s.yaml`.
 
-Traefik для Ingress ставим отдельно, когда compose отдаст 80 и 443. До этого поды доступны через `kubectl port-forward`.
-
 ## Переключение
 
 1. Образы собираются этим workflow.
-2. k3s ставится на стенд и не занимает 443, пока compose жив.
-3. Ставится Argo CD, в репозиторий кладутся манифесты.
-4. Job миграций прогоняются против баз LeadMarket. Compose эти базы не пишет.
-5. API, кабинет и вход проверяются через временное имя.
-6. Compose останавливается (`stop`, не `down -v`).
-7. Ingress забирает `api`, `admin`, `partner`, `buyer`, `id`.
-8. Если k3s не отвечает, compose запускается снова, Ingress с этих хостов снимается.
+2. На стенде гасится только compose Traefik. Инфра в compose остаётся.
+3. k3s со своим Traefik забирает 80 и 443.
+4. Ставится Argo CD (`local/scripts/install-argocd.sh`). UI: `https://argo.chase.io`.
+5. Секреты стенда кладутся в кластер скриптом `local/scripts/stage-cluster-secrets.sh`. В git их нет.
+6. Контейнеры приложений останавливаются (`docker stop`, без удаления). Postgres, Redis, ClickHouse, Kafka, ZooKeeper, Mailpit и Postgres Kratos остаются.
+7. Argo CD синкает `deploy/argocd/application.yaml`: чарт `deploy/rider` и values `deploy/envs/dev`. Поды ходят в compose-инфру по `10.42.0.1`.
+8. Если кластер не отвечает, остановленные контейнеры запускаются снова (`docker start`). `down -v` не делаем.
 
-Пока оба стека не остановлены по очереди, воркеры k3s и compose не читают одну группу Kafka и одну базу. Сообщения разойдутся пополам, почасовые задачи спишут и протухнут дважды.
+Пока воркеры живут и в compose, и в кластере, они читают одну группу Kafka и одну базу. Сообщения разойдутся пополам, почасовые задачи спишут и протухнут дважды. Старые воркеры гасятся до старта новых.
+
+Из пода хост — это `10.42.0.1`, адрес `cni0`. С живого пода на стенде открываются Postgres `10.42.0.1:5432`, Postgres Kratos `:5434`, Redis `:6382`, Kafka `:9092`, ClickHouse `:8124`. Этот адрес пишется в `deploy/envs/dev/values.yaml`.
+
+`make` подставляет его в публикацию портов, если интерфейс `cni0` есть (`RIDER_BIND_ADDR`). На ноутбуке без k3s остаётся `127.0.0.1`. Kafka на порту 9092 объявляет клиентам тот же адрес, иначе после первого подключения брокер отправит их на `localhost`.

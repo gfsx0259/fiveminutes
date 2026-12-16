@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kratos
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  kratos.yaml: |
+{{ .Files.Get "files/kratos/kratos.yaml" | indent 4 }}
+  identity.schema.json: |
+{{ .Files.Get "files/kratos/identity.schema.json" | indent 4 }}
+  webhook.jsonnet: |
+{{ .Files.Get "files/kratos/webhook.jsonnet" | indent 4 }}
+  webhook-login.jsonnet: |
+{{ .Files.Get "files/kratos/webhook-login.jsonnet" | indent 4 }}
+  webhook-recovery.jsonnet: |
+{{ .Files.Get "files/kratos/webhook-recovery.jsonnet" | indent 4 }}
+  webhook-verification.jsonnet: |
+{{ .Files.Get "files/kratos/webhook-verification.jsonnet" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kratos
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kratos
+  template:
+    metadata:
+      labels:
+        app: kratos
+    spec:
+      containers:
+        - name: kratos
+          image: {{ .Values.images.kratos }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["serve", "-c", "/etc/config/kratos/kratos.yaml", "--watch-courier"]
+          env:
+            - name: DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: KRATOS_DSN
+          ports:
+            - name: public
+              containerPort: 4433
+            - name: admin
+              containerPort: 4434
+          readinessProbe:
+            httpGet:
+              path: /admin/health/ready
+              port: admin
+          volumeMounts:
+            - name: config
+              mountPath: /etc/config/kratos
+      volumes:
+        - name: config
+          configMap:
+            name: kratos
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rider-kratos
+spec:
+  selector:
+    app: kratos
+  ports:
+    - name: public
+      port: 4433
+      targetPort: public
+    - name: admin
+      port: 4434
+      targetPort: admin
