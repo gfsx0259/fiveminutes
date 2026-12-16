@@ -4,7 +4,6 @@ metadata:
   name: migrate-db
   annotations:
     argocd.argoproj.io/sync-wave: "-1"
-    argocd.argoproj.io/sync-options: Replace=true
 spec:
   backoffLimit: 6
   template:
@@ -28,7 +27,6 @@ metadata:
   name: migrate-clickhouse
   annotations:
     argocd.argoproj.io/sync-wave: "-1"
-    argocd.argoproj.io/sync-options: Replace=true
 spec:
   backoffLimit: 6
   template:
