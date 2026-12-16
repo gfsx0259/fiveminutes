@@ -323,7 +323,7 @@ def _reply(payload: Ask, role: str) -> Answer:
         prior = [turn.text for turn in payload.history]
         grounded = gather(payload.question, role, today, prior)
         language = (
-            "Ответь по-русски. Факты ниже могут быть на английском, ответ всё равно на русском."
+            "Ответь по-русски. Факты ниже могут быть на английском, ответ всё равно на русском. Названия разделов и кнопок оставь как в кабинете, по-английски в кавычках."
             if _russian(payload.question)
             else "Answer in English."
         )
