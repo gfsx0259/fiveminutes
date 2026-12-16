@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Notice;
 
 use App\Clock;
+use App\Context\Organization\OrganizationRepository;
 use App\Context\User\User;
 use Cycle\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -22,6 +23,7 @@ final readonly class Notifier
         private MailerInterface $mailer,
         private LoggerInterface $logger,
         private MailPreferences $preferences,
+        private OrganizationRepository $organizations,
         private string $from,
     ) {}
 
@@ -40,16 +42,27 @@ final readonly class Notifier
             $this->clock->now(),
         ));
         if ($mail && $this->preferences->allows($account, $kind)) {
-            $this->mail($account->getEmail(), $title, $body);
+            $this->mail($account->getEmail(), $title, implode("\n\n", array_filter([$body === '' ? $title : $body, $this->link($account, $path)])));
         }
     }
 
-    public function mail(string $to, string $subject, string $text): void
+    public function mail(string $to, string $subject, string $text): bool
     {
         try {
             $this->mailer->send((new Email())->from($this->from)->to($to)->subject($subject)->text($text === '' ? $subject : $text));
         } catch (TransportExceptionInterface $exception) {
             $this->logger->error('Letter was not sent', ['to' => $to, 'subject' => $subject, 'error' => $exception->getMessage()]);
+
+            return false;
         }
+
+        return true;
+    }
+
+    private function link(User $account, string $path): string
+    {
+        $organization = $this->organizations->findById($account->getOrganizationId());
+
+        return $organization === null ? '' : sprintf('Open Rider: https://%s.%s%s', $account->getRole()->value, $organization->getApex(), $path === '' ? '/' : $path);
     }
 }

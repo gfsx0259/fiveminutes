@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Context\Company;
 
+use App\Context\Notice\InviteNotSentException;
 use App\Context\Notice\Notifier;
 use App\Context\Organization\OrganizationRepository;
 use App\Context\User\UserRole;
@@ -22,7 +23,7 @@ final readonly class OwnerInvites
         $apex = $organization->getApex();
         $link = sprintf('https://id.%s/auth/registration?return_to=%s', $apex, rawurlencode(sprintf('https://%s.%s/', $role->value, $apex)));
         $where = $role === UserRole::Admin ? 'the admin panel of ' . $organization->getName() : $organization->getName();
-        $this->notifier->mail(
+        $sent = $this->notifier->mail(
             $email,
             sprintf('You are invited to %s on Rider', $where),
             implode("\n\n", array_filter([
@@ -31,5 +32,8 @@ final readonly class OwnerInvites
                 sprintf('Sign up with this e-mail address to start: %s', $link),
             ])),
         );
+        if (!$sent) {
+            throw new InviteNotSentException($email, $role === UserRole::Admin ? 'Cancel the invitation and add the manager again.' : 'Resend it from the company card.');
+        }
     }
 }

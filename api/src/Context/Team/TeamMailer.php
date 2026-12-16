@@ -18,10 +18,11 @@ final readonly class TeamMailer
         private string $from,
     ) {}
 
-    public function invite(Member $member, string $inviter, string $organization, string $team, string $signUpUrl): void
+    public function invite(Member $member, string $inviter, string $organization, string $team, string $signUpUrl): bool
     {
         $expires = $member->getExpiresAt()?->format('j M Y') ?? '';
-        $this->send(
+
+        return $this->send(
             [$member->getEmail()],
             sprintf('%s invited you to %s on Rider', $inviter, $organization),
             implode("\n\n", [
@@ -35,10 +36,11 @@ final readonly class TeamMailer
     /**
      * @param list<string> $recipients
      */
-    public function budgetAlert(array $recipients, TeamUnit $unit, int $threshold, int $usedCents, DateTimeInterface $at): void
+    public function budgetAlert(array $recipients, TeamUnit $unit, int $threshold, int $usedCents, DateTimeInterface $at): bool
     {
         $budget = (int) $unit->getBudgetCents();
-        $this->send(
+
+        return $this->send(
             $recipients,
             sprintf('%s has used %d%% of its budget', $unit->getName(), $threshold),
             implode("\n\n", [
@@ -61,18 +63,22 @@ final readonly class TeamMailer
     /**
      * @param list<string> $recipients
      */
-    private function send(array $recipients, string $subject, string $text): void
+    private function send(array $recipients, string $subject, string $text): bool
     {
         $recipients = array_values(array_unique(array_filter($recipients)));
         if ($recipients === []) {
-            return;
+            return true;
         }
 
         try {
             $this->mailer->send((new Email())->from($this->from)->to(...$recipients)->subject($subject)->text(trim($text)));
         } catch (TransportExceptionInterface $exception) {
             $this->logger->warning('Team mail was not sent', ['subject' => $subject, 'error' => $exception->getMessage()]);
+
+            return false;
         }
+
+        return true;
     }
 
     private function money(int $cents): string

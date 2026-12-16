@@ -141,10 +141,14 @@ final readonly class FundsDesk
     public function desk(User $admin): array
     {
         $this->requireMoney($admin);
-        $requests = $this->requests->latestOfOrganization($admin->getOrganizationId());
+        $requests = [];
+        foreach ($this->requests->latestOfOrganization($admin->getOrganizationId()) as $request) {
+            $requests[$request->getId()] = $request;
+        }
         $byAccount = [];
         foreach ($this->requests->pendingOfOrganization($admin->getOrganizationId()) as $request) {
             $byAccount[$request->getAccountId()][] = $request;
+            $requests[$request->getId()] ??= $request;
         }
 
         $accounts = [];
@@ -171,7 +175,7 @@ final readonly class FundsDesk
                         ? ['id' => $row['accountId'], 'email' => $accounts[$row['accountId']]['email'], 'role' => $accounts[$row['accountId']]['role']]
                         : ['id' => $row['accountId'], 'email' => '', 'role' => ''],
                 ],
-                $this->rows($requests),
+                $this->rows(array_values($requests)),
             ),
             'methods' => $this->methods($admin->getOrganizationId()),
         ];
@@ -191,7 +195,7 @@ final readonly class FundsDesk
                 $this->payoutWallets->verify($sender, $admin->getEmail());
             }
             $this->entityManager->persist($request);
-            $this->announce($admin, $fresh, NoticeKind::DepositCredited, 'Deposit credited', $this->dollars($credited) . ' was added to your balance.', 'Credited deposit ' . $this->dollars($credited));
+            $this->announce($admin, $fresh, $request, NoticeKind::DepositCredited, 'Deposit credited', $this->dollars($credited) . ' was added to your balance.', 'Credited deposit ' . $this->dollars($credited));
 
             return $request;
         });
@@ -207,7 +211,7 @@ final readonly class FundsDesk
             $this->payoutWallets->requirePayable($this->walletOf($request));
             $request->complete($request->getAmountCents(), $payoutReference, $this->optional($note), $admin->getEmail(), $this->clock);
             $this->entityManager->persist($request);
-            $this->announce($admin, $fresh, NoticeKind::WithdrawalPaid, 'Withdrawal paid', $this->dollars($request->getAmountCents()) . ' was sent to ' . $this->shown($request->getDestination()) . '. Reference: ' . $payoutReference, 'Marked withdrawal ' . $this->dollars($request->getAmountCents()) . ' as paid');
+            $this->announce($admin, $fresh, $request, NoticeKind::WithdrawalPaid, 'Withdrawal paid', $this->dollars($request->getAmountCents()) . ' was sent to ' . $this->shown($request->getDestination()) . '. Reference: ' . $payoutReference, 'Marked withdrawal ' . $this->dollars($request->getAmountCents()) . ' as paid');
 
             return $request;
         });
@@ -224,7 +228,7 @@ final readonly class FundsDesk
             $this->returnHold($fresh, $request);
             $this->entityManager->persist($request);
             $kind = $request->getKind()->value;
-            $this->announce($admin, $fresh, NoticeKind::FundsRejected, 'Request rejected', 'Your ' . $kind . ' of ' . $this->dollars($request->getAmountCents()) . ' was rejected: ' . $note . ($request->getKind() === FundsKind::Withdrawal ? '. The amount is back on your balance.' : ''), 'Rejected ' . $kind . ' ' . $this->dollars($request->getAmountCents()) . ': ' . $note);
+            $this->announce($admin, $fresh, $request, NoticeKind::FundsRejected, 'Request rejected', 'Your ' . $kind . ' of ' . $this->dollars($request->getAmountCents()) . ' was rejected: ' . $note . ($request->getKind() === FundsKind::Withdrawal ? '. The amount is back on your balance.' : ''), 'Rejected ' . $kind . ' ' . $this->dollars($request->getAmountCents()) . ': ' . $note);
 
             return $request;
         });
@@ -372,7 +376,7 @@ final readonly class FundsDesk
         return $id === null ? null : $this->walletRepository->findById($id);
     }
 
-    private function announce(User $admin, User $account, NoticeKind $kind, string $title, string $body, string $event): void
+    private function announce(User $admin, User $account, FundsRequest $request, NoticeKind $kind, string $title, string $body, string $event): void
     {
         $company = $this->companies->findByAccount($account->getId());
         $this->journal->record(
@@ -381,7 +385,7 @@ final readonly class FundsDesk
             $event,
             new EventTarget('account', $account->getId(), $company?->getName() ?? $account->getEmail()),
         );
-        $this->notifier->tell($account, $kind, $title, $body, '/balance');
+        $this->notifier->tell($account, $kind, $title, $body, '/balance?request=' . $request->getId());
     }
 
     private function requireFree(User $account, int $amountCents): void
