@@ -27,12 +27,12 @@ final readonly class NotificationController
     public function index(): ResponseInterface
     {
         try {
-            $account = $this->seat()->getAccount();
+            $seat = $this->seat();
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
 
-        return $this->responses->createResponse($this->notices->present($account));
+        return $this->responses->createResponse($this->notices->present($seat));
     }
 
     public function read(NoticeReadForm $form): ResponseInterface
@@ -40,13 +40,13 @@ final readonly class NotificationController
         try {
             $seat = $this->seat();
             if ($seat->getImpersonator() === null) {
-                $this->notices->read($seat->getAccount(), $form->ids());
+                $this->notices->read($seat, $form->ids());
             }
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
 
-        return $this->responses->createResponse($this->notices->present($seat->getAccount()));
+        return $this->responses->createResponse($this->notices->present($seat));
     }
 
     private function seat(): Seat

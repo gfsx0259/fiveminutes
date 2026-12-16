@@ -28,7 +28,7 @@ final readonly class MailPreferences
 
     public function allows(User $account, NoticeKind $kind): bool
     {
-        return $this->of($account)[$kind->topic()->value];
+        return $kind->isMandatory() || $this->of($account)[$kind->topic()->value];
     }
 
     /**

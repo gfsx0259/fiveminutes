@@ -35,12 +35,12 @@ final readonly class Warehouse
         $organizationId = $user->getOrganizationId();
         $policy = $this->shelfAge->forOrganization($organizationId);
         $daily = $this->dailyCapsByPreset($user);
+        $reservedLive = $this->liveInject->scheduledLeadUuids($organizationId);
         $rows = [];
         foreach ($this->presets->findActiveByOrganization($organizationId) as $preset) {
             if (!$preset instanceof Preset) {
                 continue;
             }
-            $reservedLive = $this->liveInject->scheduledLeadUuids($organizationId);
             $available = $this->leads->countSellableInStockForPreset($organizationId, $preset, $policy);
             $latest = $available > 0
                 ? $this->leads->latestStockAtForPreset($organizationId, $preset)

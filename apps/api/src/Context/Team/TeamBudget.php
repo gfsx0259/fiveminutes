@@ -200,6 +200,9 @@ final readonly class TeamBudget
 
         $unit->limitBudget($budgetCents, $period, $this->clock);
         $this->entityManager->persist($unit);
+        foreach ($this->alerts->findByUnit($unit->getId()) as $alert) {
+            $this->entityManager->delete($alert);
+        }
         $this->entityManager->persist(new BudgetChange(
             $this->uuids->uuid4()->toString(),
             $unit->getId(),
@@ -249,10 +252,15 @@ final readonly class TeamBudget
             $used = $usage[$unit->getId()] ?? ['spentCents' => 0, 'reservedCents' => 0];
             $percent = $this->percent($used, (int) $unit->getBudgetCents());
             $periodStart = $unit->getBudgetPeriod()->startsAt($now) ?? new DateTimeImmutable('1970-01-01 00:00:00 UTC');
-            foreach (self::THRESHOLDS as $threshold) {
-                if ($percent < $threshold || $this->alerts->sent($unit->getId(), $periodStart, $threshold)) {
-                    continue;
-                }
+            $usedCents = $used['spentCents'] + $used['reservedCents'];
+            $reached = array_filter(
+                self::THRESHOLDS,
+                fn (int $threshold): bool => $percent >= $threshold && !$this->alerts->sent($unit->getId(), $periodStart, $threshold),
+            );
+            if ($reached === [] || !$this->mailer->budgetAlert($this->leadsOf($account, $tree, $unit), $unit, max($reached), $usedCents, $now)) {
+                continue;
+            }
+            foreach ($reached as $threshold) {
                 $this->entityManager->persist(new BudgetAlert(
                     $this->uuids->uuid4()->toString(),
                     $unit->getId(),
@@ -260,16 +268,15 @@ final readonly class TeamBudget
                     $threshold,
                     $now,
                 ));
-                $this->journal->record($account, 'Rider', TeamAction::BudgetAlert, $unit->getId(), [
-                    'team' => $unit->getName(),
-                    'threshold' => $threshold,
-                    'usedCents' => $used['spentCents'] + $used['reservedCents'],
-                    'budgetCents' => $unit->getBudgetCents(),
-                ]);
-                $this->entityManager->run();
-                $this->mailer->budgetAlert($this->leadsOf($account, $tree, $unit), $unit, $threshold, $used['spentCents'] + $used['reservedCents'], $now);
-                $sent++;
             }
+            $this->journal->record($account, 'Rider', TeamAction::BudgetAlert, $unit->getId(), [
+                'team' => $unit->getName(),
+                'threshold' => max($reached),
+                'usedCents' => $usedCents,
+                'budgetCents' => $unit->getBudgetCents(),
+            ]);
+            $this->entityManager->run();
+            $sent++;
         }
 
         return $sent;

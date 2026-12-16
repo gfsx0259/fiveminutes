@@ -97,7 +97,7 @@ final readonly class AccountAccessDesk
         $subject = 'Two-factor sign-in was reset';
         $body = sprintf('Your manager reset two-factor sign-in for %s. Reason: %s. Sign in with your password and turn it on again in the profile.', $email, $reason);
         if ($owner) {
-            $this->notifier->tell($account, NoticeKind::TwoFactorReset, $subject, $body, '/profile');
+            $this->notifier->tell($account, NoticeKind::TwoFactorReset, $subject, $body, '/account');
         } else {
             $this->notifier->mail($email, $subject, $body);
         }

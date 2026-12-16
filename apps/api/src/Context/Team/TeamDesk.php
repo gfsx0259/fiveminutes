@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Context\Team;
 
 use App\Clock;
+use App\Context\Notice\InviteNotSentException;
 use App\Context\User\InviteRepository;
 use App\Context\User\User;
 use App\Context\User\UserRepository;
@@ -375,13 +376,16 @@ final readonly class TeamDesk
     private function sendInvite(Seat $seat, TeamTree $tree, Member $member): void
     {
         $account = $seat->getAccount();
-        $this->mailer->invite(
+        $sent = $this->mailer->invite(
             $member,
             $seat->email(),
             $this->links->organizationName($account),
             $this->teamName($tree, $member->getUnitId()),
             $this->links->signUpUrl($account),
         );
+        if (!$sent) {
+            throw new InviteNotSentException($member->getEmail(), 'Copy the invite link from the people list or send it again.');
+        }
     }
 
     private function teamName(TeamTree $tree, ?string $unitId): string

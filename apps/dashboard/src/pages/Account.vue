@@ -293,7 +293,7 @@ interface ProfilePayload {
 const mailTopics = [
   { key: 'money', title: 'Money', hint: 'Top-ups, payouts, balance changes' },
   { key: 'orders', title: 'Orders and deliveries', hint: 'Stopped orders, CRM failures' },
-  { key: 'decisions', title: 'Decisions', hint: 'Offers, wallets, account status' },
+  { key: 'decisions', title: 'Decisions', hint: 'Offers and wallets' },
 ]
 const profile = reactive({ editable: false })
 const profileLoaded = ref(false)

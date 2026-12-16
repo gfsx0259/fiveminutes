@@ -13,28 +13,31 @@ use Doctrine\Common\Collections\Collection;
 class NoticeRepository extends Repository
 {
     /**
+     * @param list<string> $kinds
      * @return Collection<int, Notice>
      */
-    public function latest(string $accountId, int $limit): Collection
+    public function latest(string $accountId, array $kinds, int $limit): Collection
     {
-        return $this->ordered(['accountId' => $accountId], $limit);
+        return $this->ordered(['accountId' => $accountId, 'kind' => ['in' => $kinds]], $limit);
     }
 
     /**
+     * @param list<string> $kinds
      * @return Collection<int, Notice>
      */
-    public function unread(string $accountId): Collection
+    public function unread(string $accountId, array $kinds): Collection
     {
-        return $this->collection(['accountId' => $accountId, 'readAt' => null]);
+        return $this->collection(['accountId' => $accountId, 'kind' => ['in' => $kinds], 'readAt' => null]);
     }
 
     /**
+     * @param list<string> $kinds
      * @param list<string> $ids
      * @return Collection<int, Notice>
      */
-    public function unreadIn(string $accountId, array $ids): Collection
+    public function unreadIn(string $accountId, array $kinds, array $ids): Collection
     {
-        return $this->collection(['accountId' => $accountId, 'readAt' => null, 'id' => ['in' => $ids]]);
+        return $this->collection(['accountId' => $accountId, 'kind' => ['in' => $kinds], 'readAt' => null, 'id' => ['in' => $ids]]);
     }
 
     public function latestOfKind(string $accountId, NoticeKind $kind): ?Notice

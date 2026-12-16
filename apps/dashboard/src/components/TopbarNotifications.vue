@@ -88,6 +88,9 @@ const KIND_LOOK: Record<string, { icon: string, tone: Notice['tone'] }> = {
   wallet_decided: { icon: 'mdi-wallet-outline', tone: 'info' },
   delivery_failed: { icon: 'mdi-alert-outline', tone: 'danger' },
   account_status: { icon: 'mdi-account-alert-outline', tone: 'warning' },
+  top_up_requested: { icon: 'mdi-wallet-plus-outline', tone: 'warning' },
+  two_factor_reset: { icon: 'mdi-shield-key-outline', tone: 'warning' },
+  api_key_issued: { icon: 'mdi-key-outline', tone: 'warning' },
 }
 
 function fromServer(notice: ServerNotice): Notice {
@@ -101,7 +104,7 @@ function fromServer(notice: ServerNotice): Notice {
     title: notice.title,
     text: notice.body,
     at: notice.at,
-    to: notice.path || BALANCE_PATH,
+    to: notice.path || '/',
     action: 'Open',
   }
 }
@@ -110,6 +113,7 @@ const computedAlerts = computed((): Notice[] => {
   const list: Notice[] = []
   const now = Date.now()
   for (const request of funds.overview?.requests ?? []) {
+    if (notices.items.some((notice) => notice.path.includes(request.id))) continue
     const deposit = request.kind === 'deposit'
     const amount = money(request.settledCents ?? request.amountCents)
     if (request.status === 'pending') {
@@ -127,7 +131,6 @@ const computedAlerts = computed((): Notice[] => {
     }
     const at = Date.parse(request.resolvedAt ?? request.createdAt)
     if (request.status === 'cancelled' || now - at > RECENT) continue
-    if (notices.items.some((notice) => notice.path.includes(request.id))) continue
     const done = request.status === 'completed'
     list.push({
       id: `funds-${request.id}-${request.status}`,
@@ -145,7 +148,7 @@ const computedAlerts = computed((): Notice[] => {
     const reserved = reservedOf(market.orders)
     if (reserved > balance) {
       list.push({
-        id: `reserve-${Math.round(reserved)}`,
+        id: `reserve-${new Date(now).toDateString()}`,
         icon: 'mdi-wallet-outline',
         tone: 'warning',
         title: 'Open orders need more than your balance',

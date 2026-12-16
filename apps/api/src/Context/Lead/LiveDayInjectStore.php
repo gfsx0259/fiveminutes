@@ -10,6 +10,8 @@ use DateTimeZone;
 
 final readonly class LiveDayInjectStore
 {
+    private const int CHUNK = 1000;
+
     public function __construct(private DatabaseProviderInterface $db) {}
 
     /**
@@ -33,29 +35,27 @@ final readonly class LiveDayInjectStore
      */
     public function overlayByLeadUuids(array $uuids): array
     {
-        if ($uuids === []) {
-            return [];
-        }
-        $placeholders = implode(',', array_fill(0, count($uuids), '?'));
-        $rows = $this->db->database()->query(
-            "SELECT DISTINCT ON (lead_uuid)
-                lead_uuid::text AS lead_uuid,
-                status,
-                due_at,
-                order_id::text AS order_id
-             FROM live_day_inject_items
-             WHERE lead_uuid IN ({$placeholders})
-             ORDER BY lead_uuid, id DESC",
-            $uuids,
-        )->fetchAll();
-
         $map = [];
-        foreach ($rows as $row) {
-            $map[(string) $row['lead_uuid']] = [
-                'status' => (string) $row['status'],
-                'due_at' => (string) $row['due_at'],
-                'order_id' => (string) $row['order_id'],
-            ];
+        foreach (array_chunk($uuids, self::CHUNK) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $rows = $this->db->database()->query(
+                "SELECT DISTINCT ON (lead_uuid)
+                    lead_uuid::text AS lead_uuid,
+                    status,
+                    due_at,
+                    order_id::text AS order_id
+                 FROM live_day_inject_items
+                 WHERE lead_uuid IN ({$placeholders})
+                 ORDER BY lead_uuid, id DESC",
+                $chunk,
+            )->fetchAll();
+            foreach ($rows as $row) {
+                $map[(string) $row['lead_uuid']] = [
+                    'status' => (string) $row['status'],
+                    'due_at' => (string) $row['due_at'],
+                    'order_id' => (string) $row['order_id'],
+                ];
+            }
         }
 
         return $map;

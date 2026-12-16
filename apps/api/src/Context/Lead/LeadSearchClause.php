@@ -80,7 +80,7 @@ final readonly class LeadSearchClause
     public function values(): array
     {
         return array_values(array_unique(array_filter(
-            preg_split('/[\s,;]+/', $this->value) ?: [],
+            array_map(static fn (string $item): string => str_replace(':', '', $item), preg_split('/[\s,;]+/', $this->value) ?: []),
             static fn (string $item): bool => $item !== '',
         )));
     }
