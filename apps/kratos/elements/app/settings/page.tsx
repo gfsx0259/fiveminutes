@@ -11,7 +11,8 @@ import { withPublicRedirect } from "@/lib/public-redirect"
 
 export default async function SettingsPage(props: OryPageParams) {
   const config = await browserConfig()
-  const flow = await withPublicRedirect(config.sdk.url, () => getSettingsFlow(config, props.searchParams))
+  const publicUrl = config.sdk?.url ?? ""
+  const flow = await withPublicRedirect(publicUrl, () => getSettingsFlow(config, props.searchParams))
 
   if (!flow) {
     return null
@@ -19,7 +20,7 @@ export default async function SettingsPage(props: OryPageParams) {
 
   return (
     <div className="flex flex-col gap-8 items-center mb-8">
-      <SessionProvider baseUrl={config.sdk.url}>
+      <SessionProvider baseUrl={publicUrl}>
         <Settings
           flow={flow}
           config={config}
