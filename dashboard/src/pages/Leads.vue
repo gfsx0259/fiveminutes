@@ -33,17 +33,44 @@
               placeholder="LD-… or uuid"
             />
           </UiLabeledField>
+          <UiLabeledField label="Vertical">
+            <UiSelect
+              v-model="filterVerticals"
+              :items="verticalItems"
+              placeholder="All verticals"
+              empty-label="All verticals"
+              multiple
+              clearable
+            >
+              <template #value="{ items }">
+                <span v-if="items.length === 0" class="stock-select__placeholder">All verticals</span>
+                <span v-else class="stock-select-picks">
+                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
+                    <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="14" />
+                    {{ item.title }}
+                  </span>
+                </span>
+              </template>
+              <template #option="{ item }">
+                <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
+                <span>{{ item.title }}</span>
+              </template>
+            </UiSelect>
+          </UiLabeledField>
           <UiLabeledField label="Country">
             <CountryMultiSelect v-model="filterCountries" />
           </UiLabeledField>
-          <UiLabeledField label="Name">
-            <UiInput v-model="filterName" placeholder="Contains…" />
-          </UiLabeledField>
-          <UiLabeledField label="Email">
-            <UiInput v-model="filterEmail" placeholder="Contains…" />
-          </UiLabeledField>
           <UiLabeledField label="Partner status">
             <UiInput v-model="filterClientStatus" placeholder="Contains…" />
+          </UiLabeledField>
+          <UiLabeledField label="Deposit">
+            <UiSelect
+              v-model="filterDeposit"
+              :items="depositFilterItems"
+              placeholder="Any"
+              empty-label="Any"
+              clearable
+            />
           </UiLabeledField>
         </div>
         <div v-else class="leads-filters__main">
@@ -95,82 +122,12 @@
       </div>
       <div
         v-show="filterPanelCompact || advancedOpen"
-        class="leads-filters__advanced"
-        :class="{ 'leads-filters__advanced--partner': isPartner, 'leads-filters__advanced--search': !isPartner }"
+        class="leads-filters__advanced leads-filters__advanced--search"
       >
-        <template v-if="isPartner">
-          <UiLabeledField label="Status">
-            <UiSelect
-              v-model="filterStatuses"
-              :items="statusFilterItems"
-              placeholder="All statuses"
-              empty-label="All statuses"
-              multiple
-              clearable
-            />
-          </UiLabeledField>
-          <UiLabeledField label="Deposit">
-            <UiSelect
-              v-model="filterDeposit"
-              :items="depositFilterItems"
-              placeholder="Any"
-              empty-label="Any"
-              clearable
-            />
-          </UiLabeledField>
-          <UiLabeledField label="Vertical">
-            <UiSelect
-              v-model="filterVerticals"
-              :items="verticalItems"
-              placeholder="All verticals"
-              empty-label="All verticals"
-              multiple
-              clearable
-            >
-              <template #value="{ items }">
-                <span v-if="items.length === 0" class="stock-select__placeholder">All verticals</span>
-                <span v-else class="stock-select-picks">
-                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
-                    <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="14" />
-                    {{ item.title }}
-                  </span>
-                </span>
-              </template>
-              <template #option="{ item }">
-                <v-icon :icon="verticalIcon(String(item.value))" :color="verticalColor(String(item.value))" size="16" />
-                <span>{{ item.title }}</span>
-              </template>
-            </UiSelect>
-          </UiLabeledField>
-          <UiLabeledField label="Traffic source">
-            <UiSelect
-              v-model="filterTraffics"
-              :items="trafficSources"
-              placeholder="All sources"
-              empty-label="All sources"
-              multiple
-              clearable
-            >
-              <template #value="{ items }">
-                <span v-if="items.length === 0" class="stock-select__placeholder">All sources</span>
-                <span v-else class="stock-select-picks">
-                  <span v-for="item in items" :key="String(item.value)" class="stock-select-pick">
-                    <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="14" />
-                    {{ item.title }}
-                  </span>
-                </span>
-              </template>
-              <template #option="{ item }">
-                <v-icon :icon="trafficIcon(String(item.value))" :color="trafficColor(String(item.value))" size="16" />
-                <span>{{ item.title }}</span>
-              </template>
-            </UiSelect>
-          </UiLabeledField>
-        </template>
         <LeadSearch
-          v-else
           v-model="searchRules"
           :admin="isAdmin"
+          :hide-fields="isPartner ? ['client_status'] : []"
           :partner-choices="partnerChoices"
           :affiliate-choices="affiliateChoices"
         />
@@ -193,7 +150,7 @@
             :icon="advancedOpen ? 'mdi-chevron-up' : 'mdi-tune-variant'"
             @click="advancedOpen = !advancedOpen"
           >
-            {{ isPartner ? 'More filters' : 'Universal search' }}
+            Universal search
             <span v-if="advancedFiltersCount > 0" class="leads-filters__badge">{{ advancedFiltersCount }}</span>
           </UiButton>
           <UiButton class="filter-panel-reset" variant="ghost" icon="mdi-refresh" @click="resetFilters">Reset</UiButton>
@@ -588,7 +545,6 @@ import {
   trafficColor,
   trafficIcon,
   trafficLabel,
-  trafficSources,
   verticalColor,
   verticalIcon,
   verticalLabel,
@@ -677,25 +633,16 @@ const statusFilterItems = [
   { title: 'Expired', value: 'expired' },
 ]
 
-const advancedFiltersCount = computed(() => {
-  if (isPartner.value) {
-    return (filterDeposit.value ? 1 : 0)
-      + filterStatuses.value.length
-      + filterVerticals.value.length
-      + filterTraffics.value.length
-  }
-  return searchRules.value.length
-})
+const advancedFiltersCount = computed(() => searchRules.value.length)
 
 const activeFilterCount = computed(() => (
   countFilledFilters({
     leadId: filterLeadId.value,
+    verticals: filterVerticals.value,
     countries: filterCountries.value,
-    statuses: filterStatuses.value,
-    name: filterName.value,
-    email: filterEmail.value,
+    statuses: isPartner.value ? [] : filterStatuses.value,
     clientStatus: filterClientStatus.value,
-    phone: filterPhone.value,
+    deposit: filterDeposit.value ?? '',
     period: periodToToken(period.value) === periodToToken(defaultPeriod()) && zone.value === browserZone ? '' : 'on',
   }) + advancedFiltersCount.value
 ))
@@ -1134,7 +1081,7 @@ const pageCount = computed(() => Math.max(1, Math.ceil(total.value / itemsPerPag
 function listQuery(pageNumber: number, perPage: number): LeadListQuery {
   const range = period.value === null ? null : zonedRange(period.value, Date.now(), zone.value)
   const sort = sortBy.value[0]
-  const search = isPartner.value ? '' : encodeLeadSearch(searchRules.value)
+  const search = encodeLeadSearch(searchRules.value)
   return {
     page: pageNumber,
     perPage,
@@ -1145,11 +1092,11 @@ function listQuery(pageNumber: number, perPage: number): LeadListQuery {
     order: routeOrderFilter.value,
     verticals: filterVerticals.value,
     countries: filterCountries.value,
-    traffics: isPartner.value ? filterTraffics.value : [],
+    traffics: [],
     statuses: filterStatuses.value,
-    phone: isPartner.value ? filterPhone.value : '',
-    name: isPartner.value ? filterName.value : '',
-    email: isPartner.value ? filterEmail.value : '',
+    phone: '',
+    name: '',
+    email: '',
     clientStatus: filterClientStatus.value,
     deposit: filterDeposit.value,
     partner: null,

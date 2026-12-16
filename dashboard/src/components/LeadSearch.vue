@@ -86,6 +86,8 @@ const props = defineProps<{
   affiliateChoices?: LeadSearchChoice[]
   /** Hide partner/affiliate fields for non-admin. */
   admin?: boolean
+  /** Fields already covered by a dedicated filter on the page. */
+  hideFields?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -94,9 +96,16 @@ const emit = defineEmits<{
 
 const fieldItems = computed(() => LEAD_SEARCH_FIELDS
   .filter((item) => props.admin || (item.source !== 'partners' && item.source !== 'affiliates'))
+  .filter((item) => !(props.hideFields ?? []).includes(item.value))
   .map((item) => ({ title: item.title, value: item.value })))
 
 const field = ref(fieldItems.value[0]?.value ?? 'email')
+
+watch(fieldItems, (items) => {
+  if (!items.some((item) => item.value === field.value)) {
+    field.value = items[0]?.value ?? 'email'
+  }
+})
 const operator = ref<LeadSearchOperator>(leadSearchField(field.value)?.operators[0] ?? 'contains')
 const draft = ref('')
 const picked = ref<string[]>([])
