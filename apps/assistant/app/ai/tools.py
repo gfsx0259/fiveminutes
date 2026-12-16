@@ -1,9 +1,10 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from langchain_core.tools import tool
 
 from app import rider
+from app.ai.catalog import read_tool
 from app.ai.knowledge import later_source_wins, search
 from app.db.session import SessionLocal
 
@@ -346,10 +347,12 @@ def search_base(question: str) -> str:
     }
     if not chunks:
         return json.dumps({"found": False, "chunks": []})
+    first = chunks[0]
+    page = {"label": first["title"], "to": first["page"]} if first.get("page") else pages.get(first["source"])
     return json.dumps({
         "found": True,
         "chunks": chunks,
-        "page": pages.get(chunks[0]["source"]),
+        "page": page,
     })
 
 
@@ -534,7 +537,7 @@ def breakdown(from_day: str, to_day: str, group: str) -> str:
         try:
             rows = rider.get("/admin/report", {
                 "from": from_day,
-                "to": to_day,
+                "to": (datetime.strptime(to_day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"),
                 "group": group,
                 "role": "partner",
                 "tz": "UTC",
@@ -602,7 +605,7 @@ def _bounds(from_day: str, to_day: str) -> tuple[datetime, datetime]:
 
 
 def tools_for(role: str) -> list:
-    catalog = [search_base, period_stats, breakdown, account_balance, wallet_movements, list_postbacks, list_offers, today_board]
+    catalog = [search_base, period_stats, breakdown, account_balance, wallet_movements, list_postbacks, list_offers, today_board, read_tool(role)]
     if role == "buyer":
         catalog.append(send_example)
     return catalog

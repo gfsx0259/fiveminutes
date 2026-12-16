@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from app.ai.embeddings import embed  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.db.models import Chunk  # noqa: E402
-from app.db.session import SessionLocal, init_db  # noqa: E402
+from app.db.session import SessionLocal, engine, init_db  # noqa: E402
 
 
 FILE_ROLES = {
@@ -32,6 +32,10 @@ FILE_ROLES = {
 }
 
 DATE = re.compile(r"day-(\d{2})-(\d{2})-(\d{4})")
+FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
+CABINETS = {"partner": "Partner cabinet", "buyer": "Affiliate cabinet", "admin": "Admin panel", "all": "Rider"}
+SECTION = 1200
+BATCH = 32
 
 
 def source_date(name: str) -> date | None:
@@ -76,25 +80,83 @@ def documents() -> list[tuple[str, str, date | None, str]]:
     return found
 
 
+def front_matter(text: str) -> tuple[dict[str, str], str]:
+    found = FRONT.match(text)
+    if not found:
+        return {}, text
+    meta = {}
+    for line in found.group(1).splitlines():
+        key, _, value = line.partition(":")
+        meta[key.strip()] = value.strip().strip('"')
+    return meta, text[found.end():]
+
+
+def guide_pieces(splitter: RecursiveCharacterTextSplitter) -> list[dict]:
+    folder = Path(settings.docs_dir) / "guide"
+    pieces = []
+    for path in sorted(folder.rglob("*.md")):
+        meta, body = front_matter(path.read_text(encoding="utf-8"))
+        role = meta.get("role") or "all"
+        title = meta.get("title") or path.stem
+        heading = f"{CABINETS.get(role, 'Rider')} — {title}"
+        for block in re.split(r"(?m)^## ", body):
+            block = block.strip()
+            if not block:
+                continue
+            name, _, rest = block.partition("\n")
+            section = name.lstrip("# ").strip()
+            prefix = heading if section == title else f"{heading} — {section}"
+            text = rest.strip() if section != title else block.partition("\n")[2].strip() or block
+            parts = splitter.split_text(text) if len(text) > SECTION else [text]
+            for part in parts:
+                pieces.append({
+                    "source": str(path.relative_to(folder)),
+                    "role": role,
+                    "kind": "guide",
+                    "page": meta.get("page") or "",
+                    "title": title,
+                    "date": None,
+                    "content": f"{prefix}\n{part}",
+                })
+    return pieces
+
+
+def note_pieces(splitter: RecursiveCharacterTextSplitter) -> list[dict]:
+    return [
+        {"source": name, "role": role, "kind": "note", "page": "", "title": "", "date": when, "content": chunk}
+        for name, role, when, body in documents()
+        for chunk in splitter.split_text(body)
+    ]
+
+
 def main() -> None:
+    Chunk.__table__.drop(engine, checkfirst=True)
     init_db()
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-    pieces: list[tuple[str, str, date | None, str]] = []
-    for name, role, when, body in documents():
-        for chunk in splitter.split_text(body):
-            pieces.append((name, role, when, chunk))
-    vectors = embed([chunk for _, _, _, chunk in pieces]) if pieces else []
+    pieces = guide_pieces(splitter) + note_pieces(splitter)
+    vectors: list[list[float]] = []
+    for start in range(0, len(pieces), BATCH):
+        vectors.extend(embed([piece["content"] for piece in pieces[start:start + BATCH]]))
     db = SessionLocal()
     try:
-        db.query(Chunk).delete()
         db.add_all(
-            Chunk(source=name, role=role, source_date=when, content=chunk, embedding=vector)
-            for (name, role, when, chunk), vector in zip(pieces, vectors)
+            Chunk(
+                source=piece["source"],
+                role=piece["role"],
+                kind=piece["kind"],
+                page=piece["page"],
+                title=piece["title"],
+                source_date=piece["date"],
+                content=piece["content"],
+                embedding=vector,
+            )
+            for piece, vector in zip(pieces, vectors)
         )
         db.commit()
     finally:
         db.close()
-    print(f"Indexed {len(pieces)} chunks from {settings.docs_dir}")
+    guides = sum(1 for piece in pieces if piece["kind"] == "guide")
+    print(f"Indexed {guides} guide chunks and {len(pieces) - guides} note chunks from {settings.docs_dir}")
 
 
 if __name__ == "__main__":

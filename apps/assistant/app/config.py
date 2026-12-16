@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 768
     database_url: str = "postgresql+psycopg://assistant:assistant@127.0.0.1:5440/assistant"
     max_distance: float = 0.45
+    guide_max_distance: float = 0.5
     rider_api_base: str = "https://api.chase.io"
     rider_api_verify: bool = False
     centrifugo_api_url: str = "http://centrifugo:8000/api"
