@@ -26,6 +26,7 @@ use Yiisoft\Router\Route;
 return [
     Group::create()->routes(
         Route::get('/health')->action([HealthController::class, 'index'])->name('health'),
+        Route::get('/ready')->action([HealthController::class, 'ready'])->name('ready'),
         Route::post('/user/registration')->action([RegistrationController::class, 'create'])->name('user-registration'),
         Route::get('/session')->action([SessionController::class, 'show'])->name('session'),
         Route::get('/identity/settings-flow')->action([IdentityController::class, 'settingsFlow'])->name('identity-settings-flow'),

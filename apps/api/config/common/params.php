@@ -31,6 +31,7 @@ return [
                         port: (int) $_ENV['RIDER_POSTGRES_PORT'],
                         user: $_ENV['RIDER_POSTGRES_USER'],
                         password: $_ENV['RIDER_POSTGRES_PASSWORD'],
+                        options: [PDO::ATTR_TIMEOUT => 3],
                     ),
                     schema: 'public',
                 ),
