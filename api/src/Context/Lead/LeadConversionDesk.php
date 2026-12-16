@@ -180,11 +180,8 @@ final readonly class LeadConversionDesk
         if ($actor->getRole() === UserRole::Partner && $lead->getSellerId() === $actor->getId()) {
             return $lead;
         }
-        if ($actor->getRole() === UserRole::Buyer && $lead->getBuyerId() === $actor->getId()) {
-            return $lead;
-        }
 
-        throw new DomainException('You cannot change this lead');
+        throw new DomainException('Only the partner who bought the lead decides it');
     }
 
     private function requireConvertible(Lead $lead): void

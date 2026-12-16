@@ -12,6 +12,7 @@ use App\Context\Identity\NoAccountException;
 use App\Context\Identity\NoSessionException;
 use App\Context\Postback\PostbackCatalog;
 use App\Context\Postback\PostbackDesk;
+use App\Context\Postback\PostbackContactsForbiddenException;
 use App\Context\Postback\PostbackMissingException;
 use App\Context\Postback\PostbackView;
 use App\Context\Team\AccessDeniedException;
@@ -104,13 +105,13 @@ final readonly class PostbackController
 
     public function test(PostbackTestForm $form): ResponseInterface
     {
-        return $this->respond(function (User $account) use ($form): array {
+        return $this->respond(function (User $account, bool $contacts) use ($form): array {
             $lead = $form->lead_uuid === '' ? null : $form->lead_uuid;
             if ($form->dry_run) {
-                return ['request' => $this->view->request($this->desk->preview($account, $this->id(), $lead))];
+                return ['request' => $this->view->request($this->desk->preview($account, $this->id(), $lead, $contacts))];
             }
 
-            return ['delivery' => $this->view->delivery($this->desk->test($account, $this->id(), $lead))];
+            return ['delivery' => $this->view->delivery($this->desk->test($account, $this->id(), $lead, $contacts))];
         });
     }
 
@@ -127,7 +128,7 @@ final readonly class PostbackController
     }
 
     /**
-     * @param callable(User): array<string, mixed> $action
+     * @param callable(User, bool): array<string, mixed> $action
      */
     private function respond(callable $action, int $status = 200): ResponseInterface
     {
@@ -135,7 +136,7 @@ final readonly class PostbackController
             $seat = $this->currentUser->seat($this->requests->get()->getHeaderLine('Cookie'));
             $seat->authorize(Permission::LeadsManage);
 
-            return $this->responses->createResponse($action($seat->getAccount()), $status);
+            return $this->responses->createResponse($action($seat->getAccount(), $seat->can(Permission::LeadsView)), $status);
         } catch (Throwable $exception) {
             return $this->failure($exception);
         }
@@ -147,6 +148,9 @@ final readonly class PostbackController
             return $this->responses->createResponse(['error' => 'No session'], 401);
         }
         if ($exception instanceof NoAccountException || $exception instanceof AccessDeniedException) {
+            return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
+        }
+        if ($exception instanceof PostbackContactsForbiddenException) {
             return $this->responses->createResponse(['error' => $exception->getMessage()], 403);
         }
         if ($exception instanceof PostbackMissingException) {

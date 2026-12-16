@@ -135,7 +135,7 @@ final readonly class PostbackDesk
     /**
      * Sends the postback right now, with the lead the user picked or with a sample one.
      */
-    public function test(User $account, string $id, ?string $leadUuid): PostbackDelivery
+    public function test(User $account, string $id, ?string $leadUuid, bool $contacts): PostbackDelivery
     {
         $postback = $this->owned($account, $id);
         $event = $postback->getEvent();
@@ -144,7 +144,7 @@ final readonly class PostbackDesk
             $payload = $this->payloads->sample($event, $at);
             $leadUuid = null;
         } else {
-            $payload = $this->payloads->forLead($event, $this->visibleLead($account, $leadUuid), $at);
+            $payload = $this->payloads->forLead($event, $this->visibleLead($account, $leadUuid, $contacts), $at);
         }
         $request = $this->renderer->render($postback, $payload);
 
@@ -154,13 +154,13 @@ final readonly class PostbackDesk
     /**
      * Shows what the postback would send, without sending.
      */
-    public function preview(User $account, string $id, ?string $leadUuid): PostbackRequest
+    public function preview(User $account, string $id, ?string $leadUuid, bool $contacts): PostbackRequest
     {
         $postback = $this->owned($account, $id);
         $at = $this->clock->now();
         $payload = $leadUuid === null || $leadUuid === ''
             ? $this->payloads->sample($postback->getEvent(), $at)
-            : $this->payloads->forLead($postback->getEvent(), $this->visibleLead($account, $leadUuid), $at);
+            : $this->payloads->forLead($postback->getEvent(), $this->visibleLead($account, $leadUuid, $contacts), $at);
 
         return $this->renderer->render($postback, $payload);
     }
@@ -235,8 +235,11 @@ final readonly class PostbackDesk
         return $postback;
     }
 
-    private function visibleLead(User $account, string $uuid): Lead
+    private function visibleLead(User $account, string $uuid, bool $contacts): Lead
     {
+        if (!$contacts) {
+            throw new PostbackContactsForbiddenException();
+        }
         $lead = $this->leads->findByUuid($uuid);
         if ($lead === null || $lead->getOrganizationId() !== $account->getOrganizationId()) {
             throw new PostbackMissingException('Lead was not found');
