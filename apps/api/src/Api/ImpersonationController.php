@@ -40,14 +40,9 @@ final readonly class ImpersonationController
             return $this->failure($exception);
         }
 
-        $secure = str_starts_with(
-            $this->requests->get()->getUri()->getScheme(),
-            'https',
-        );
-
         return $this->withCookie(
             $this->responses->createResponse($this->userBody($target, $actor)),
-            $this->impersonationCookie->issueHeader($target->getId(), $secure),
+            $this->impersonationCookie->issueHeader($target->getId()),
         );
     }
 

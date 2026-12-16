@@ -26,17 +26,13 @@ final readonly class ImpersonationCookie
         return self::NAME . '=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax';
     }
 
-    public function issueHeader(string $userId, bool $secure): string
+    public function issueHeader(string $userId): string
     {
-        $value = $this->issue($userId);
-        $secureFlag = $secure ? '; Secure' : '';
-
         return sprintf(
-            '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s',
+            '%s=%s; Path=/; Max-Age=%d; HttpOnly; Secure; SameSite=Lax',
             self::NAME,
-            rawurlencode($value),
+            rawurlencode($this->issue($userId)),
             self::TTL,
-            $secureFlag,
         );
     }
 
