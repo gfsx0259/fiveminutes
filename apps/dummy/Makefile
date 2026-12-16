@@ -6,10 +6,8 @@ export GID=$(shell id -g)
 
 start: env up composer
 
-APP := ../../apps/dummy
-
 env:
-	@if [ ! -f $(APP)/.env ]; then cp $(APP)/.env.example $(APP)/.env; fi
+	@if [ ! -f .env ]; then cp .env.example .env; fi
 
 up:
 	docker compose up -d --build --remove-orphans

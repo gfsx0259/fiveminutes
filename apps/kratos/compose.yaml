@@ -30,7 +30,7 @@ services:
     environment:
       - DSN=postgres://rider:rider@rider-pg:5432/rider?sslmode=disable&max_conns=20&max_idle_conns=4
     volumes:
-      - ../../apps/kratos/kratos:/etc/config/kratos
+      - ./kratos:/etc/config/kratos
     command: -c /etc/config/kratos/kratos.yaml migrate sql -e --yes
     restart: on-failure
     labels:
@@ -50,7 +50,7 @@ services:
     command: serve -c /etc/config/kratos/kratos.yaml --dev --watch-courier
     hostname: rider-kratos
     volumes:
-      - ../../apps/kratos/kratos:/etc/config/kratos
+      - ./kratos:/etc/config/kratos
     labels:
       - traefik.enable=false
     networks:
@@ -62,7 +62,7 @@ services:
       rider-kratos:
         condition: service_started
     volumes:
-      - ../../apps/kratos/kratos:/etc/config/kratos
+      - ./kratos:/etc/config/kratos
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -120,7 +120,7 @@ services:
       NEXT_PUBLIC_ORY_SDK_URL: http://rider-kratos:4433
       NODE_TLS_REJECT_UNAUTHORIZED: "0"
     volumes:
-      - ../../apps/kratos/elements:/app
+      - ./elements:/app
       - elements-modules:/app/node_modules
       - elements-next:/app/.next
     labels:

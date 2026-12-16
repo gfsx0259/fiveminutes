@@ -49,11 +49,11 @@ rollout() {
 set -euo pipefail
 cd ${STAGE_DIR}
 make -C local/infra up
-docker compose -f local/kratos/compose.yaml up -d --wait rider-pg
+docker compose -f apps/kratos/compose.yaml up -d --wait rider-pg
 ./local/scripts/kratos-verify-existing.sh
-make -C local/kratos up
-make -C local/api up
-make -C local/dashboard up
+make -C apps/kratos up
+make -C apps/api up
+make -C apps/dashboard up
 REMOTE
 }
 

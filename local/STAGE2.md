@@ -1,8 +1,8 @@
 # Стенд с чистой машины
 
-Стенд уже запущен на `2.29.205.3`. Доступы в [ACCESS.md](ACCESS.md) и в таблице внизу.
+Стенд уже запущен на `2.29.205.3`. Доступы в [ACCESS.md](../docs/access/ACCESS.md) и в таблице внизу.
 
-Сертификат стенда выписан mkcert и в публичный список доверенных не входит. Корневой CA лежит в репозитории: `traefik/cert/rootCA.pem`. Это дев-сертификат, им подписаны `*.rider.io`, `*.chase.io` и `*.marshall.io`. Новый mkcert на своей машине выпускать не надо: у него будет другой корень, и браузер стенду не поверит.
+Сертификат стенда выписан mkcert и в публичный список доверенных не входит. Корневой CA лежит в репозитории: `local/traefik/cert/rootCA.pem`. Это дев-сертификат, им подписаны `*.rider.io`, `*.chase.io` и `*.marshall.io`. Новый mkcert на своей машине выпускать не надо: у него будет другой корень, и браузер стенду не поверит.
 
 ## Имена
 
@@ -31,7 +31,7 @@ getent hosts api.marshall.io buyer.marshall.io
 Linux:
 
 ```bash
-sudo cp traefik/cert/rootCA.pem /usr/local/share/ca-certificates/rider-dev.crt
+sudo cp local/traefik/cert/rootCA.pem /usr/local/share/ca-certificates/rider-dev.crt
 sudo update-ca-certificates
 ```
 
@@ -39,7 +39,7 @@ Chrome на Linux дополнительно читает своё хранил�
 
 ```bash
 mkdir -p "$HOME/.pki/nssdb"
-certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i traefik/cert/rootCA.pem
+certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i local/traefik/cert/rootCA.pem
 ```
 
 После этого браузер нужно полностью закрыть и открыть снова.
@@ -47,21 +47,21 @@ certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i traefik/cert/ro
 macOS:
 
 ```bash
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain traefik/cert/rootCA.pem
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain local/traefik/cert/rootCA.pem
 ```
 
 Windows, из PowerShell от имени администратора:
 
 ```powershell
-certutil -addstore -f "ROOT" traefik\cert\rootCA.pem
+certutil -addstore -f "ROOT" local\traefik\cert\rootCA.pem
 ```
 
-Firefox держит своё хранилище. В нём: Настройки, Приватность и защита, Сертификаты, Просмотр, Центры сертификации, Импорт, файл `traefik/cert/rootCA.pem`, галка доверия для сайтов.
+Firefox держит своё хранилище. В нём: Настройки, Приватность и защита, Сертификаты, Просмотр, Центры сертификации, Импорт, файл `local/traefik/cert/rootCA.pem`, галка доверия для сайтов.
 
 Проверка, что имя и сертификат сходятся. Ответ `{"status":"ok"}`:
 
 ```bash
-curl --cacert traefik/cert/rootCA.pem https://api.marshall.io/health
+curl --cacert local/traefik/cert/rootCA.pem https://api.marshall.io/health
 ```
 
 `--cacert` нужен curl в любом случае, даже после установки CA в систему: так команда не зависит от хранилища ОС. Браузер после установки CA открывает `https://buyer.marshall.io` без предупреждения.

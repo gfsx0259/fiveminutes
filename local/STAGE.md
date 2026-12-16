@@ -1,8 +1,8 @@
 # Стенд с чистой машины
 
-Стенд уже запущен на `2.29.205.3`. Доступы в [ACCESS.md](ACCESS.md) и в таблице внизу.
+Стенд уже запущен на `2.29.205.3`. Доступы в [ACCESS.md](../docs/access/ACCESS.md) и в таблице внизу.
 
-Сертификат стенда выписан mkcert и в публичный список доверенных не входит. Корневой CA лежит в репозитории: `traefik/cert/rootCA.pem`. Это дев-сертификат, им подписаны `*.rider.io`, `*.chase.io` и `*.marshall.io`. Новый mkcert на своей машине выпускать не надо: у него будет другой корень, и браузер стенду не поверит.
+Сертификат стенда выписан mkcert и в публичный список доверенных не входит. Корневой CA лежит в репозитории: `local/traefik/cert/rootCA.pem`. Это дев-сертификат, им подписаны `*.rider.io`, `*.chase.io` и `*.marshall.io`. Новый mkcert на своей машине выпускать не надо: у него будет другой корень, и браузер стенду не поверит.
 
 ## Имена
 
@@ -31,7 +31,7 @@ getent hosts api.marshall.io buyer.marshall.io
 Linux:
 
 ```bash
-sudo cp traefik/cert/rootCA.pem /usr/local/share/ca-certificates/rider-dev.crt
+sudo cp local/traefik/cert/rootCA.pem /usr/local/share/ca-certificates/rider-dev.crt
 sudo update-ca-certificates
 ```
 
@@ -39,7 +39,7 @@ Chrome на Linux дополнительно читает своё хранил�
 
 ```bash
 mkdir -p "$HOME/.pki/nssdb"
-certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i traefik/cert/rootCA.pem
+certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i local/traefik/cert/rootCA.pem
 ```
 
 После этого браузер нужно полностью закрыть и открыть снова.
@@ -47,7 +47,7 @@ certutil -d sql:"$HOME/.pki/nssdb" -A -t "C,," -n "rider-dev" -i traefik/cert/ro
 macOS:
 
 ```bash
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain traefik/cert/rootCA.pem
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain local/traefik/cert/rootCA.pem
 ```
 
 Windows, из PowerShell от имени администратора:
@@ -56,12 +56,12 @@ Windows, из PowerShell от имени администратора:
 certutil -addstore -f "ROOT" traefik\cert\rootCA.pem
 ```
 
-Firefox держит своё хранилище. В нём: Настройки, Приватность и защита, Сертификаты, Просмотр, Центры сертификации, Импорт, файл `traefik/cert/rootCA.pem`, галка доверия для сайтов.
+Firefox держит своё хранилище. В нём: Настройки, Приватность и защита, Сертификаты, Просмотр, Центры сертификации, Импорт, файл `local/traefik/cert/rootCA.pem`, галка доверия для сайтов.
 
 Проверка, что имя и сертификат сходятся. Ответ `{"status":"ok"}`:
 
 ```bash
-curl --cacert traefik/cert/rootCA.pem https://api.marshall.io/health
+curl --cacert local/traefik/cert/rootCA.pem https://api.marshall.io/health
 ```
 
 `--cacert` нужен curl в любом случае, даже после установки CA в систему: так команда не зависит от хранилища ОС. Браузер после установки CA открывает `https://buyer.marshall.io` без предупреждения.
@@ -74,7 +74,7 @@ curl --cacert traefik/cert/rootCA.pem https://api.marshall.io/health
 
 ```bash
 curl -X POST https://api.marshall.io/v1/lead \
-  --cacert traefik/cert/rootCA.pem \
+  --cacert local/traefik/cert/rootCA.pem \
   -H 'Authorization: Bearer КЛЮЧ_ИЗ_КАБИНЕТА' \
   -H 'Content-Type: application/json' \
   -d '{"phone":"+4915112345678","email":"ada@example.com","first_name":"Ada","last_name":"Lovelace","country_code":"DE","ip":"192.0.2.10","vertical":"nutra","traffic_source":"google"}'
@@ -134,7 +134,7 @@ ssh root@2.29.205.3 'cd /opt/rider && git fetch origin && git log -1 --oneline o
 RIDER_DEPLOY_RSYNC=1 ./local/scripts/deploy-stage.sh
 ```
 
-Серты Traefik (mkcert) — в `meta/cert` рядом с репо; скрипт докинет их в `traefik/cert/`, если на стенде нет wildcard-файлов.
+Серты Traefik (mkcert) — в `meta/cert` рядом с репо; скрипт докинет их в `local/traefik/cert/`, если на стенде нет wildcard-файлов.
 
 ## Вход, защита и эксплуатация
 
@@ -144,7 +144,7 @@ RIDER_DEPLOY_RSYNC=1 ./local/scripts/deploy-stage.sh
 
 При выкате `local/scripts/deploy-stage.sh` до перезапуска Kratos вызывает `local/scripts/kratos-verify-existing.sh`: уже заведённые identity получают подтверждённый адрес, иначе они не войдут. Скрипт повторяемый.
 
-Лимиты запросов на один IP, Traefik, метки в `local/api/compose.yaml` и `local/kratos/compose.yaml`. Запросы с самой тачки и из docker-сетей (`127.0.0.1`, `::1`, `172.16.0.0/12`) не ограничиваются, скрипты стенда не упираются в них.
+Лимиты запросов на один IP, Traefik, метки в `apps/api/compose.yaml` и `apps/kratos/compose.yaml`. Запросы с самой тачки и из docker-сетей (`127.0.0.1`, `::1`, `172.16.0.0/12`) не ограничиваются, скрипты стенда не упираются в них.
 
 | Что | Среднее | Всплеск |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ RIDER_DEPLOY_RSYNC=1 ./local/scripts/deploy-stage.sh
 
 Порты Postgres, Redis, ClickHouse, Kafka и Kafka UI на тачке слушают только `127.0.0.1`. Kafka UI по адресу `https://kafka.rider.io` закрыт паролем: логин и пароль генерирует `local/scripts/infra-env.sh` (его зовут `make -C local/infra up` и `local/scripts/stage-ensure-env.sh`) в файл `local/infra/.env`, в git он не попадает. Запасной вход `http://localhost:8088` пароля не просит, он доступен только с самой тачки.
 
-У каждого воркера из `local/api/compose.yaml` есть healthcheck: воркер обновляет `/tmp/worker.heartbeat` раз в пять секунд, контейнер становится `unhealthy`, если файл старше пяти минут (у `crm-pull` порог вдвое больше периода опроса). Статус смотрит `docker ps`; сам Docker нездоровый контейнер не перезапускает.
+У каждого воркера из `apps/api/compose.yaml` есть healthcheck: воркер обновляет `/tmp/worker.heartbeat` раз в пять секунд, контейнер становится `unhealthy`, если файл старше пяти минут (у `crm-pull` порог вдвое больше периода опроса). Статус смотрит `docker ps`; сам Docker нездоровый контейнер не перезапускает.
 
 Бэкап баз: `scripts/backup-postgres.sh` кладёт дампы `app` и базы Kratos в `/var/backups/rider` (`RIDER_BACKUP_DIR`), проверяет их `pg_restore --list` и удаляет дампы старше 14 дней (`RIDER_BACKUP_KEEP_DAYS`). Расписание, строка в `crontab -e` под root на тачке:
 

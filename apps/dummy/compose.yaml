@@ -4,7 +4,7 @@ services:
   tracking-dummy:
     build:
       dockerfile: Dockerfile
-      context: ../../apps/dummy
+      context: .
       target: dev
       args:
         USER_ID: ${UID-1000}
@@ -21,7 +21,7 @@ services:
     environment:
       - PHP_IDE_CONFIG=serverName=tracking-dummy
     env_file:
-      - path: ../../apps/dummy/.env
+      - path: .env
         required: true
     restart: unless-stopped
     expose:
@@ -31,9 +31,9 @@ services:
     networks:
       - dev-leadmarket-network
     volumes:
-      - ../../apps/dummy:/app
-      - ../../apps/dummy/runtime:/app/runtime
-      - ../../apps/dummy/etc/frankenphp/Caddyfile.dev:/etc/frankenphp/Caddyfile
+      - ./:/app
+      - ./runtime:/app/runtime
+      - ./etc/frankenphp/Caddyfile.dev:/etc/frankenphp/Caddyfile
       - caddy_data:/data
       - caddy_config:/config
     tty: true
