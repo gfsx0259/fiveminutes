@@ -18,7 +18,11 @@
           <p class="mb-4">You are signed out. Sign in to open the cabinet again.</p>
           <UiButton @click="signIn">Sign in</UiButton>
         </v-card>
-        <v-alert v-else type="error" variant="tonal">{{ session.error }}</v-alert>
+        <v-card v-else class="pa-6">
+          <h1 class="text-h5 mb-2">Rider</h1>
+          <p class="mb-4">{{ session.error }}</p>
+          <UiButton @click="signIn">Sign in</UiButton>
+        </v-card>
       </v-container>
     </v-main>
     <UiToastHost v-if="settingUpFactor" />

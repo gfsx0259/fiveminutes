@@ -50,22 +50,22 @@ spec:
       middlewares:
         - name: id-submit
       services:
-        - name: rider-kratos
-          port: 4433
+        - name: kratos-ui
+          port: 3000
     - match: 'HostRegexp(`^id\..+$`) && Method(`GET`) && (PathPrefix(`/self-service/login`) || PathPrefix(`/self-service/registration`) || PathPrefix(`/self-service/recovery`) || PathPrefix(`/self-service/verification`))'
       priority: 190
       kind: Rule
       middlewares:
         - name: id-flow
       services:
-        - name: rider-kratos
-          port: 4433
+        - name: kratos-ui
+          port: 3000
     - match: 'HostRegexp(`^id\..+$`) && (PathPrefix(`/self-service`) || PathPrefix(`/sessions/whoami`))'
       priority: 100
       kind: Rule
       services:
-        - name: rider-kratos
-          port: 4433
+        - name: kratos-ui
+          port: 3000
     - match: 'HostRegexp(`^id\..+$`)'
       priority: 10
       kind: Rule

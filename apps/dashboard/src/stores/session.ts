@@ -110,12 +110,12 @@ export const useSessionStore = defineStore('session', () => {
         return
       }
       if (!response.ok) {
-        error.value = `Failed to load session: ${response.status}`
+        error.value = 'We could not open your cabinet. Sign in again to continue.'
         return
       }
       payload.value = await response.json() as SessionPayload
     } catch {
-      error.value = 'Failed to load session'
+      error.value = 'We could not open your cabinet. Sign in again to continue.'
     } finally {
       loading.value = false
     }
