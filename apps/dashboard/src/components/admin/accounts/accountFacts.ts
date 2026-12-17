@@ -31,7 +31,9 @@ import { SUCCESS_STRONG, YELLOW_STRONG } from '@/palette'
 
 export type ListType = 'all' | AccountRole
 
-export type SheetTab = 'overview' | 'money' | 'wallets' | 'team' | 'integration' | 'settings' | 'activity'
+export const SHEET_TABS = ['overview', 'money', 'wallets', 'team', 'integration', 'rules', 'settings', 'activity'] as const
+
+export type SheetTab = typeof SHEET_TABS[number]
 
 export type QuickFilter = '' | 'low-balance' | 'crm-failing' | 'silent' | 'active' | 'paused' | 'blocked' | 'invited' | 'stopped' | 'attention' | 'high-risk'
 

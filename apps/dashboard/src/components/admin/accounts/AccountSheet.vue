@@ -44,13 +44,14 @@
       </header>
 
       <div ref="body" class="account-sheet__body">
-        <SheetFacts v-if="mobile && tab === 'overview'" :account="shown" card />
-        <SheetOverview v-if="tab === 'overview'" :account="shown" :row="row" :period="period" @action="act" />
-        <SheetMoney v-else-if="tab === 'money'" :account="shown" :row="row" @action="act" />
-        <SheetWallets v-else-if="tab === 'wallets'" :account="shown" />
-        <SheetTeam v-else-if="tab === 'team'" :account="shown" @action="act" @member="onMember" />
-        <SheetIntegration v-else-if="tab === 'integration'" :account="shown" :row="row" @action="act" />
-        <SheetSettings v-else-if="tab === 'settings'" :account="shown" />
+        <SheetFacts v-if="mobile && shownTab === 'overview'" :account="shown" card />
+        <SheetOverview v-if="shownTab === 'overview'" :account="shown" :row="row" :period="period" @action="act" />
+        <SheetMoney v-else-if="shownTab === 'money'" :account="shown" :row="row" @action="act" />
+        <SheetWallets v-else-if="shownTab === 'wallets'" :account="shown" />
+        <SheetTeam v-else-if="shownTab === 'team'" :account="shown" @action="act" @member="onMember" />
+        <SheetIntegration v-else-if="shownTab === 'integration'" :account="shown" :row="row" @action="act" />
+        <SheetLeadRules v-else-if="shownTab === 'rules'" :account="shown" />
+        <SheetSettings v-else-if="shownTab === 'settings'" :account="shown" />
         <SheetActivity v-else :account="shown" />
       </div>
     </section>
@@ -62,10 +63,11 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ROLE_TITLE, type DeskAccount, type DeskMember } from '@/desk'
 import AccountAvatar from '@/components/admin/accounts/AccountAvatar.vue'
 import AccountStatusCell from '@/components/admin/accounts/AccountStatusCell.vue'
-import { dayDate, rowOf, type AccountAction, type SheetTab } from '@/components/admin/accounts/accountFacts'
+import { dayDate, rowOf, SHEET_TABS, type AccountAction, type SheetTab } from '@/components/admin/accounts/accountFacts'
 import { moreMenuOf, statusActionOf } from '@/components/admin/accounts/accountMenu'
 import SheetActivity from '@/components/admin/accounts/SheetActivity.vue'
 import SheetIntegration from '@/components/admin/accounts/SheetIntegration.vue'
+import SheetLeadRules from '@/components/admin/accounts/SheetLeadRules.vue'
 import SheetMoney from '@/components/admin/accounts/SheetMoney.vue'
 import SheetOverview from '@/components/admin/accounts/SheetOverview.vue'
 import SheetSettings from '@/components/admin/accounts/SheetSettings.vue'
@@ -81,9 +83,8 @@ import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { Period } from '@/purchases'
 import { useDeskStore } from '@/stores/desk'
+import { useLeadRulesStore } from '@/stores/leadRules'
 import { useViewport } from '@/viewport'
-
-const TABS: SheetTab[] = ['overview', 'money', 'wallets', 'team', 'integration', 'settings', 'activity']
 
 const props = defineProps<{
   account: DeskAccount | null
@@ -99,6 +100,7 @@ const emit = defineEmits<{
 const tab = defineModel<SheetTab>('tab', { required: true })
 
 const desk = useDeskStore()
+const leadRules = useLeadRulesStore()
 const now = useNow()
 const { mobile } = useViewport()
 const shown = ref<DeskAccount | null>(props.account)
@@ -125,6 +127,8 @@ const activityCount = computed(() => {
   return id ? desk.world.activity.filter((entry) => entry.target?.id === id).length : 0
 })
 
+const ownRuleCount = computed(() => (shown.value ? leadRules.ownChecks(shown.value.id).length : 0))
+
 const walletCount = computed(() => shown.value?.wallets.length ?? 0)
 
 const tabs = computed(() => [
@@ -133,14 +137,17 @@ const tabs = computed(() => [
   { title: walletCount.value ? `Wallets · ${walletCount.value}` : 'Wallets', value: 'wallets' },
   { title: `Team · ${shown.value?.members.length ?? 0}`, value: 'team' },
   { title: shown.value?.role === 'partner' ? 'CRM' : 'API', value: 'integration' },
+  ...(shown.value?.role === 'buyer' ? [{ title: ownRuleCount.value ? `Rules · ${ownRuleCount.value}` : 'Rules', value: 'rules' }] : []),
   { title: 'Settings', value: 'settings' },
   { title: activityCount.value ? `Activity · ${activityCount.value}` : 'Activity', value: 'activity' },
 ])
 
+const shownTab = computed((): SheetTab => (tabs.value.some((item) => item.value === tab.value) ? tab.value : 'overview'))
+
 const tabModel = computed({
-  get: () => tab.value,
+  get: () => shownTab.value,
   set: (value: string) => {
-    tab.value = TABS.find((item) => item === value) ?? 'overview'
+    tab.value = SHEET_TABS.find((item) => item === value) ?? 'overview'
   },
 })
 
@@ -291,8 +298,13 @@ function onMember(member: DeskMember, action: MemberAction): void {
 }
 
 .account-sheet__tabs {
+  gap: 2px;
   margin: 0 -6px -1px;
   max-width: calc(100% + 12px);
+}
+
+.account-sheet__tabs :deep(.ui-segmented__item) {
+  padding: 0 12px;
 }
 
 .account-sheet__body {
@@ -327,10 +339,6 @@ function onMember(member: DeskMember, action: MemberAction): void {
 
   .account-sheet__label-short {
     display: inline;
-  }
-
-  .account-sheet__tabs :deep(.ui-segmented__item) {
-    padding: 0 12px;
   }
 }
 </style>
