@@ -117,6 +117,7 @@ import {
   queryOfType,
   ROLE_COPY,
   rowOf,
+  SHEET_TABS,
   statusItems,
   typeOfQuery,
   type ListType,
@@ -312,8 +313,6 @@ watch(() => role.value, () => {
   countries.value = []
   verticals.value = []
 })
-
-const SHEET_TABS: SheetTab[] = ['overview', 'money', 'wallets', 'team', 'integration', 'settings', 'activity']
 
 watch([accountId, () => route.query.tab], ([id, tab]) => {
   if (!id) return

@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>Settings</h1>
-        <p>Zones, markups and rotation grouping for the marketplace — in one place.</p>
+        <p>Fees, lead rules, zones and rotation grouping for the marketplace — in one place.</p>
       </div>
     </div>
 
@@ -100,6 +100,31 @@
             </ul>
           </div>
         </div>
+      </section>
+    </UiTableCard>
+
+    <UiTableCard title="Lead rules" class="settings__card">
+      <p class="settings__hint">
+        Checks of a new lead before it is accepted. An affiliate follows the base rules unless the company has its own.
+      </p>
+      <nav class="settings__tabs" role="tablist" aria-label="Lead rules">
+        <button type="button" role="tab" :aria-selected="ruleTab === 'base'" :class="{ 'settings__tab--on': ruleTab === 'base' }" @click="ruleTab = 'base'">
+          Base
+        </button>
+        <button type="button" role="tab" :aria-selected="ruleTab === 'individual'" :class="{ 'settings__tab--on': ruleTab === 'individual' }" @click="ruleTab = 'individual'">
+          Individual
+          <em>{{ ruleCompanies.length }}</em>
+        </button>
+      </nav>
+      <LeadRuleList v-if="ruleTab === 'base'" :rows="leadRules.baseRows()" @change="leadRules.setBase" />
+      <section v-else class="settings__individuals">
+        <p v-if="!ruleCompanies.length" class="settings__empty">Every affiliate follows the base rules. To change them for one affiliate, open its card in <RouterLink to="/companies?type=affiliate">Companies</RouterLink>, tab Rules.</p>
+        <ul v-else>
+          <li v-for="item in ruleCompanies" :key="item.id">
+            <AccountCell :account-id="item.id" :name="item.name" icon="mdi-account-outline" inplace @open="openCompany(item.id, 'rules')" />
+            <span :title="item.summary">{{ item.count }} own</span>
+          </li>
+        </ul>
       </section>
     </UiTableCard>
 
@@ -215,6 +240,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { api } from '@/api'
 import AccountCell from '@/components/AccountCell.vue'
 import AccountSheet from '@/components/admin/accounts/AccountSheet.vue'
@@ -223,6 +249,7 @@ import ReasonDialog from '@/components/admin/accounts/ReasonDialog.vue'
 import { type SheetTab } from '@/components/admin/accounts/accountFacts'
 import { useAccountActions } from '@/components/admin/accounts/useAccountActions'
 import { useNow } from '@/components/admin/accounts/useNow'
+import LeadRuleList from '@/components/admin/leadRules/LeadRuleList.vue'
 import ShelfAgePolicyPanel from '@/components/ShelfAgePolicyPanel.vue'
 import { usePeriodChoice } from '@/composables/usePeriod'
 import { dollars } from '@/money'
@@ -237,6 +264,7 @@ import { showErrorToast } from '@/composables/useToast'
 import { rotationAxisLabel, rotationAxisOnLead, rotationAxisOptions } from '@/rotation'
 import { useMarketStore, type ShelfAgePolicy } from '@/stores/market'
 import { useDeskStore } from '@/stores/desk'
+import { useLeadRulesStore } from '@/stores/leadRules'
 import { useSessionStore } from '@/stores/session'
 
 type SaveTone = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
@@ -246,6 +274,7 @@ const DEBOUNCE_MS = 650
 const session = useSessionStore()
 const market = useMarketStore()
 const desk = useDeskStore()
+const leadRules = useLeadRulesStore()
 const now = useNow()
 const choice = usePeriodChoice()
 const period = computed(() => choicePeriodOf(choice.value, now.value))
@@ -316,6 +345,13 @@ const feeCompanies = computed(() => desk.accounts
   .sort(byName))
 const discountCompanies = computed(() => desk.accounts
   .filter((account) => account.role === 'partner' && (account.discountPercent ?? 0) > 0)
+  .sort(byName))
+const ruleTab = ref<'base' | 'individual'>('base')
+const ruleCompanies = computed(() => desk.accounts
+  .filter((account) => account.role === 'buyer')
+  .map((account) => ({ id: account.id, name: account.name, own: leadRules.ownChecks(account.id) }))
+  .filter((item) => item.own.length > 0)
+  .map(({ id, name, own }) => ({ id, name, count: own.length, summary: own.map((check) => `${check.title} — ${check.on ? 'on' : 'off'}`).join('\n') }))
   .sort(byName))
 const overrideCount = computed(() => feeCompanies.value.length + discountCompanies.value.length)
 
@@ -810,6 +846,11 @@ onUnmounted(() => {
   font-size: 12.5px;
   line-height: 1.4;
   margin: 0;
+}
+
+.settings__empty a {
+  color: var(--lm-primary-deep);
+  font-weight: 600;
 }
 
 .settings__individuals {
