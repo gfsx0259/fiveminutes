@@ -16,6 +16,10 @@ publicHosts:
   - buyer.e2e.io
   - partner.e2e.io
   - admin.e2e.io
+  - id.lead-mart.com
+  - affiliate.lead-mart.com
+  - partner.lead-mart.com
+  - admin.lead-mart.com
 env:
   postgresHost: 10.42.0.1
   postgresPort: "5432"

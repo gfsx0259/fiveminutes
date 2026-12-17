@@ -14,7 +14,7 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
-    - match: 'HostRegexp(`^(admin|partner|buyer)\..+$`) || Host(`owner.rider.io`)'
+    - match: 'HostRegexp(`^(admin|partner|buyer|affiliate)\..+$`) || Host(`owner.rider.io`)'
       kind: Rule
       services:
         - name: dashboard
@@ -28,7 +28,7 @@ metadata:
 spec:
   entryPoints: [web]
   routes:
-    - match: 'HostRegexp(`^(admin|partner|buyer)\..+$`) || Host(`owner.rider.io`)'
+    - match: 'HostRegexp(`^(admin|partner|buyer|affiliate)\..+$`) || Host(`owner.rider.io`)'
       kind: Rule
       middlewares:
         - name: dashboard-https

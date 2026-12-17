@@ -54,10 +54,15 @@ ingress:
       paths:
         - path: /
           type: Prefix
+    - host: kube.lead-mart.com
+      paths:
+        - path: /
+          type: Prefix
   tls:
     - secretName: wildcard-chase
       hosts:
         - kube.chase.io
+        - kube.lead-mart.com
 EOF
 
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml

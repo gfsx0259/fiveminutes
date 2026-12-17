@@ -8,9 +8,20 @@ spec:
   tls:
     - hosts:
         - argo.chase.io
+        - argo.lead-mart.com
       secretName: chase-wildcard
   rules:
     - host: argo.chase.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  name: http
+    - host: argo.lead-mart.com
       http:
         paths:
           - path: /
