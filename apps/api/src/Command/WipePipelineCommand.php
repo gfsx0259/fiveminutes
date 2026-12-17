@@ -21,6 +21,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand('dev:wipe-pipeline', 'Wipe leads/orders/offers/settlements for one organization (test stacks)')]
 final class WipePipelineCommand extends Command
 {
+    private const int CHUNK = 1000;
+
     /** @var list<string> */
     private const array CH_TABLES = [
         'leads',
@@ -71,13 +73,19 @@ final class WipePipelineCommand extends Command
         $database->execute('DELETE FROM live_day_inject_items WHERE organization_id = ?', [$orgId]);
         $output->writeln('pg live_day_inject_items');
 
-        // Conversion notes and settlement claims are lead-scoped with no org column;
-        // on a single-tenant test stack they belong to the wiped pipeline.
-        $database->execute('DELETE FROM lead_conversion_notes');
-        $output->writeln('pg lead_conversion_notes');
-
-        $database->execute('DELETE FROM wallet_settlement_claims');
+        $database->execute(
+            'DELETE FROM wallet_settlement_claims
+             WHERE lead_uuid IN (SELECT lead_uuid FROM lead_placements WHERE order_id IN (SELECT id FROM orders WHERE organization_id = ?))
+                OR lead_uuid IN (SELECT lead_uuid FROM wallet_transactions WHERE organization_id = ? AND lead_uuid IS NOT NULL)',
+            [$orgId, $orgId],
+        );
         $output->writeln('pg wallet_settlement_claims');
+
+        $database->execute(
+            'DELETE FROM lead_conversion_notes WHERE actor_id IN (SELECT id FROM users WHERE organization_id = ?)',
+            [$orgId],
+        );
+        $output->writeln('pg lead_conversion_notes');
 
         $database->execute(
             'DELETE FROM wallet_transactions WHERE organization_id = ? AND lead_uuid IS NOT NULL',
@@ -97,7 +105,16 @@ final class WipePipelineCommand extends Command
             'DELETE FROM lead_placements WHERE order_id IN (SELECT id FROM orders WHERE organization_id = ?)',
             [$orgId],
         );
-        $database->execute('DELETE FROM lead_placements WHERE order_id IS NULL');
+        $shelved = array_map(
+            static fn (array $row): string => (string) $row['uuid'],
+            $this->clickhouse->query('SELECT toString(uuid) AS uuid FROM leads WHERE organization_id = :organization_id', ['organization_id' => $orgId])->rows(),
+        );
+        foreach (array_chunk($shelved, self::CHUNK) as $uuids) {
+            $database->execute(
+                'DELETE FROM lead_placements WHERE order_id IS NULL AND lead_uuid IN (' . implode(',', array_fill(0, count($uuids), '?')) . ')',
+                $uuids,
+            );
+        }
         $output->writeln('pg lead_placements');
 
         $database->execute('DELETE FROM offers WHERE organization_id = ?', [$orgId]);

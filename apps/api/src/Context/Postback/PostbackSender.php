@@ -8,9 +8,12 @@ use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use InvalidArgumentException;
+use Psr\Http\Message\ResponseInterface;
 
 final readonly class PostbackSender
 {
+    private const int BODY_LIMIT = 65_536;
+
     public function __construct(
         private ClientInterface $client,
         private PostbackUrlGuard $guard,
@@ -20,8 +23,7 @@ final readonly class PostbackSender
     {
         $started = hrtime(true);
         try {
-            $this->guard->check($request->url);
-            $options = ['headers' => $request->headers];
+            $options = ['headers' => $request->headers, 'stream' => true, ...$this->guard->pinned($request->url)];
             if ($request->method === 'POST') {
                 $options['body'] = $request->body;
             }
@@ -29,7 +31,7 @@ final readonly class PostbackSender
 
             return new PostbackProbe(
                 $response->getStatusCode(),
-                (string) $response->getBody(),
+                $this->head($response),
                 '',
                 $this->elapsed($started),
                 $response->getStatusCode() >= 500 || $response->getStatusCode() === 429,
@@ -41,7 +43,7 @@ final readonly class PostbackSender
 
             return new PostbackProbe(
                 $response?->getStatusCode(),
-                $response === null ? '' : (string) $response->getBody(),
+                $response === null ? '' : $this->head($response),
                 $exception->getMessage(),
                 $this->elapsed($started),
                 true,
@@ -49,6 +51,18 @@ final readonly class PostbackSender
         } catch (GuzzleException $exception) {
             return new PostbackProbe(null, '', $exception->getMessage(), $this->elapsed($started), true);
         }
+    }
+
+    private function head(ResponseInterface $response): string
+    {
+        $body = $response->getBody();
+        $text = '';
+        while (!$body->eof() && strlen($text) < self::BODY_LIMIT) {
+            $text .= $body->read(self::BODY_LIMIT - strlen($text));
+        }
+        $body->close();
+
+        return $text;
     }
 
     private function elapsed(int $started): int

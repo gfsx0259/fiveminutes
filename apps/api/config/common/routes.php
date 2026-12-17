@@ -26,6 +26,7 @@ use Yiisoft\Router\Route;
 return [
     Group::create()->routes(
         Route::get('/health')->action([HealthController::class, 'index'])->name('health'),
+        Route::get('/ready')->action([HealthController::class, 'ready'])->name('ready'),
         Route::post('/user/registration')->action([RegistrationController::class, 'create'])->name('user-registration'),
         Route::get('/session')->action([SessionController::class, 'show'])->name('session'),
         Route::get('/identity/settings-flow')->action([IdentityController::class, 'settingsFlow'])->name('identity-settings-flow'),
@@ -78,9 +79,9 @@ return [
         Route::get('/leads')->action([LeadController::class, 'index'])->name('leads'),
         Route::post('/leads/bulk/cancel-inject')->action([LeadController::class, 'bulkCancelInject'])->name('leads-bulk-cancel-inject'),
         Route::post('/leads/bulk/hide-stock')->action([LeadController::class, 'bulkHideStock'])->name('leads-bulk-hide-stock'),
-        Route::get('/leads/{uuid}')->action([LeadController::class, 'show'])->name('lead-show'),
-        Route::post('/leads/{uuid}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
-        Route::post('/leads/{uuid}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),
+        Route::get('/leads/{uuid:[0-9a-f-]{36}}')->action([LeadController::class, 'show'])->name('lead-show'),
+        Route::post('/leads/{uuid:[0-9a-f-]{36}}/approve')->action([LeadController::class, 'approve'])->name('lead-approve'),
+        Route::post('/leads/{uuid:[0-9a-f-]{36}}/reject')->action([LeadController::class, 'reject'])->name('lead-reject'),
         Route::get('/integration')->action([IntegrationController::class, 'show'])->name('integration'),
         Route::get('/integration/test-lead')->action([IntegrationController::class, 'testLead'])->name('integration-test-lead'),
         Route::get('/postbacks')->action([PostbackController::class, 'index'])->name('postbacks'),
