@@ -6,15 +6,17 @@ import { getRegistrationFlow, OryPageParams } from "@ory/nextjs/app"
 import { UiNode, UiNodeInputAttributes } from "@ory/client-fetch";
 import CustomCard from "@/components/custom-card";
 import { browserConfig } from "@/lib/browser-config";
+import { withPublicRedirect } from "@/lib/public-redirect";
 import { ensureReturnTo } from "@/lib/return-to";
 
 export default async function RegistrationPage(props: OryPageParams) {
     const config = await browserConfig()
+    const publicUrl = config.sdk?.url ?? ""
     const params = await ensureReturnTo("/auth/registration", props.searchParams)
-    const flow = await getRegistrationFlow(
+    const flow = await withPublicRedirect(publicUrl, () => getRegistrationFlow(
         config,
         Promise.resolve(params)
-    )
+    ))
 
     if (!flow) {
       return null
