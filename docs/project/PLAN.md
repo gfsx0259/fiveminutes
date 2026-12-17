@@ -89,3 +89,7 @@ Self-hosted Kratos держит один public base URL и один `session.co
 5. Кабинеты buyer и partner. Дерево байеров и demand.
 
 До кошелька нужно зафиксировать провайдера USDT и выбрать правило наценки из `BUSINESS.md`.
+
+## Дальше
+
+Нет сессии в кабинете: сразу уводить на `id.<apex>`, без карточки «You are signed out». Сейчас это экран в `apps/dashboard/src/App.vue` при `session.missing`.

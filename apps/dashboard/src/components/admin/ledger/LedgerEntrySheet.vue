@@ -36,17 +36,21 @@
           <dt>Type</dt>
           <dd>{{ view.label }} <span class="entry-sheet__muted">· {{ view.note }}</span></dd>
         </div>
-        <div v-if="row.leads">
+        <div v-if="row.catalogCents">
+          <dt>Lead catalog price</dt>
+          <dd>{{ centsText(row.catalogCents) }} <span v-if="row.leads" class="entry-sheet__muted">· {{ row.leads.toLocaleString('en-US') }} {{ row.leads === 1 ? 'lead' : 'leads' }}</span></dd>
+        </div>
+        <div v-else-if="row.leads">
           <dt>Leads</dt>
           <dd>{{ row.leads.toLocaleString('en-US') }} <span class="entry-sheet__muted">· {{ centsText(Math.round(Math.abs(row.amountCents) / row.leads)) }} per lead on average</span></dd>
         </div>
-        <div v-if="row.discountCents">
-          <dt>Partner discount</dt>
-          <dd class="entry-sheet__fee">{{ centsText(row.discountCents) }} <span class="entry-sheet__muted">· {{ discountShare }}</span></dd>
+        <div v-if="row.catalogCents">
+          <dt>Partner price</dt>
+          <dd class="entry-sheet__fee">{{ centsText(effectiveCents) }} <span v-if="discountShare" class="entry-sheet__muted">(individual discount {{ discountShare }})</span></dd>
         </div>
         <div v-if="row.feeCents">
           <dt>Platform fee</dt>
-          <dd class="entry-sheet__fee">{{ centsText(row.feeCents) }} <span class="entry-sheet__muted">· {{ feeShare }}</span></dd>
+          <dd class="entry-sheet__fee">{{ centsText(row.feeCents) }} <span class="entry-sheet__muted">({{ feeShare }})</span></dd>
         </div>
         <div v-if="row.wallet">
           <dt>{{ row.type === 'deposit' ? 'Paid from wallet' : 'Paid to wallet' }}</dt>
@@ -116,6 +120,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import { centsText, ledgerTypeView, roleTitle, signedDollars, unverifiedPayout, walletLink, type LedgerRow } from '@/components/admin/ledger/ledgerModel'
 import { stamp } from '@/dates'
 import { useDeskStore } from '@/stores/desk'
+import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{
   row: LedgerRow | null
@@ -128,6 +133,7 @@ const emit = defineEmits<{
 }>()
 
 const desk = useDeskStore()
+const session = useSessionStore()
 
 const view = computed(() => ledgerTypeView(props.row?.type ?? 'charge'))
 const account = computed(() => desk.account(props.row?.accountId))
@@ -151,11 +157,17 @@ const statusTone = computed(() => {
   return 'lavender'
 })
 
+const effectiveCents = computed(() => {
+  const row = props.row
+  if (!row?.catalogCents) return 0
+  return Math.max(0, row.catalogCents - row.discountCents)
+})
+
 const discountShare = computed(() => {
   const row = props.row
   if (!row?.discountCents || !row.catalogCents) return ''
   const share = (row.discountCents / row.catalogCents) * 100
-  return `${share.toFixed(1)}% off the ${centsText(row.catalogCents)} catalog`
+  return `${share.toFixed(1)}%`
 })
 
 const feeShare = computed(() => {
@@ -163,7 +175,12 @@ const feeShare = computed(() => {
   if (!row?.feeCents) return ''
   const base = row.type === 'charge' ? Math.abs(row.amountCents) : Math.abs(row.amountCents) + row.feeCents
   const share = base ? (row.feeCents / base) * 100 : 0
-  return row.type === 'charge' ? `${share.toFixed(1)}% of the charge, kept by the platform` : `${share.toFixed(1)}% of the lead value, kept before paying the affiliate`
+  const orgFee = session.payload?.user?.organization?.markupPercent ?? 10
+  const ownFee = account.value?.role === 'buyer' ? account.value.markupPercent : null
+  const individual = ownFee != null ? Math.abs(share - ownFee) < 0.2 : Math.abs(share - orgFee) >= 0.2
+  const kind = individual ? 'individual fee' : 'global fee'
+  const of = row.type === 'charge' ? 'of the charge' : 'of the lead value, kept before paying the affiliate'
+  return `${kind}, ${share.toFixed(1)}% ${of}`
 })
 </script>
 
