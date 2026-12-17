@@ -9,20 +9,9 @@ serve:
     cors:
       enabled: true
       allowed_origins:
-        - https://id.rider.io
-        - https://id.chase.io
-        - https://id.marshall.io
-        - https://id.e2e.io
-        - https://buyer.chase.io
-        - https://partner.chase.io
-        - https://admin.chase.io
-        - https://buyer.marshall.io
-        - https://partner.marshall.io
-        - https://admin.marshall.io
-        - https://buyer.e2e.io
-        - https://partner.e2e.io
-        - https://admin.e2e.io
-        - https://owner.rider.io
+        {{- range .Values.publicHosts }}
+        - https://{{ . }}
+        {{- end }}
       allowed_methods:
         - GET
         - POST
@@ -42,22 +31,11 @@ serve:
 
 selfservice:
   # One static URL. The elements UI passes return_to for the host that started the flow.
-  default_browser_return_url: https://id.rider.io/session
+  default_browser_return_url: https://{{ .Values.kratosDefaultReturnHost }}/session
   allowed_return_urls:
-    - https://id.rider.io
-    - https://id.chase.io
-    - https://id.marshall.io
-    - https://id.e2e.io
-    - https://buyer.chase.io
-    - https://partner.chase.io
-    - https://admin.chase.io
-    - https://buyer.marshall.io
-    - https://partner.marshall.io
-    - https://admin.marshall.io
-    - https://buyer.e2e.io
-    - https://partner.e2e.io
-    - https://admin.e2e.io
-    - https://owner.rider.io
+    {{- range .Values.publicHosts }}
+    - https://{{ . }}
+    {{- end }}
 
   methods:
     password:

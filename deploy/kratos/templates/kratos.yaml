@@ -6,7 +6,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 data:
   kratos.yaml: |
-{{ .Files.Get "files/kratos/kratos.yaml" | indent 4 }}
+{{ tpl (.Files.Get "files/kratos/kratos.yaml") . | indent 4 }}
   identity.schema.json: |
 {{ .Files.Get "files/kratos/identity.schema.json" | indent 4 }}
   webhook.jsonnet: |

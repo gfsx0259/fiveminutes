@@ -6,7 +6,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-2"
 data:
   Caddyfile: |
-{{ .Files.Get "files/Caddyfile" | indent 4 }}
+{{ tpl (.Files.Get "files/Caddyfile") . | indent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment

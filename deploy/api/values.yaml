@@ -1,6 +1,23 @@
 secretName: rider-env
 imagePullPolicy: IfNotPresent
 
+# Browser origins allowed to call the API. A new apex is more lines here, not a new config file.
+publicHosts:
+  - id.rider.io
+  - owner.rider.io
+  - id.chase.io
+  - buyer.chase.io
+  - partner.chase.io
+  - admin.chase.io
+  - id.marshall.io
+  - buyer.marshall.io
+  - partner.marshall.io
+  - admin.marshall.io
+  - id.e2e.io
+  - buyer.e2e.io
+  - partner.e2e.io
+  - admin.e2e.io
+
 env:
   postgresHost: 10.42.0.1
   postgresPort: "5432"

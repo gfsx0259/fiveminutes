@@ -1,5 +1,22 @@
 secretName: rider-env
 imagePullPolicy: IfNotPresent
+kratosDefaultReturnHost: id.rider.io
+
+publicHosts:
+  - id.rider.io
+  - owner.rider.io
+  - id.chase.io
+  - buyer.chase.io
+  - partner.chase.io
+  - admin.chase.io
+  - id.marshall.io
+  - buyer.marshall.io
+  - partner.marshall.io
+  - admin.marshall.io
+  - id.e2e.io
+  - buyer.e2e.io
+  - partner.e2e.io
+  - admin.e2e.io
 
 images:
   kratos: oryd/kratos:v25.4.0

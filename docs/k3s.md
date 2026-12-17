@@ -167,6 +167,12 @@ ssh root@HOST 'bash -s' < local/scripts/install-argocd.sh
 
 На ноутбуке dnsmasq отдаёт `*.chase.io` на `127.0.0.1`. Чтобы браузер открыл стенд, а не локальный Traefik, в `/etc/hosts` нужна строка `2.29.205.3 argo.chase.io`.
 
+## Headlamp
+
+Веб-интерфейс кластера: `https://kube.chase.io`. Kubernetes Dashboard архивирован, вместо него Headlamp. Lens на машины ставить не нужно.
+
+Постановка: `local/scripts/install-headlamp.sh`. Вход — токен Kubernetes, права те, что у этого токена. Сам под Headlamp прав на кластер не имеет. Сертификат тот же `*.chase.io`. В `/etc/hosts` рядом с Argo: `2.29.205.3 kube.chase.io`.
+
 ## Как поставить кластер
 
 Машина уже есть: её не создаём через Terraform. Повторяемая часть — поставить k3s на любой Linux с SSH. Это `local/scripts/provision-k3s.sh`. Скрипт ставит однонодовый k3s вместе с Traefik, и тот забирает порты 80 и 443. Чужой прокси на этих портах нужно остановить до запуска. На стенде это контейнер compose Traefik. Если кластер уже стоит без Traefik, повторный запуск скрипта снимает `--disable=traefik` и перезапускает k3s.

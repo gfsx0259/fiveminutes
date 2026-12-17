@@ -31,20 +31,9 @@
 }
 
 :80 {
-    import cors https://id.rider.io
-    import cors https://id.chase.io
-    import cors https://id.marshall.io
-    import cors https://buyer.chase.io
-    import cors https://partner.chase.io
-    import cors https://admin.chase.io
-    import cors https://buyer.marshall.io
-    import cors https://partner.marshall.io
-    import cors https://admin.marshall.io
-    import cors https://id.e2e.io
-    import cors https://buyer.e2e.io
-    import cors https://partner.e2e.io
-    import cors https://admin.e2e.io
-    import cors https://owner.rider.io
+{{- range .Values.publicHosts }}
+    import cors https://{{ . }}
+{{- end }}
 
     root /app/public
 
