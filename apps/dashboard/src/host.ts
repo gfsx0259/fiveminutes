@@ -64,9 +64,9 @@ export function logout(hostname: string): void {
   window.location.href = `https://id.${apexOf(hostname)}/logout?return_to=${encodeURIComponent(returnTo)}`
 }
 
-/** Dashboard host for a Rider role. */
+/** Dashboard host for a Rider role. The buyer role is served on affiliate.<apex>. */
 export function cabinetOrigin(hostname: string, role: string): string {
   const apex = apexOf(hostname)
-  const prefix = role === 'partner' ? 'partner' : role === 'buyer' ? 'buyer' : 'admin'
+  const prefix = role === 'partner' ? 'partner' : role === 'buyer' ? 'affiliate' : 'admin'
   return `https://${prefix}.${apex}`
 }
