@@ -49,6 +49,8 @@ config:
 ingress:
   enabled: true
   ingressClassName: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
   hosts:
     - host: kube.chase.io
       paths:
@@ -76,6 +78,34 @@ docker run --rm --network host \
   --namespace headlamp \
   --create-namespace \
   -f /values.yaml
+
+"${KUBECTL[@]}" apply -f - <<'EOF'
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: to-https
+  namespace: headlamp
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: headlamp-http
+  namespace: headlamp
+spec:
+  entryPoints: [web]
+  routes:
+    - match: Host(`kube.chase.io`) || Host(`kube.lead-mart.com`)
+      kind: Rule
+      middlewares:
+        - name: to-https
+      services:
+        - name: headlamp
+          port: 80
+EOF
 
 echo "UI: https://kube.chase.io"
 echo "Sign in with a Kubernetes token. The Headlamp process itself has no cluster rights."

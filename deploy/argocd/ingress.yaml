@@ -3,6 +3,8 @@ kind: Ingress
 metadata:
   name: argocd-server
   namespace: argocd
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:
   ingressClassName: traefik
   tls:
@@ -31,3 +33,29 @@ spec:
                 name: argocd-server
                 port:
                   name: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: to-https
+  namespace: argocd
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-http
+  namespace: argocd
+spec:
+  entryPoints: [web]
+  routes:
+    - match: Host(`argo.chase.io`) || Host(`argo.lead-mart.com`)
+      kind: Rule
+      middlewares:
+        - name: to-https
+      services:
+        - name: argocd-server
+          port: http
