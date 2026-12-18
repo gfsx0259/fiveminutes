@@ -1,0 +1,13 @@
+imagePullPolicy: IfNotPresent
+
+env:
+  postgresHost: 10.42.0.1
+  postgresPort: "5435"
+  postgresUser: tracking
+  postgresPassword: tracking
+  postgresDb: tracking
+
+images:
+  dummy:
+    repository: ghcr.io/gfsx0259/fiveminutes/dummy
+    tag: main

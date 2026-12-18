@@ -75,6 +75,7 @@ deploy/envs/dev/images/kratos.yaml  SHA экрана входа. Сам Kratos �
 deploy/argocd/api.yaml
 deploy/argocd/dashboard.yaml
 deploy/argocd/kratos.yaml
+deploy/argocd/dummy.yaml
 ```
 
 Три Application, у каждого свой синк. Воркеры живут в приложении `api`: у них тот же образ, и новый SHA катит HTTP и воркеры вместе. Правка кабинета меняет только `images/dashboard.yaml`, и Argo перезапускает только `dashboard`.
@@ -132,7 +133,7 @@ Namespace `rider`.
 2. `php yii clickhouse:migrate` в ClickHouse LeadMarket.
 3. `kratos migrate sql` во вторую базу того же Postgres. Это не база приложения. Сейчас она живёт в контейнере `rider-pg`.
 
-В кластере нет Postgres, ClickHouse, Redis, Kafka, ZooKeeper, Mailpit, Ofelia, Traefik из compose, kafka-ui и tracking-dummy.
+В кластере нет Postgres, ClickHouse, Redis, Kafka, ZooKeeper, Mailpit, Ofelia, Traefik из compose и kafka-ui. Mock CRM (tracking-dummy) крутится в кластере, его Postgres — отдельный контейнер compose на порту 5435.
 
 ## Ingress
 

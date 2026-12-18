@@ -1,6 +1,30 @@
 name: rider-dummy
 
 services:
+  # Stand database. The app itself runs in the cluster and reaches this port on the host.
+  # Locally the app still uses the tracking database in local/infra. Start only this service on the stand.
+  postgres:
+    image: postgres:18.3-alpine3.23
+    environment:
+      POSTGRES_USER: tracking
+      POSTGRES_PASSWORD: tracking
+      POSTGRES_DB: tracking
+    ports:
+      - "${RIDER_BIND_ADDR:-127.0.0.1}:5435:5432"
+    volumes:
+      - dummy-pg:/var/lib/postgresql
+      - ./etc/postgres/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracking -d tracking"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    labels:
+      - traefik.enable=false
+    networks:
+      - dev-leadmarket-network
+
   tracking-dummy:
     build:
       dockerfile: Dockerfile
@@ -39,6 +63,7 @@ services:
     tty: true
 
 volumes:
+  dummy-pg:
   caddy_data:
   caddy_config:
 

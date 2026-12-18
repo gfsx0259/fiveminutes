@@ -1,10 +1,21 @@
-/**
- * The tracking-dummy is a mock partner CRM for local work: it takes leads like a tracker, keeps them and answers
- * status and deposit polls by the contract of an adapter. The pages are shown only where its address is configured.
- */
-export const trackingDummyUrl = String(import.meta.env.VITE_TRACKING_DUMMY_URL ?? '').replace(/\/$/, '')
+import { apexOf } from '@/host'
 
-export const showTrackingDummy = trackingDummyUrl !== ''
+/**
+ * The tracking-dummy is a mock partner CRM: it takes leads like a tracker, keeps them and answers
+ * status and deposit polls by the contract of an adapter.
+ * A set address wins. Otherwise a built cabinet uses dummy.<apex>, and local dev stays hidden.
+ */
+
+const configuredDummyUrl = String(import.meta.env.VITE_TRACKING_DUMMY_URL ?? '').replace(/\/$/, '')
+
+export const showTrackingDummy = configuredDummyUrl !== '' || import.meta.env.PROD
+
+export function trackingDummyUrl(): string {
+  if (configuredDummyUrl !== '') return configuredDummyUrl
+  if (!import.meta.env.PROD || typeof window === 'undefined') return ''
+
+  return `https://dummy.${apexOf(window.location.hostname)}`
+}
 
 export const DUMMY_LEADS_PATH = '/dummy/leads'
 export const DUMMY_CONTRACTS_PATH = '/dummy/contracts'
@@ -112,7 +123,7 @@ export function leadCountry(lead: DummyLead): string {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${trackingDummyUrl}${path}`, {
+  const response = await fetch(`${trackingDummyUrl()}${path}`, {
     method,
     credentials: 'omit',
     headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
