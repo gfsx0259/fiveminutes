@@ -23,7 +23,7 @@ spec:
       containers:
         - name: centrifugo
           image: centrifugo/centrifugo:v5
-          args: ["-c", "/centrifugo/config.json"]
+          command: ["centrifugo", "-c", "/centrifugo/config.json"]
           ports:
             - name: http
               containerPort: 8000
