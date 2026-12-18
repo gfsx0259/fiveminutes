@@ -60,8 +60,9 @@ export function identityReauthUrl(hostname: string, redirectBrowserTo: string): 
 }
 
 export function logout(hostname: string): void {
-  const returnTo = `${window.location.origin}/`
-  window.location.href = `https://id.${apexOf(hostname)}/logout?return_to=${encodeURIComponent(returnTo)}`
+  const id = `https://id.${apexOf(hostname)}`
+  const login = `${id}/auth/login`
+  window.location.href = `${id}/logout?return_to=${encodeURIComponent(login)}`
 }
 
 /** Dashboard host for a Rider role. The buyer role is served on affiliate.<apex>. */
