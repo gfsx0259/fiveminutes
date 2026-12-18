@@ -1,8 +1,9 @@
+import { apexOf } from '@/host'
+
 /**
  * The tracking-dummy is a mock partner CRM: it takes leads like a tracker, keeps them and answers
  * status and deposit polls by the contract of an adapter.
- * A set address wins. A built cabinet calls /dummy-api on its own host, which nginx
- * forwards to the mock. Local dev stays hidden until an address is set.
+ * A set address wins. Otherwise a built cabinet uses dummy.<apex>, and local dev stays hidden.
  */
 
 const configuredDummyUrl = String(import.meta.env.VITE_TRACKING_DUMMY_URL ?? '').replace(/\/$/, '')
@@ -13,7 +14,7 @@ export function trackingDummyUrl(): string {
   if (configuredDummyUrl !== '') return configuredDummyUrl
   if (!import.meta.env.PROD || typeof window === 'undefined') return ''
 
-  return `${window.location.origin}/dummy-api`
+  return `https://dummy.${apexOf(window.location.hostname)}`
 }
 
 export const DUMMY_LEADS_PATH = '/dummy/leads'
