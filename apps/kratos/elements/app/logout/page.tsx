@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { publicLogoutUrl } from "@/lib/public-logout"
 
 export default function LogoutPage() {
   useEffect(() => {
@@ -33,10 +34,7 @@ export default function LogoutPage() {
           window.location.replace(returnTo)
           return
         }
-        const url = new URL(body.logout_url, window.location.origin)
-        url.protocol = window.location.protocol
-        url.host = window.location.host
-        window.location.replace(url.toString())
+        window.location.replace(publicLogoutUrl(body.logout_url, window.location))
       })
       .catch(() => {
         window.location.replace(returnTo)
