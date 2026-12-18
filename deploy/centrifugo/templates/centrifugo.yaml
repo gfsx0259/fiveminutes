@@ -32,8 +32,7 @@ spec:
             - name: http
               containerPort: 8000
           readinessProbe:
-            httpGet:
-              path: /health
+            tcpSocket:
               port: http
           volumeMounts:
             - name: config
