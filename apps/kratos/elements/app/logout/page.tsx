@@ -5,20 +5,8 @@ import { publicLogoutUrl } from "@/lib/public-logout"
 
 export default function LogoutPage() {
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("return_to")
-    const apex = window.location.hostname.split(".").slice(-2).join(".")
-    let returnTo = `${window.location.origin}/auth/login`
-    if (requested) {
-      try {
-        const url = new URL(requested)
-        const requestedApex = url.hostname.split(".").slice(-2).join(".")
-        if (url.protocol === "https:" && requestedApex === apex) {
-          returnTo = url.toString()
-        }
-      } catch {
-        returnTo = `${window.location.origin}/auth/login`
-      }
-    }
+    // A cabinet address brings the person back to the signed-out card. Sign-out ends on the login form.
+    const returnTo = `${window.location.origin}/auth/login`
 
     fetch(`/self-service/logout/browser?return_to=${encodeURIComponent(returnTo)}`, {
       credentials: "include",
