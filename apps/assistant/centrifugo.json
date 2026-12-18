@@ -1,0 +1,22 @@
+{
+  "token_hmac_secret_key": "rider-dev-centrifugo-secret",
+  "api_key": "rider-dev-centrifugo-api-key",
+  "allowed_origins": [
+    "https://admin.chase.io",
+    "https://partner.chase.io",
+    "https://buyer.chase.io",
+    "https://admin.marshall.io",
+    "https://partner.marshall.io",
+    "https://buyer.marshall.io",
+    "https://admin.e2e.io",
+    "https://partner.e2e.io",
+    "https://buyer.e2e.io",
+    "https://owner.rider.io"
+  ],
+  "namespaces": [
+    {
+      "name": "assistant",
+      "allow_subscribe_for_client": false
+    }
+  ]
+}

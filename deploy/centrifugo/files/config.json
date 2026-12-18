@@ -1,0 +1,29 @@
+{
+  "token_hmac_secret_key": "rider-dev-centrifugo-secret",
+  "api_key": "rider-dev-centrifugo-api-key",
+  "allowed_origins": [
+    "https://admin.lead-mart.com",
+    "https://partner.lead-mart.com",
+    "https://affiliate.lead-mart.com",
+    "https://buyer.lead-mart.com",
+    "https://admin.chase.io",
+    "https://partner.chase.io",
+    "https://buyer.chase.io",
+    "https://affiliate.chase.io",
+    "https://admin.marshall.io",
+    "https://partner.marshall.io",
+    "https://buyer.marshall.io",
+    "https://affiliate.marshall.io",
+    "https://admin.e2e.io",
+    "https://partner.e2e.io",
+    "https://buyer.e2e.io",
+    "https://affiliate.e2e.io",
+    "https://owner.rider.io"
+  ],
+  "namespaces": [
+    {
+      "name": "assistant",
+      "allow_subscribe_for_client": false
+    }
+  ]
+}

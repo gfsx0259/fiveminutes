@@ -1,0 +1,6 @@
+apiVersion: v2
+name: centrifugo
+description: Realtime socket for the cabinet
+type: application
+version: 0.1.0
+appVersion: "5"

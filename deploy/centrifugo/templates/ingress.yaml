@@ -1,0 +1,25 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: centrifugo-strip
+spec:
+  stripPrefix:
+    prefixes:
+      - /centrifugo
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: centrifugo
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: '(HostRegexp(`^(admin|partner|buyer|affiliate)\..+$`) || Host(`owner.rider.io`)) && PathPrefix(`/centrifugo`)'
+      priority: 200
+      kind: Rule
+      middlewares:
+        - name: centrifugo-strip
+      services:
+        - name: centrifugo
+          port: 8000
+  tls: {}

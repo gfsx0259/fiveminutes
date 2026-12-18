@@ -43,6 +43,7 @@ jobs:
               ("dashboard", "apps/dashboard/", "apps/dashboard", "apps/dashboard/Dockerfile", "runner", "deploy/envs/dev/images/dashboard.yaml", "dashboard"),
               ("kratos-ui", "apps/kratos/", "apps/kratos/elements", "apps/kratos/elements/Dockerfile", "runner", "deploy/envs/dev/images/kratos.yaml", "kratosUi"),
               ("dummy", "apps/dummy/", "apps/dummy", "apps/dummy/Dockerfile", "prod", "deploy/envs/dev/images/dummy.yaml", "dummy"),
+              ("assistant", "apps/assistant/", ".", "apps/assistant/Dockerfile", "prod", "deploy/envs/dev/images/assistant.yaml", "assistant"),
           ]
           include = []
           for name, prefix, context, dockerfile, target, tag_file, tag_key in catalog:

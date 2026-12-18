@@ -1,0 +1,14 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: assistant
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: 'HostRegexp(`^api\..+$`) && PathPrefix(`/assistant`)'
+      priority: 1500
+      kind: Rule
+      services:
+        - name: rider-assistant
+          port: 8090
+  tls: {}

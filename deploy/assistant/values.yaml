@@ -1,0 +1,21 @@
+imagePullPolicy: IfNotPresent
+secretName: assistant-env
+
+env:
+  postgresHost: 10.42.0.1
+  postgresPort: "5440"
+  chatModel: cyankiwi/Qwen3.8-27B-AWQ-INT4
+  chatModelBaseUrl: https://webai.grosnode.com/api/v1
+  embeddingModel: bge-m3
+  embeddingDimensions: "1024"
+  embeddingBaseUrl: http://assistant-embed:3000/v1
+  riderApiBase: http://rider-api
+  centrifugoApiUrl: http://centrifugo:8000/api
+
+images:
+  assistant:
+    repository: ghcr.io/gfsx0259/fiveminutes/assistant
+    tag: main
+  embed:
+    repository: ghcr.io/huggingface/text-embeddings-inference
+    tag: cpu-1.6
