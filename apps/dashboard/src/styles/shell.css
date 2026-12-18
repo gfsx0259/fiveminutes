@@ -448,6 +448,7 @@ html:has(.lm-nav-dialog) {
 .lm-sidebar__tools {
   align-items: center;
   display: flex;
+  flex-shrink: 0;
   gap: 2px;
 }
 
@@ -500,12 +501,12 @@ html:has(.lm-nav-dialog) {
   display: none;
 }
 
-.lm-sidebar--rail .lm-help-button {
+.lm-sidebar .lm-help-button {
   padding: 0;
   width: 36px;
 }
 
-.lm-sidebar--rail .lm-help-button span {
+.lm-sidebar .lm-help-button span {
   display: none;
 }
 
