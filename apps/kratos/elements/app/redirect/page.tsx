@@ -2,6 +2,8 @@
 
 import { useEffect } from "react"
 
+import AuthShell from "@/components/auth-shell"
+
 type SessionResponse = {
   user?: { role?: string }
   secondFactorPending?: boolean
@@ -51,5 +53,12 @@ export default function RedirectPage() {
       })
   }, [])
 
-  return <div>Redirecting…</div>
+  return (
+    <AuthShell>
+      <div className="flex flex-col items-center gap-4 py-16" role="status" aria-live="polite">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
+        <p className="text-sm text-gray-500">Redirecting…</p>
+      </div>
+    </AuthShell>
+  )
 }
