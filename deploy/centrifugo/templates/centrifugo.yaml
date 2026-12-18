@@ -24,6 +24,10 @@ spec:
         - name: centrifugo
           image: centrifugo/centrifugo:v5
           command: ["centrifugo", "-c", "/centrifugo/config.json"]
+          env:
+            # The Service named centrifugo injects CENTRIFUGO_PORT=tcp://<ip>:8000, which Centrifugo treats as its listen address.
+            - name: CENTRIFUGO_PORT
+              value: "8000"
           ports:
             - name: http
               containerPort: 8000
