@@ -116,6 +116,7 @@
     <ConfirmHost />
     <CommandPalette v-if="cabinet || isAdmin" />
     <HelpPanel v-if="cabinet" />
+    <AssistantPanel v-if="cabinet || isAdmin" />
   </v-app>
 </template>
 
@@ -128,6 +129,7 @@ import UiToastHost from '@/components/UiToastHost.vue'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import HelpPanel from '@/components/HelpPanel.vue'
+import AssistantPanel from '@/components/AssistantPanel.vue'
 import DeskGate from '@/components/admin/DeskGate.vue'
 import AdminBell from '@/components/admin/shell/AdminBell.vue'
 import TopbarNotifications from '@/components/TopbarNotifications.vue'
