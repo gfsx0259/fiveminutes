@@ -6,8 +6,6 @@
         <p>Leads nobody bought yet. They stay on sale for {{ minutesText(policy.horizonMinutes) }} and get cheaper as they age.</p>
       </div>
     </div>
-    <v-alert v-if="loadError" type="error" variant="tonal" class="mb-4">{{ loadError }}</v-alert>
-
     <div class="admin-stock__figures">
       <StatGrid :count="5">
         <StatCard
@@ -219,6 +217,7 @@ import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiSearch from '@/components/ui/UiSearch.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showToast } from '@/composables/useToast'
 import { countryName } from '@/countries'
 import { dollars } from '@/money'
@@ -235,6 +234,7 @@ const now = ref(Date.now())
 const liveLots = ref<AdminStockLotDto[]>([])
 const supplierNames = ref<Record<string, string>>({})
 const loadError = ref('')
+useLoadErrorToast(loadError, () => loadStock())
 const loading = ref(false)
 const search = ref('')
 const countries = ref<string[]>([])

@@ -7,10 +7,6 @@
       </div>
     </div>
 
-    <v-alert v-if="store.error" type="error" variant="tonal" class="mb-4" closable @click:close="store.error = ''">
-      {{ store.error }}
-    </v-alert>
-
     <section class="dummy-filters" aria-label="Lead filters">
       <div class="dummy-filters__row">
         <UiLabeledField label="Search">
@@ -146,6 +142,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import CopyableText from '@/components/CopyableText.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
 import CountryPick from '@/components/CountryPick.vue'
@@ -177,6 +174,7 @@ interface Row extends DummyLead {
 const DERIVED_KEYS = ['lead_name', 'lead_country', 'lead_phone', 'lead_email']
 
 const store = useTrackingDummyStore()
+useLoadErrorToast(computed(() => store.error), () => store.loadLeads())
 const updatingId = ref<number | null>(null)
 
 const search = ref('')

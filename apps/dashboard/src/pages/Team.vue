@@ -19,10 +19,6 @@
       </div>
     </div>
 
-    <v-alert v-if="error || team.error" type="error" variant="tonal" closable @click:close="error = ''">
-      {{ error || team.error }}
-    </v-alert>
-
     <div v-if="roster && roster.viewer.path.length" class="team-place">
       <v-icon icon="mdi-map-marker-outline" size="16" />
       <span>Your place: <strong>{{ roster.viewer.path.map((item) => item.name).join(' › ') }}</strong></span>
@@ -203,6 +199,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { useRoute, useRouter } from 'vue-router'
 import { api, apiDelete, apiPost } from '@/api'
 import PeriodPicker from '@/components/PeriodPicker.vue'
@@ -262,6 +259,10 @@ const tabItems = [
 ]
 
 const error = ref('')
+useLoadErrorToast(computed(() => error.value || team.error), () => {
+  error.value = ''
+  return team.load()
+})
 const tab = ref<'structure' | 'activity'>('structure')
 const query = ref('')
 const choice = usePeriodChoice()

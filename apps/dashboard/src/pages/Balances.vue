@@ -8,8 +8,6 @@
       <UiSegmented v-model="view" :items="views" />
     </div>
 
-    <v-alert v-if="desk.error" type="error" variant="tonal" class="mb-4">{{ desk.error }}</v-alert>
-
     <FundsFigures :figures="figures" class="mb-4" />
 
     <UiTableCard v-if="view === 'review' || view === 'all'" :title="view === 'review' ? 'Waiting for you' : 'All requests'">
@@ -175,6 +173,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showErrorToast, showToast } from '@/composables/useToast'
 import { ROLE_TITLE } from '@/desk'
 import { dateTime, money, statusLabel, type FundsRequest } from '@/funds'
@@ -184,6 +183,7 @@ import { prepareTableHeaders } from '@/tableHeaders'
 import { useViewport } from '@/viewport'
 
 const desk = useFundsDeskStore()
+useLoadErrorToast(computed(() => desk.error), () => desk.load())
 const companies = useDeskStore()
 const { mobile } = useViewport()
 const route = useRoute()

@@ -11,8 +11,6 @@
       </div>
     </div>
 
-    <v-alert v-if="funds.error" type="error" variant="tonal" class="mb-4">{{ funds.error }}</v-alert>
-
     <FundsFigures :figures="figures" :loading="!overview" class="mb-6" />
 
     <UiBanner
@@ -160,6 +158,7 @@ import UiRowList from '@/components/ui/UiRowList.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
 import { useViewport } from '@/viewport'
 import { confirmAction } from '@/composables/useConfirm'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { showErrorToast, showToast } from '@/composables/useToast'
 import { copyText } from '@/copyText'
 import {
@@ -178,6 +177,7 @@ import { prepareTableHeaders } from '@/tableHeaders'
 const route = useRoute()
 const router = useRouter()
 const funds = useFundsStore()
+useLoadErrorToast(computed(() => funds.error), () => funds.load())
 const depositOpen = ref(false)
 const withdrawOpen = ref(false)
 const kind = ref('all')

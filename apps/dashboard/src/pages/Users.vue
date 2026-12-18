@@ -7,10 +7,6 @@
       </div>
     </div>
 
-    <v-alert v-if="error" type="error" variant="tonal" class="mb-4" closable @click:close="error = ''">
-      {{ error }}
-    </v-alert>
-
     <UiTableCard title="Users">
       <template #actions>
         <UiButton variant="outline" icon="mdi-download" :disabled="items.length === 0" @click="exportCsv">
@@ -70,6 +66,7 @@ import PartnerTeamDialog from '@/components/PartnerTeamDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDataTable from '@/components/ui/UiDataTable.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { roleName } from '@/roles'
 import { useSessionStore } from '@/stores/session'
 import { exportTableCsv } from '@/tableCsvExport'
@@ -86,6 +83,7 @@ const session = useSessionStore()
 const items = ref<OrgUser[]>([])
 const loading = ref(false)
 const error = ref('')
+useLoadErrorToast(error, () => load())
 const impersonatingId = ref<string | null>(null)
 const teamOf = ref<OrgUser | null>(null)
 

@@ -11,10 +11,6 @@
       <UiButton icon="mdi-plus" @click="openDialog()">New contract</UiButton>
     </div>
 
-    <v-alert v-if="store.error" type="error" variant="tonal" class="mb-4" closable @click:close="store.error = ''">
-      {{ store.error }}
-    </v-alert>
-
     <UiTableCard title="Contracts">
       <template #actions>
         <UiButton variant="outline" icon="mdi-refresh" :loading="store.loadingContracts" @click="store.loadContracts()">Refresh</UiButton>
@@ -156,6 +152,7 @@ import UiLabeledField from '@/components/ui/UiLabeledField.vue'
 import UiTagsInput from '@/components/ui/UiTagsInput.vue'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 import UiTablePagination from '@/components/ui/UiTablePagination.vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { useTableListLayout } from '@/composables/useTableListLayout'
 import { showToast } from '@/composables/useToast'
 import { useTrackingDummyStore } from '@/stores/trackingDummy'
@@ -170,6 +167,7 @@ import {
 } from '@/trackingDummy'
 
 const store = useTrackingDummyStore()
+useLoadErrorToast(computed(() => store.error), () => store.loadContracts())
 
 const pathKeys = ['ingest_path', 'status_path', 'deposit_path'] as const
 const listKeys = ['required_headers', 'required_fields'] as const

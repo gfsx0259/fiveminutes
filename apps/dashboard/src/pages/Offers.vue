@@ -25,10 +25,6 @@
       </UiField>
     </FormDialog>
 
-    <v-alert v-if="actionError || market.error" type="error" variant="tonal" class="mb-4">
-      {{ actionError || market.error }}
-    </v-alert>
-
     <CollapsibleFilterPanel
       class="offers-filter-panel"
       aria-label="Offer filters"
@@ -214,6 +210,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import { useRouter } from 'vue-router'
 import AccountCell from '@/components/AccountCell.vue'
 import CountryMultiSelect from '@/components/CountryMultiSelect.vue'
@@ -270,6 +267,10 @@ watch(isBuyer, (buyer) => {
 const open = ref(false)
 const acting = ref('')
 const actionError = ref('')
+useLoadErrorToast(computed(() => actionError.value || market.error), () => {
+  actionError.value = ''
+  return refresh()
+})
 
 const filterOfferId = ref('')
 const filterStatuses = ref<string[]>([])

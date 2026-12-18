@@ -11,10 +11,6 @@
       </div>
     </div>
 
-    <v-alert v-if="error" type="error" variant="tonal" class="mb-4" closable @click:close="error = ''">
-      {{ error }}
-    </v-alert>
-
     <UiTableCard v-if="user" title="Profile">
       <dl class="user-page__meta">
         <div>
@@ -40,6 +36,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { api } from '@/api'
+import { useLoadErrorToast } from '@/composables/useLoadErrorToast'
 import UiTableCard from '@/components/ui/UiTableCard.vue'
 
 interface OrgUser {
@@ -53,6 +50,7 @@ const userId = computed(() => String(route.params.id || ''))
 const items = ref<OrgUser[]>([])
 const loading = ref(false)
 const error = ref('')
+useLoadErrorToast(error, () => load())
 
 const user = computed(() => items.value.find((item) => item.id === userId.value) ?? null)
 
