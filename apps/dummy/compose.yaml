@@ -22,8 +22,6 @@ services:
     restart: unless-stopped
     labels:
       - traefik.enable=false
-    networks:
-      - dev-leadmarket-network
 
   tracking-dummy:
     build:
