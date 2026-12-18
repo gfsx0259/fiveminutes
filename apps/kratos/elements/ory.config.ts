@@ -15,7 +15,7 @@ const config: OryClientConfiguration = {
     },
   },
   project: {
-    default_redirect_url: "/session",
+    default_redirect_url: "/redirect",
     error_ui_url: "/auth/error",
     name: "Rider",
     registration_enabled: true,

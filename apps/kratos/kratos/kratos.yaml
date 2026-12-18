@@ -37,7 +37,7 @@ serve:
 
 selfservice:
   # One static URL. The elements UI passes return_to for the host that started the flow.
-  default_browser_return_url: https://id.rider.io/session
+  default_browser_return_url: https://id.rider.io/redirect
   allowed_return_urls:
     - https://id.rider.io
     - https://id.chase.io

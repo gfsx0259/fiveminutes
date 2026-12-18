@@ -31,7 +31,7 @@ serve:
 
 selfservice:
   # One static URL. The elements UI passes return_to for the host that started the flow.
-  default_browser_return_url: https://{{ .Values.kratosDefaultReturnHost }}/session
+  default_browser_return_url: https://{{ .Values.kratosDefaultReturnHost }}/redirect
   allowed_return_urls:
     {{- range .Values.publicHosts }}
     - https://{{ . }}

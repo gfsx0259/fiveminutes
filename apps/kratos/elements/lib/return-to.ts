@@ -12,5 +12,5 @@ export async function ensureReturnTo(path: string, searchParams: Promise<SearchP
   const requestHeaders = await headers()
   const host = requestHeaders.get("x-forwarded-host") || requestHeaders.get("host")
   const proto = requestHeaders.get("x-forwarded-proto") || "https"
-  redirect(`${path}?return_to=${encodeURIComponent(`${proto}://${host}/session`)}`)
+  redirect(`${path}?return_to=${encodeURIComponent(`${proto}://${host}/redirect`)}`)
 }
